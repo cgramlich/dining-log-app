@@ -574,7 +574,9 @@ New look only, in `RestaurantDetail` (`plTop`, classes `pl-*`); today's header a
   scroll), a bar on the page's ground with a hairline: Back, the name in Outfit 15px on one line, the four icons.
 - The true circles here need the strong rule to stay round (`:is(.pl-ring, ..., .pl-glass)`), like every circle
   in the new look.
-- Tests: `test_16010.py` 56 of 56 (light and dark: the photo case, the compact bar, the menu sheet, the 12pt gap, too small and near-black falling to t04b, the not
+- Media re-checked (2026-11-28): all right; one polish, the rating sheet's star rows now share one column (the
+  number sits in a fixed 28px slot, `.sr-val`, kept even when empty, new look only).
+- Tests: `test_16010.py` 58 of 58 (light and dark: the photo case, the star rows lined up, the compact bar, the menu sheet, the 12pt gap, too small and near-black falling to t04b, the not
   rated Google case, the ⋯ and rating sheets, round circles, nothing clipped). `test_15950.py` against 1.600.0:
   only the place page moved (it now presses the new Back). `test_15970` 64, `test_15990` 22, `test_16000` 18.
   Captures: `Design screens 1.601.0 M2/`.
