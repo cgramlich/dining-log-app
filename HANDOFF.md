@@ -565,14 +565,16 @@ New look only, in `RestaurantDetail` (`plTop`, classes `pl-*`); today's header a
 - **Score**: the brass ring (`placeRating`) with the parts that are set; none: "Not rated yet" and "Rate it". Both
   open the rating sheet, today's Food, Service and Atmosphere fields until M6 draws the scorecard. The inline
   "Your rating" rows are gone from the page in the new look (rating lives once).
-- **Buttons**: Help me order with one menu; "Choose a menu" with two or more (it scrolls to them; the helper is per
-  menu); "Get the menu" with none. Log a visit beside it, so the Done eating card at the end goes (logging lives
+- **Buttons**: Help me order with one menu; "Choose a menu" with two or more, a sheet with one row per menu (the
+  serif name, "11 items · Captured Oct 19", a chevron; Media: a scroll six blocks down loses people); "Get the menu" with none. Log a visit beside it, so the Done eating card at the end goes (logging lives
   once, as before).
 - **Who and what**: "Last time with Sam and Riley" from the last visit's companions (initials in brass rings); "You
   loved here" from the loved and have-again dishes, with once, twice, 3 times. The old chips go.
+- **The compact bar** (Media, 2026-11-28): once the header has scrolled past the top of the page (`.ovbody`'s
+  scroll), a bar on the page's ground with a hairline: Back, the name in Outfit 15px on one line, the four icons.
 - The true circles here need the strong rule to stay round (`:is(.pl-ring, ..., .pl-glass)`), like every circle
   in the new look.
-- Tests: `test_16010.py` 42 of 42 (light and dark: the photo case, too small and near-black falling to t04b, the not
+- Tests: `test_16010.py` 56 of 56 (light and dark: the photo case, the compact bar, the menu sheet, the 12pt gap, too small and near-black falling to t04b, the not
   rated Google case, the ⋯ and rating sheets, round circles, nothing clipped). `test_15950.py` against 1.600.0:
   only the place page moved (it now presses the new Back). `test_15970` 64, `test_15990` 22, `test_16000` 18.
   Captures: `Design screens 1.601.0 M2/`.
