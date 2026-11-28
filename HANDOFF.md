@@ -552,16 +552,20 @@ comes from the Media session's `Design review 2026-11/moments/round2/shared.css`
 Chris, 2026-11-28: "Yes, start M3". Step 2 of the arrival (`AtPlaceMenuStep`), in the new look, from Media's t08b
 (type-led) and t08c (photo, drawn the same day at my question). Same choices and logic as before, set as a moment.
 - **Type-led (t08b)**: the plate with knife and fork (the board's thin line, inline SVG), "You're all set · <cuisine> ·
-  <town>", "You're at", the name with a full stop at 84px (64 over 14 letters, 52 over 22), "Now for the good part.",
+  <town>", "You're at", the name with a full stop at 84, 64 or 52px, "Now for the good part.",
   the body line, one big 58pt button, the two links and the faint line at the foot. Bar: Back; chat, Settings, Home.
 - **Photo (t08c)**: the same photo rules and order as the place page (newest own visit photo here, then the saved
-  photo, `plGoodPhoto`); 480pt from the very top, glass discs, the words 22pt from the foot, the name at 72 (56, 46),
+  photo, `plGoodPhoto`); 480pt from the very top, glass discs, the words 22pt from the foot, the name at 72, 56 or 46,
   and Media's raised shade (`.85/.7 at 30%/.52 at 55%/.2 at 70%/.05 at 85%/.3`), measured 4.7:1 or more for every
   word even over plain white. The arrival now receives the place's visits for this.
+- **Name size by measurement** (Media's check): `arFitName` picks the largest step at which the longest word, with
+  its full stop and the -.5px tracking, fits the line (canvas measureText in the loaded serif, re-measured once
+  the font loads), then steps down while the name would take three lines. A letter count missed one long word
+  ("Smorgasbord." is 400px at 84 against a 339px line).
 - Unchanged: a place that already has a menu goes straight to it (1.589.0, `openAtPlace`), so this screen is for
   places without one. Step 1 ("First, where are you?") is next, as its own release (Media: the look, and near-me
   results listed right there with an Open now switch).
-- Tests: `test_16020.py` 32 of 32 (light and dark: both versions, sizes, the shade, links, Just open, places with a menu
+- Tests: `test_16020.py` 44 of 44 (light and dark: both versions, long single words and long names fitting, the shade, links, Just open, places with a menu
   skipping it). `test_15950.py` against 1.601.0: nothing moved. `test_16010` 58. Captures: `Design screens 1.602.0 M3/`.
 
 ### The place page, M2 (2026-11-28, app 1.601.0)
