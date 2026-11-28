@@ -472,6 +472,21 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .ar-link{ background:none; border:0; padding:0; font-family:'Outfit',sans-serif; font-size:15px; font-weight:500; color:var(--n-ink);
       text-decoration:underline; text-underline-offset:4px; text-decoration-thickness:1px; cursor:pointer; }
     .ar-faint{ font-size:13.5px; line-height:1.4; color:var(--n-faint); text-align:center; padding:0 12px; }
+    /* t08c (Media, 2026-11-28): with a good own photo, 480pt from the very top under the status bar, glass discs,
+       the words 22pt from the foot. The shade is raised higher than the place page's because the words reach about
+       halfway up; Media measured every word at 4.7:1 or more even over a plain white photo. */
+    .ovbody.ar-body-photo{ padding-top:0; }   /* beats .ovbody's 18px, which comes later in the sheet */
+    .ar-hero{ position:relative; flex:none; height:480px; margin:0 -18px; background-color:#111; background-position:center;
+      background-size:cover; background-repeat:no-repeat; color:#fff; }
+    .ar-hero::after{ content:""; position:absolute; inset:0;
+      background:linear-gradient(to top, rgba(0,0,0,.85) 0%, rgba(0,0,0,.7) 30%, rgba(0,0,0,.52) 55%, rgba(0,0,0,.2) 70%, rgba(0,0,0,.05) 85%, rgba(0,0,0,.3) 100%); }
+    .ar-hero > *{ position:relative; z-index:1; }
+    .ar-hcopy{ position:absolute; left:18px; right:18px; bottom:22px; }
+    .ar-hcopy .pl-eye{ color:#fff; margin-bottom:10px; }
+    .ar-hpre{ font-family:var(--serif); font-size:26px; line-height:1.1; color:rgba(255,255,255,.9); }
+    .ar-hcopy h1{ font-family:var(--serif); font-weight:400; line-height:.92; letter-spacing:-.5px; margin:4px 0 8px; color:#fff;
+      text-wrap:balance; overflow-wrap:anywhere; }
+    .ar-hpost{ font-family:var(--serif); font-style:italic; font-size:26px; line-height:1.1; color:#fff; }
     /* "Choose a menu": rows like the kit's .row, the serif name, the --dim line, a chevron. */
     .pl-mlist{ margin:14px -16px 0; }
     .pl-mrow{ display:flex; align-items:center; gap:14px; width:100%; padding:12px 16px; background:none; border:0;
@@ -14773,7 +14788,7 @@ function App({openShare}){
         const r = restaurants.find(x => x.id === overlay.id);
         if (!r){ return null; }
         return (
-          <AtPlaceMenuStep cfg={config} restaurant={r} menus={menus}
+          <AtPlaceMenuStep cfg={config} restaurant={r} menus={menus} visits={visitsFor(r.id)}
             onScan={(id)=> setOverlay({ type:"scanMenu", restaurantId:id })}
             onImportCommunityMenus={(newMenus)=>{
               // Same as the place page's import. The screen then has a menu on
@@ -22132,7 +22147,7 @@ function PlaceStatus({ place, size }){
   return null;                       // hours unknown - say nothing rather than guess
 }
 
-function AtPlaceMenuStep({ cfg, restaurant, menus, onScan, onImportCommunityMenus, onOpenRestaurant, onOpenMenu, onLogVisit, onClose, onHome }){
+function AtPlaceMenuStep({ cfg, restaurant, menus, visits, onScan, onImportCommunityMenus, onOpenRestaurant, onOpenMenu, onLogVisit, onClose, onHome }){
   const r = restaurant;
   // In the SAME order the place page shows them - otherwise "the first menu"
   // means one thing here and another there, which is how you end up opening a
@@ -22164,6 +22179,24 @@ function AtPlaceMenuStep({ cfg, restaurant, menus, onScan, onImportCommunityMenu
   }, [r.id, hasMenu]);
   const commReady = !hasMenu && Array.isArray(comm) && comm.length > 0;
   const arNav = React.useContext(NavCtx);
+  const [arHero, setArHero] = useState(null);
+  const arCands = isNewLook() ? [placeVisitPhotoPaths(visits, 1)[0], r.photo].filter((p, i, a) => p && a.indexOf(p) === i) : [];
+  const arKey = arCands.join("|");
+  useEffect(()=>{
+    let alive = true;
+    setArHero(null);
+    if (!arCands.length || !cfg) return;
+    (async ()=>{
+      for (const p of arCands){
+        try {
+          const u = await getPhotoBlobUrl(cfg, p);
+          if (u && await plGoodPhoto(u)){ if (alive) setArHero(u); return; }
+        } catch(e){ /* try the next one */ }
+      }
+    })();
+    return ()=> { alive = false; };
+    // eslint-disable-next-line
+  }, [arKey, cfg && cfg.userId]);
   // ---- M3, the arrival in the new look (1.602.0; Media's t08b). Same choices as below (see the menu, get it,
   // the community's, log a visit, just open the place), set as a moment: the name large, one big button, the
   // rest as quiet links. Back still steps up one level; Home collapses the whole flow.
@@ -22178,29 +22211,49 @@ function AtPlaceMenuStep({ cfg, restaurant, menus, onScan, onImportCommunityMenu
         ? ("Other diners have already added " + (comm.length === 1 ? "a menu" : comm.length + " menus")
            + " here. Add " + (comm.length === 1 ? "it" : "them") + " and everything opens up, or get a fresh one if it looks out of date.")
         : "Photograph it, paste a link, or let the app find it on their site. Then everything opens up: Help me order, calorie estimates, group ordering, and your own dining memory.";
-    return (
-      <div className="overlay">
-        <div className="ar-bar">
-          <button type="button" className="pl-ib" onClick={onClose} aria-label="Back"><Icon name="back" size={22} color="var(--n-ink)" /></button>
+    const arBtns = (glass) => {
+      const cls = glass ? "pl-glass" : "pl-ib";
+      const ic = glass ? "#fff" : "var(--n-ink)";
+      return (
+        <>
+          <button type="button" className={cls} onClick={onClose} aria-label="Back"><Icon name="back" size={glass ? 20 : 22} color={ic} /></button>
           <span className="pl-acts">
             {arNav && arNav.onChat ? (
-              <button type="button" className="pl-ib" onClick={arNav.onChat} aria-label="Chat with us">
-                <Icon name="chat" size={21} color="var(--n-ink)" />
+              <button type="button" className={cls} onClick={arNav.onChat} aria-label="Chat with us">
+                <Icon name="chat" size={glass ? 19 : 21} color={ic} />
                 {arNav.chatDot ? <span className="chat-dot" aria-label="New message" /> : null}
               </button>
             ) : null}
             {arNav && arNav.onSettings ? (
-              <button type="button" className="pl-ib" onClick={arNav.onSettings} aria-label="Settings">
-                <Icon name="gear" size={21} color="var(--n-ink)" />
+              <button type="button" className={cls} onClick={arNav.onSettings} aria-label="Settings">
+                <Icon name="gear" size={glass ? 19 : 21} color={ic} />
                 {arNav.pendingReqs > 0 ? <span className="nl-badge" aria-label={arNav.pendingReqs + " waiting"}><i>{arNav.pendingReqs}</i></span> : null}
               </button>
             ) : null}
             {onHome ? (
-              <button type="button" className="pl-ib" onClick={onHome} aria-label="Home"><Icon name="home" size={21} color="var(--n-ink)" /></button>
+              <button type="button" className={cls} onClick={onHome} aria-label="Home"><Icon name="home" size={glass ? 19 : 21} color={ic} /></button>
             ) : null}
           </span>
-        </div>
-        <div className="ovbody ar-body">
+        </>
+      );
+    };
+    // t08c: the name a little smaller over the photo (72, so two lines stay in the shaded half), stepping down too.
+    const heroSize = nm.length > 22 ? 46 : nm.length > 14 ? 56 : 72;
+    return (
+      <div className="overlay">
+        {!arHero ? <div className="ar-bar">{arBtns(false)}</div> : null}
+        <div className={"ovbody ar-body" + (arHero ? " ar-body-photo" : "")}>
+          {arHero ? (
+            <div className="ar-hero" style={{backgroundImage:"url(" + arHero + ")"}}>
+              <div className="pl-top">{arBtns(true)}</div>
+              <div className="ar-hcopy">
+                <div className="pl-eye">{eye}</div>
+                <div className="ar-hpre">You're at</div>
+                <h1 style={{fontSize:heroSize}}>{nm}{dot}</h1>
+                <div className="ar-hpost">Now for the good part.</div>
+              </div>
+            </div>
+          ) : (
           <div className="ar-head">
             {/* The board's plate with knife and fork, at its thin line (the app's icons are drawn heavier). */}
             <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="0.65"
@@ -22213,6 +22266,7 @@ function AtPlaceMenuStep({ cfg, restaurant, menus, onScan, onImportCommunityMenu
             <h1 style={{fontSize:nameSize}}>{nm}{dot}</h1>
             <div className="ar-post">Now for the good part.</div>
           </div>
+          )}
           <div className="ar-text">{body}</div>
           {commReady ? (
             <div style={{marginTop:18}}>
