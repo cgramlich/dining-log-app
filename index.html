@@ -1888,11 +1888,16 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
       try {
         var t = localStorage.getItem('dininglog_theme');
         if (t && t !== 'brown') document.documentElement.setAttribute('data-theme', t);
-        /* The new look's preview (1.593.0, see getLook): set only by the switch in Settings, which
-           only the preview list sees. Same order as applyLook. */
-        if (localStorage.getItem('mc_look') === 'new'){
-          var de = document.documentElement, cw = localStorage.getItem('mc_look_cw') || 'brass',
-              md = localStorage.getItem('mc_look_mode') || 'match';
+        /* THE SWITCH-ON (1.599.0). The new look is everyone's look. THE WAY BACK: set this to false and
+           release; every device goes back to today's look (still in the code for this one release), and
+           Chris's and Kristin's preview switch returns. Read by getLook below as window.MC_LOOK_EVERYONE. */
+        var everyone = window.MC_LOOK_EVERYONE = true;
+        /* Same order as applyLook. A device with nothing saved starts in Dark (Chris, 2026-11-25 and, for new
+           members, 2026-11-28 "Dark too, for now"), in the colourway its scheme maps to (lookColourwayFor). */
+        if (everyone || localStorage.getItem('mc_look') === 'new'){
+          var de = document.documentElement,
+              cw = localStorage.getItem('mc_look_cw') || (t === 'navy' ? 'navy' : t === 'slate' ? 'slate' : 'brass'),
+              md = localStorage.getItem('mc_look_mode') || (everyone ? 'dark' : 'match');
           var dark = md === 'dark' || (md === 'match' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
           de.setAttribute('data-look', 'new'); de.setAttribute('data-cw', cw); de.setAttribute('data-mode', dark ? 'dark' : 'light');
           /* The Home Screen web app reads its status bar style as it opens. "black-translucent" draws
@@ -1915,7 +1920,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.598.1";
+const APP_VERSION   = "1.599.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -2693,10 +2698,9 @@ The one you are on is highlighted.
   active group orders.
 
 **Settings** (the gear on Home) holds your account and plan, the look of the app
-(five color themes under Appearance), the update check, this user guide, app
-info, and which screen the app opens to (Startup). The color theme follows your account:
-pick one on your phone and the iPhone app, the website and the Home Screen app all switch
-to it the next time you open them or come back to them.
+(under Appearance: Light, Dark or Match my phone, and four colourways: Brass, Navy & Gold,
+Capri blue and Slate), the update check, this user guide, app info, and which screen the app
+opens to (Startup). Appearance is set on each device, so your phone and your laptop can differ.
 
 -----
 
@@ -12995,7 +12999,7 @@ function App({openShare}){
         try { hydrateConnNames(m.conn_names || {}); } catch(_e){}
         // The new look's preview belongs to the preview list only (1.593.0): a device that had it
         // on and is now signed in as anyone else goes back to today's look.
-        try { if (!canPreviewLook(cfg) && getLook().on) setLook({ on:false }); } catch(_e){}
+        try { if (!NEW_LOOK_FOR_EVERYONE && !canPreviewLook(cfg) && getLook().on) setLook({ on:false }); } catch(_e){}
         // The colour scheme follows the account (1.588.0, see accountThemeKey).
         try {
           const acct = accountThemeKey(m);
@@ -36033,6 +36037,10 @@ const PREVIEW_LOOK_USER_IDS = [
   "dffcef30-a290-4a30-a0a8-c4db959a98d6",   // Kristin (@kristingramlich), read from profiles 2026-11-20
 ];
 function canPreviewLook(cfg){ return !!(cfg && PREVIEW_LOOK_USER_IDS.indexOf(cfg.userId) >= 0); }
+// THE SWITCH-ON (1.599.0): the new look is everyone's look, set in the head script (MC_LOOK_EVERYONE) so the
+// first paint and the app agree. While it's true the preview list doesn't matter: there's no "Try the new
+// look" switch, and a device is never turned back to today's look on sign-in.
+const NEW_LOOK_FOR_EVERYONE = (typeof window !== "undefined" && window.MC_LOOK_EVERYONE === true);
 // The four colourways of the new look. Dots: the light ground, the dark ground, the accent.
 const LOOK_COLOURWAYS = [
   { key:"brass", name:"Brass",       dots:["#ffffff","#0b0b0c","#d29a2c"] },
@@ -36053,11 +36061,11 @@ function getLook(){
     const cw = localStorage.getItem("mc_look_cw");
     const mode = localStorage.getItem("mc_look_mode");
     return {
-      on: localStorage.getItem("mc_look") === "new",
+      on: NEW_LOOK_FOR_EVERYONE || localStorage.getItem("mc_look") === "new",
       cw: LOOK_COLOURWAYS.some(c => c.key === cw) ? cw : lookColourwayFor(currentTheme()),
-      mode: LOOK_MODES.some(m => m.key === mode) ? mode : "match",
+      mode: LOOK_MODES.some(m => m.key === mode) ? mode : (NEW_LOOK_FOR_EVERYONE ? "dark" : "match"),
     };
-  } catch(e){ return { on:false, cw:"brass", mode:"match" }; }
+  } catch(e){ return { on:NEW_LOOK_FOR_EVERYONE, cw:"brass", mode:NEW_LOOK_FOR_EVERYONE ? "dark" : "match" }; }
 }
 function lookIsDark(mode){
   if (mode === "dark") return true;
@@ -39700,10 +39708,12 @@ function SettingsView({config, profile, onProfileChange, onOpenConnections, pend
       ) : null}
 
       <div className="set-group">Appearance</div>
-      {canPreviewLook(config) ? (
-        /* The new look's preview (1.593.0): only the preview list sees this card. While it's on, the
-           new colourways replace today's list below; the account's own scheme is left alone. */
+      {(NEW_LOOK_FOR_EVERYONE || canPreviewLook(config)) ? (
+        /* The new look's preview (1.593.0): only the preview list saw this card. Since the switch-on (1.599.0)
+           everyone sees it, without the "Try the new look" row (Media's full pass, item 1: its words were only
+           true while it was a preview). The colourways replace today's list below. */
         <div className="card look-card">
+          {!NEW_LOOK_FOR_EVERYONE ? (
           <div className="look-row">
             <div style={{flex:1, minWidth:0}}>
               <div className="card-h" style={{fontWeight:600}}>Try the new look</div>
@@ -39715,6 +39725,7 @@ function SettingsView({config, profile, onProfileChange, onOpenConnections, pend
               aria-checked={look.on} aria-label="Try the new look"
               onClick={()=> setLookUi(setLook({ on: !look.on }))} />
           </div>
+          ) : null}
           {look.on ? (
             <>
               <div className="look-lbl">Light or dark</div>
@@ -39743,7 +39754,7 @@ function SettingsView({config, profile, onProfileChange, onOpenConnections, pend
           ) : null}
         </div>
       ) : null}
-      {!(canPreviewLook(config) && look.on) ? (
+      {!(look.on && (NEW_LOOK_FOR_EVERYONE || canPreviewLook(config))) ? (
       <div className="card">
         {THEMES.map(t => {
           const on = theme === t.key;

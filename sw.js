@@ -26,7 +26,7 @@
    - everything else (other API, list pages) -> default network
 */
 
-const VERSION = "1.598.1";                 // keep in lockstep with APP_VERSION
+const VERSION = "1.599.0";                 // keep in lockstep with APP_VERSION
 const SHELL_CACHE = "mc-shell-" + VERSION;
 const ASSET_CACHE = "mc-assets-" + VERSION;
 const DATA_CACHE  = "mc-data-v1";           // user collections; UN-versioned so it
@@ -65,6 +65,9 @@ const CRITICAL_ASSETS = [
   // Self-hosted fonts: primed so even a first offline open renders in-brand.
   "/fonts/fonts.css",
   "/fonts/f0.woff2", "/fonts/f1.woff2", "/fonts/f2.woff2", "/fonts/f3.woff2", "/fonts/f4.woff2",
+  // The new look's serif (1.599.0, the switch-on: everyone sees it now), so a first offline open is in-brand.
+  "/fonts/instrument-serif-latin.woff2", "/fonts/instrument-serif-latinext.woff2",
+  "/fonts/instrument-serif-italic-latin.woff2", "/fonts/instrument-serif-italic-latinext.woff2",
 ];
 
 self.addEventListener("install", (event) => {

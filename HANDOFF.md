@@ -22,7 +22,7 @@ Live at **menucaptain.com**. Installable as a PWA; a Capacitor shell exists for 
 
 | Piece | Version | Where |
 |---|---|---|
-| Web app | **1.598.1** | menucaptain.com (GitHub Pages), released 2026-11-28 from the Mac (shared links in the new look, with backend 0.167.0; Log 2026-11-28a). Before it: 1.598.0, released 2026-11-27 from the Mac (the new look's preview: sign-up and first open, N2, with the chosen welcome photo; Log 2026-11-27b). Before it: 1.597.0, released 2026-11-27 from the Mac (the new look's preview: Media's full pass, items 2 to 16; group order rows tap to edit; Log 2026-11-27a). Before it: 1.596.3, released 2026-11-25 from the Mac (for everyone: the app keeps clear of the phone's side safe areas, the iPhone Duo's clock column; Log 2026-11-25d). Before it: 1.596.2, released 2026-11-25 from the Mac (the new look's preview: Settings is a gear again, Chris's card; Log 2026-11-25c). Before it: 1.596.1, released 2026-11-25 from the Mac (the new look's preview: choice chips at the kit's 34px and greyed-out buttons in --faint, Media's check of 1.596.0; Log 2026-11-25b). Before it: 1.596.0, released 2026-11-25 from the Mac (start a collection while logging or editing a visit, Chris's ask; Log 2026-11-25a). Before it: 1.595.3, released 2026-11-25 from the Mac (the new look's preview: the offline and sync bars as notice rows, after Media's check of 1.595.2). Before it: 1.595.2 (the lines between Places rows edge to edge). Before that: 1.595.1 ( Media's check of 1.595.0 fixed, rules edge to edge, Places rows at the kit's size, History titled "History", the iPhone status bar restored to the system's choice when the preview is off). Before it: 1.595.0 (Stage 1 release 3: the top bar and wordmark, plain header icons with the brass-ring badge, Home's greeting, the + sheet as t02, no empty tile on Places, the status bar; members unchanged, 18 screens checked pixel for pixel against 1.594.0). Before it: 1.594.0, Stage 1 release 2 |
+| Web app | **1.599.0** | menucaptain.com (GitHub Pages), built 2026-11-28 on the Mac, WAITING FOR CHRIS'S YES (THE SWITCH-ON: the new look for everyone, in Dark; Log 2026-11-28b). Before it: 1.598.1, released 2026-11-28 from the Mac (shared links in the new look, with backend 0.167.0; Log 2026-11-28a). Before it: 1.598.0, released 2026-11-27 from the Mac (the new look's preview: sign-up and first open, N2, with the chosen welcome photo; Log 2026-11-27b). Before it: 1.597.0, released 2026-11-27 from the Mac (the new look's preview: Media's full pass, items 2 to 16; group order rows tap to edit; Log 2026-11-27a). Before it: 1.596.3, released 2026-11-25 from the Mac (for everyone: the app keeps clear of the phone's side safe areas, the iPhone Duo's clock column; Log 2026-11-25d). Before it: 1.596.2, released 2026-11-25 from the Mac (the new look's preview: Settings is a gear again, Chris's card; Log 2026-11-25c). Before it: 1.596.1, released 2026-11-25 from the Mac (the new look's preview: choice chips at the kit's 34px and greyed-out buttons in --faint, Media's check of 1.596.0; Log 2026-11-25b). Before it: 1.596.0, released 2026-11-25 from the Mac (start a collection while logging or editing a visit, Chris's ask; Log 2026-11-25a). Before it: 1.595.3, released 2026-11-25 from the Mac (the new look's preview: the offline and sync bars as notice rows, after Media's check of 1.595.2). Before it: 1.595.2 (the lines between Places rows edge to edge). Before that: 1.595.1 ( Media's check of 1.595.0 fixed, rules edge to edge, Places rows at the kit's size, History titled "History", the iPhone status bar restored to the system's choice when the preview is off). Before it: 1.595.0 (Stage 1 release 3: the top bar and wordmark, plain header icons with the brass-ring badge, Home's greeting, the + sheet as t02, no empty tile on Places, the status bar; members unchanged, 18 screens checked pixel for pixel against 1.594.0). Before it: 1.594.0, Stage 1 release 2 |
 | Backend | **0.167.0** | Railway, pushed 2026-11-28 (`d72b02d`: link previews use Media's link picture; group orders get `/g/<code>`; Log 2026-11-28a); `/health` reports `db connected`. Before it: 0.166.1, `illustrations: gemini:gemini-nano-banana-2.1` (0.166.1, 2026-11-17, `191306e`: the clear-background style's prompt and cut redone before the trial ran, the cut is now by shape; still on owner trial only, members still get version 1) |
 | Native shell | **1.598.1** | rebuilt on the Mac from web 1.598.1 with `@capacitor/status-bar` 6.0.3 (2026-11-28, `ddbecc0`, with `welcome-photo.jpg`; the plugin's unsigned device build succeeded at `fe95dcb`, built, offline check passed, iOS-synced), iOS fixes since `c022055`; Chris's iPhone still has 1.591.0 until the next install, **not yet submitted to any store** |
 
@@ -546,6 +546,30 @@ comes from the Media session's `Design review 2026-11/moments/round2/shared.css`
 - Tests: `Test harness/test_15930.py`, 21 checks (members unchanged; the switch only for the preview
   list; light, dark and Match my phone; colourways; the font loads; a reload keeps it before the first
   paint; Kristin; switching off). Captures in `Test harness/shots15930/`.
+
+### The switch-on: the new look for everyone (2026-11-28, app 1.599.0)
+
+Step 4 of the plan (Chris, 2026-11-25, "Short finish, then on"; 2026-11-28, "Links, then switch-on").
+- **One flag, set before first paint**: the head script's `var everyone = window.MC_LOOK_EVERYONE = true;`,
+  read by `NEW_LOOK_FOR_EVERYONE`. `getLook()` is on for everyone; a device with nothing saved starts in Dark in
+  the colourway its scheme maps to (`lookColourwayFor`: Navy & Gold and Slate keep theirs, Warm Brown, Forest
+  and Plum to Brass). The head script maps the same way, so there's no flash of today's colours or of Brass for
+  a Navy member. Saved choices (Chris's and Kristin's preview) are kept.
+- **New members start in Dark too** (Chris by card, 2026-11-28, "Dark too, for now", over "Match my phone"
+  and "Always Light"): the food drawings still sit on cream squares until Stage 0's clear-background drawings
+  are approved; then new members should move to Match my phone.
+- **Settings, Appearance**: the new look's card for everyone, without the "Try the new look" row (Media's full
+  pass, item 1); today's scheme list is hidden. Appearance is per device (the account's scheme only seeds the
+  colourway). Road not taken: syncing the colourway to the account; possible later.
+- Sign-in no longer turns the look off for accounts outside the preview list.
+- `sw.js` precaches the four Instrument Serif files. The guide's Settings paragraph is rewritten.
+- **THE WAY BACK (this release only)**: set `MC_LOOK_EVERYONE = false` in the head script and release. Every
+  device goes back to today's look and the preview switch returns for Chris and Kristin. `test_15990.py` proves
+  it, and `test_15950.py` with the flag off matched 1.598.1 pixel for pixel (53 of 53). Delete today's look in
+  the release after, once nothing needs it.
+- Tests: `test_15990.py` 22 of 22 (members, first paint, sign-in, Settings, Light kept, every scheme, a
+  light-mode phone still in Dark, saved choices kept, signed out with N2, the way back); `test_15970.py` 64,
+  `test_15980.py` 56 (its two member checks now expect the new look), `test_15981.py` 6, all passing.
 
 ### Shared links in the new look (2026-11-28, app 1.598.1, backend 0.167.0)
 
