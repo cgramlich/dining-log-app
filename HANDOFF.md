@@ -22,7 +22,7 @@ Live at **menucaptain.com**. Installable as a PWA; a Capacitor shell exists for 
 
 | Piece | Version | Where |
 |---|---|---|
-| Web app | **1.600.0** | menucaptain.com (GitHub Pages), released 2026-11-28 from the Mac (Stage 2 begins: Home's photo door, M1; Log 2026-11-28c). Before it: 1.599.0, released 2026-11-28 from the Mac (THE SWITCH-ON: the new look for everyone, in Dark; Log 2026-11-28b). Before it: 1.598.1, released 2026-11-28 from the Mac (shared links in the new look, with backend 0.167.0; Log 2026-11-28a). Before it: 1.598.0, released 2026-11-27 from the Mac (the new look's preview: sign-up and first open, N2, with the chosen welcome photo; Log 2026-11-27b). Before it: 1.597.0, released 2026-11-27 from the Mac (the new look's preview: Media's full pass, items 2 to 16; group order rows tap to edit; Log 2026-11-27a). Before it: 1.596.3, released 2026-11-25 from the Mac (for everyone: the app keeps clear of the phone's side safe areas, the iPhone Duo's clock column; Log 2026-11-25d). Before it: 1.596.2, released 2026-11-25 from the Mac (the new look's preview: Settings is a gear again, Chris's card; Log 2026-11-25c). Before it: 1.596.1, released 2026-11-25 from the Mac (the new look's preview: choice chips at the kit's 34px and greyed-out buttons in --faint, Media's check of 1.596.0; Log 2026-11-25b). Before it: 1.596.0, released 2026-11-25 from the Mac (start a collection while logging or editing a visit, Chris's ask; Log 2026-11-25a). Before it: 1.595.3, released 2026-11-25 from the Mac (the new look's preview: the offline and sync bars as notice rows, after Media's check of 1.595.2). Before it: 1.595.2 (the lines between Places rows edge to edge). Before that: 1.595.1 ( Media's check of 1.595.0 fixed, rules edge to edge, Places rows at the kit's size, History titled "History", the iPhone status bar restored to the system's choice when the preview is off). Before it: 1.595.0 (Stage 1 release 3: the top bar and wordmark, plain header icons with the brass-ring badge, Home's greeting, the + sheet as t02, no empty tile on Places, the status bar; members unchanged, 18 screens checked pixel for pixel against 1.594.0). Before it: 1.594.0, Stage 1 release 2 |
+| Web app | **1.601.0** | menucaptain.com (GitHub Pages), built 2026-11-28 on the Mac, WAITING FOR CHRIS'S YES (the place page, M2; Log 2026-11-28d). Before it: 1.600.0, released 2026-11-28 from the Mac (Stage 2 begins: Home's photo door, M1; Log 2026-11-28c). Before it: 1.599.0, released 2026-11-28 from the Mac (THE SWITCH-ON: the new look for everyone, in Dark; Log 2026-11-28b). Before it: 1.598.1, released 2026-11-28 from the Mac (shared links in the new look, with backend 0.167.0; Log 2026-11-28a). Before it: 1.598.0, released 2026-11-27 from the Mac (the new look's preview: sign-up and first open, N2, with the chosen welcome photo; Log 2026-11-27b). Before it: 1.597.0, released 2026-11-27 from the Mac (the new look's preview: Media's full pass, items 2 to 16; group order rows tap to edit; Log 2026-11-27a). Before it: 1.596.3, released 2026-11-25 from the Mac (for everyone: the app keeps clear of the phone's side safe areas, the iPhone Duo's clock column; Log 2026-11-25d). Before it: 1.596.2, released 2026-11-25 from the Mac (the new look's preview: Settings is a gear again, Chris's card; Log 2026-11-25c). Before it: 1.596.1, released 2026-11-25 from the Mac (the new look's preview: choice chips at the kit's 34px and greyed-out buttons in --faint, Media's check of 1.596.0; Log 2026-11-25b). Before it: 1.596.0, released 2026-11-25 from the Mac (start a collection while logging or editing a visit, Chris's ask; Log 2026-11-25a). Before it: 1.595.3, released 2026-11-25 from the Mac (the new look's preview: the offline and sync bars as notice rows, after Media's check of 1.595.2). Before it: 1.595.2 (the lines between Places rows edge to edge). Before that: 1.595.1 ( Media's check of 1.595.0 fixed, rules edge to edge, Places rows at the kit's size, History titled "History", the iPhone status bar restored to the system's choice when the preview is off). Before it: 1.595.0 (Stage 1 release 3: the top bar and wordmark, plain header icons with the brass-ring badge, Home's greeting, the + sheet as t02, no empty tile on Places, the status bar; members unchanged, 18 screens checked pixel for pixel against 1.594.0). Before it: 1.594.0, Stage 1 release 2 |
 | Backend | **0.167.0** | Railway, pushed 2026-11-28 (`d72b02d`: link previews use Media's link picture; group orders get `/g/<code>`; Log 2026-11-28a); `/health` reports `db connected`. Before it: 0.166.1, `illustrations: gemini:gemini-nano-banana-2.1` (0.166.1, 2026-11-17, `191306e`: the clear-background style's prompt and cut redone before the trial ran, the cut is now by shape; still on owner trial only, members still get version 1) |
 | Native shell | **1.600.0** | rebuilt on the Mac from web 1.600.0 with `@capacitor/status-bar` 6.0.3 (2026-11-28, `ede6ddf`, with `welcome-photo.jpg`; the plugin's unsigned device build succeeded at `fe95dcb`, built, offline check passed, iOS-synced), iOS fixes since `c022055`; Chris's iPhone still has 1.591.0 until the next install, **not yet submitted to any store** |
 
@@ -546,6 +546,36 @@ comes from the Media session's `Design review 2026-11/moments/round2/shared.css`
 - Tests: `Test harness/test_15930.py`, 21 checks (members unchanged; the switch only for the preview
   list; light, dark and Match my phone; colourways; the font loads; a reload keeps it before the first
   paint; Kristin; switching off). Captures in `Test harness/shots15930/`.
+
+### The place page, M2 (2026-11-28, app 1.601.0)
+
+Media's boards t04 (photo), t04b (no good photo) and t04c (not rated, Google photo only), updated 2026-11-28 with
+Chris's card "Heart, ⋯, chat, Settings" (his 2026-10-18 rule that chat and Settings are on every page holds).
+New look only, in `RestaurantDetail` (`plTop`, classes `pl-*`); today's header and blocks stay for the way back.
+- **The header photo**: the first GOOD one of the newest own visit photo here, then the place's saved photo
+  (Chris, DESIGN-MOMENTS M2). Good = at least 750 px wide and a mean relative luminance of at least 0.03
+  (`plGoodPhoto`, Media's numbers). Else the type-led header (t04b) on the menu page's bar. A Google photo never
+  leads: it follows the buttons, 4:3 inside the margins, with "Photo: <name> (via Google)".
+- **The stronger shade** on the photo (Media, after Chris's M1 choice): the 9.5px eyebrow measured 3.3:1 on a bright
+  photo with the drawn shade.
+- **Header**: Back; heart, ⋯, chat, Settings (with its brass count). ⋯ is a sheet: Share, Want to try ("On your
+  Want to try list" when on), Edit place. A new `dots` icon.
+- **The italic line**: "Two visits, the last on November 27" (US month-day, the year when not this year); no visits:
+  "On your Want to try list" or "Not visited yet". The board writes "14 October"; the app's US style was kept.
+- **Score**: the brass ring (`placeRating`) with the parts that are set; none: "Not rated yet" and "Rate it". Both
+  open the rating sheet, today's Food, Service and Atmosphere fields until M6 draws the scorecard. The inline
+  "Your rating" rows are gone from the page in the new look (rating lives once).
+- **Buttons**: Help me order with one menu; "Choose a menu" with two or more (it scrolls to them; the helper is per
+  menu); "Get the menu" with none. Log a visit beside it, so the Done eating card at the end goes (logging lives
+  once, as before).
+- **Who and what**: "Last time with Sam and Riley" from the last visit's companions (initials in brass rings); "You
+  loved here" from the loved and have-again dishes, with once, twice, 3 times. The old chips go.
+- The true circles here need the strong rule to stay round (`:is(.pl-ring, ..., .pl-glass)`), like every circle
+  in the new look.
+- Tests: `test_16010.py` 42 of 42 (light and dark: the photo case, too small and near-black falling to t04b, the not
+  rated Google case, the ⋯ and rating sheets, round circles, nothing clipped). `test_15950.py` against 1.600.0:
+  only the place page moved (it now presses the new Back). `test_15970` 64, `test_15990` 22, `test_16000` 18.
+  Captures: `Design screens 1.601.0 M2/`.
 
 ### Stage 2 begins: Home's photo door, M1 (2026-11-28, app 1.600.0)
 
