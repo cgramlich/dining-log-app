@@ -554,11 +554,15 @@ its own release; the place page (M2, boards t04 and t04b) is next.
 - **What**: with a visit photo of your own, "Already at the restaurant?" is your latest visit's photo edge to
   edge (`.nl-hero`, the kit's `.hero`: 272 tall, the drawn gradient, white serif type, a white "Let's go", the
   pin top left). White in both modes on purpose: it sits on a darkened photo, not the page.
+- **The stronger shade** (Chris by card in the Media session, 2026-11-28, "Stronger shade (Recommended)"):
+  members' own photos are often brighter than the drawn shortrib; Media measured the drawn shade below 4.5:1
+  for the line on 2 of 11 photos (ribeye 3.9, the welcome table 3.3). Now `.85 / .55 at 45% / .15 at 75% /
+  .25`, which passes on all 11 and on plain white (about 3.4 heading, 5.1 line); the top looks the same.
 - **Which photo**: `placeVisitPhotoPaths(visits, 1)`, newest visit first, never a receipt or a dish picture,
   loaded by `getPhotoBlobUrl` like every visit photo. No photo, or a failed load: the type-only door (t01b,
   Chris 2026-11-17) stays; nothing is drawn from an invented picture. The "At <place>?" door stays type only.
 - Also Media's polish B: `.look-card > .look-lbl:first-child{ margin-top:0 }`.
-- Tests: `test_16000.py` 16 of 16 (light and dark: the photo door, edge to edge, white type, the latest visit's
+- Tests: `test_16000.py` 18 of 18 (light and dark: the shade, the photo door, edge to edge, white type, the latest visit's
   photo asked for, tapping opens the arrival screen, a failed load and no photo both keep the type door).
   `test_15950.py` against 1.599.0: only the Appearance gap moved (plus one check that assumed members were
   on today's look, obsolete since the switch-on; its version hiding now covers 1.6xx). Captures:
