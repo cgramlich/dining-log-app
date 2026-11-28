@@ -22,7 +22,7 @@ Live at **menucaptain.com**. Installable as a PWA; a Capacitor shell exists for 
 
 | Piece | Version | Where |
 |---|---|---|
-| Web app | **1.598.0** | menucaptain.com (GitHub Pages), released 2026-11-27 from the Mac (the new look's preview: sign-up and first open, N2, with the chosen welcome photo; Log 2026-11-27b). Before it: 1.597.0, released 2026-11-27 from the Mac (the new look's preview: Media's full pass, items 2 to 16; group order rows tap to edit; Log 2026-11-27a). Before it: 1.596.3, released 2026-11-25 from the Mac (for everyone: the app keeps clear of the phone's side safe areas, the iPhone Duo's clock column; Log 2026-11-25d). Before it: 1.596.2, released 2026-11-25 from the Mac (the new look's preview: Settings is a gear again, Chris's card; Log 2026-11-25c). Before it: 1.596.1, released 2026-11-25 from the Mac (the new look's preview: choice chips at the kit's 34px and greyed-out buttons in --faint, Media's check of 1.596.0; Log 2026-11-25b). Before it: 1.596.0, released 2026-11-25 from the Mac (start a collection while logging or editing a visit, Chris's ask; Log 2026-11-25a). Before it: 1.595.3, released 2026-11-25 from the Mac (the new look's preview: the offline and sync bars as notice rows, after Media's check of 1.595.2). Before it: 1.595.2 (the lines between Places rows edge to edge). Before that: 1.595.1 ( Media's check of 1.595.0 fixed, rules edge to edge, Places rows at the kit's size, History titled "History", the iPhone status bar restored to the system's choice when the preview is off). Before it: 1.595.0 (Stage 1 release 3: the top bar and wordmark, plain header icons with the brass-ring badge, Home's greeting, the + sheet as t02, no empty tile on Places, the status bar; members unchanged, 18 screens checked pixel for pixel against 1.594.0). Before it: 1.594.0, Stage 1 release 2 |
+| Web app | **1.598.1** | menucaptain.com (GitHub Pages), built 2026-11-28 on the Mac, WAITING FOR CHRIS'S YES (shared links in the new look, with backend 0.167.0; Log 2026-11-28a). Before it: 1.598.0, released 2026-11-27 from the Mac (the new look's preview: sign-up and first open, N2, with the chosen welcome photo; Log 2026-11-27b). Before it: 1.597.0, released 2026-11-27 from the Mac (the new look's preview: Media's full pass, items 2 to 16; group order rows tap to edit; Log 2026-11-27a). Before it: 1.596.3, released 2026-11-25 from the Mac (for everyone: the app keeps clear of the phone's side safe areas, the iPhone Duo's clock column; Log 2026-11-25d). Before it: 1.596.2, released 2026-11-25 from the Mac (the new look's preview: Settings is a gear again, Chris's card; Log 2026-11-25c). Before it: 1.596.1, released 2026-11-25 from the Mac (the new look's preview: choice chips at the kit's 34px and greyed-out buttons in --faint, Media's check of 1.596.0; Log 2026-11-25b). Before it: 1.596.0, released 2026-11-25 from the Mac (start a collection while logging or editing a visit, Chris's ask; Log 2026-11-25a). Before it: 1.595.3, released 2026-11-25 from the Mac (the new look's preview: the offline and sync bars as notice rows, after Media's check of 1.595.2). Before it: 1.595.2 (the lines between Places rows edge to edge). Before that: 1.595.1 ( Media's check of 1.595.0 fixed, rules edge to edge, Places rows at the kit's size, History titled "History", the iPhone status bar restored to the system's choice when the preview is off). Before it: 1.595.0 (Stage 1 release 3: the top bar and wordmark, plain header icons with the brass-ring badge, Home's greeting, the + sheet as t02, no empty tile on Places, the status bar; members unchanged, 18 screens checked pixel for pixel against 1.594.0). Before it: 1.594.0, Stage 1 release 2 |
 | Backend | **0.166.1** | Railway, `/health` reports `db connected` and `illustrations: gemini:gemini-nano-banana-2.1` (0.166.1, 2026-11-17, `191306e`: the clear-background style's prompt and cut redone before the trial ran, the cut is now by shape; still on owner trial only, members still get version 1) |
 | Native shell | **1.598.0** | rebuilt on the Mac from web 1.598.0 with `@capacitor/status-bar` 6.0.3 (2026-11-27, `feb8707`, with `welcome-photo.jpg`; the plugin's unsigned device build succeeded at `fe95dcb`, built, offline check passed, iOS-synced), iOS fixes since `c022055`; Chris's iPhone still has 1.591.0 until the next install, **not yet submitted to any store** |
 
@@ -546,6 +546,30 @@ comes from the Media session's `Design review 2026-11/moments/round2/shared.css`
 - Tests: `Test harness/test_15930.py`, 21 checks (members unchanged; the switch only for the preview
   list; light, dark and Match my phone; colourways; the font loads; a reload keeps it before the first
   paint; Kristin; switching off). Captures in `Test harness/shots15930/`.
+
+### Shared links in the new look (2026-11-28, app 1.598.1, backend 0.167.0)
+
+Chris, 2026-11-25, with an iMessage screenshot of a group order link (a dark navy card, the old brass helm,
+"MenuCaptain"), chose by card "New card + names, before switch-on"; on 2026-11-28, by card "Links, then
+switch-on". Media drew the link picture (`Design review 2026-11/link-picture/`, 1200 x 630, the kit's Dark
+ground, the helm in a Brass ring, the wordmark, "Remember every meal.", all inside the centre 630 so
+WhatsApp's square crop keeps it).
+- **The picture everywhere**: `link-card.png` in this repo. index.html's own tags had no `og:image` at all
+  (Messages fell back to the app icon) and now carry it as a large card; welcome.html too. On the server one
+  constant, `LINK_CARD_URL`, replaces the app icon on every preview it makes (list pages, menu pages, the vote,
+  a visit with no photo), all large cards. Already-published static pages (`l/`, `m/`) keep the old icon
+  until they're published again; `/v/` and `/w/` are made on the fly, so they change at once.
+- **Group orders get their own preview**, `GET /g/{code}` on the server, like `/w/` for a vote: "Group order:
+  <place>", "<first name> started it. Add what you'd like to the order. No app or account needed." ("This
+  group order has closed." once closed), then on to `menucaptain.com/?g=<code>`. Only the place and the host's
+  first name, never anyone's order. Unknown code, a vote's code or a database error: neutral copy, never a
+  500. The create and fetch answers carry `share_url` (`SHARE_BASE_URL/g/<code>`, live: share.menucaptain.com),
+  and the host screen shares it, falling back to `?g=` while loading or with an older server.
+- Release order: the web first (the picture must be on menucaptain.com before the server points at it),
+  then the server. No new keys or settings.
+- Tests: `test_be_links.py` 20 of 20 (the page, escaping, closed, vote, unknown code, database down, the
+  picture on every preview); `test_be_illus.py` still passes; `test_15981.py` 6 of 6 (tags, the picture file,
+  the host sharing `/g/` and the fallback); `test_15950.py` against 1.598.0: 53 of 53.
 
 ### Sign-up and first open, N2 (2026-11-27, app 1.598.0)
 
