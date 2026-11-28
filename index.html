@@ -374,6 +374,19 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .nl-btn{ height:46px; display:inline-flex; align-items:center; gap:8px; padding:0 22px; font-family:'Outfit',sans-serif;
       font-size:15px; font-weight:500; background:var(--n-solid); color:var(--n-onsolid); border:1px solid var(--n-solid); }
     .nl-door{ display:flex; gap:14px; padding:20px 0; margin-bottom:6px; border-bottom:1px solid var(--n-line); cursor:pointer; color:var(--n-ink); }
+    /* M1 (1.600.0, board t01, the kit's .hero): your latest visit's photo edge to edge behind "Already at the
+       restaurant?", 272 tall, white type over the drawn gradient, a white "Let's go". White on purpose in both
+       modes: it sits on a darkened photo, not on the page. */
+    .nl-hero{ position:relative; height:272px; margin:0 -20px; background-color:#111; background-position:center;
+      background-size:cover; background-repeat:no-repeat; color:#fff; cursor:pointer; }
+    .nl-hero::after{ content:""; position:absolute; inset:0;
+      background:linear-gradient(to top, rgba(0,0,0,.78) 0%, rgba(0,0,0,.15) 60%, rgba(0,0,0,.25) 100%); }
+    .nl-hero > *{ position:relative; z-index:1; }
+    .nl-hero-pin{ position:absolute; top:16px; left:20px; line-height:0; }
+    .nl-hero-copy{ position:absolute; left:20px; right:20px; bottom:20px; }
+    .nl-hero-h{ font-family:var(--serif); font-weight:400; font-size:34px; line-height:1.05; color:#fff; text-wrap:balance; }
+    .nl-hero-p{ font-size:15px; line-height:1.45; opacity:.9; margin:6px 0 14px; color:#fff; }
+    .nl-btn.nl-btn-white{ background:#fff; color:#000; border-color:#fff; }
     .nl-door-h{ font-family:var(--serif); font-weight:400; font-size:24px; line-height:1.1; }
     .nl-door-p{ font-size:14.5px; line-height:1.45; color:var(--n-dim); margin:4px 0 10px; }
     .nl-link{ display:inline-flex; gap:6px; align-items:center; font-family:'Outfit',sans-serif; font-size:15px; font-weight:500;
@@ -1923,7 +1936,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.599.0";
+const APP_VERSION   = "1.600.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -12033,6 +12046,20 @@ function HomeView({ profile, notices, restaurants, visits, menus, cfg, onOpenRes
   // links in ink ending in an arrow. Today's look keeps its cards (below), untouched.
   const nl = isNewLook();
   const nlArrow = <span aria-hidden="true">{"→"}</span>;
+  // M1 (1.600.0, board t01): the photo behind "Already at the restaurant?" is your latest visit's own photo
+  // (placeVisitPhotoPaths: newest visit first, never a receipt or a dish's picture). Loaded like every visit
+  // photo (getPhotoBlobUrl: memory, then the device's cache, then a signed link). No photo, or it fails to
+  // load: the type-only door (t01b) stays, so nothing is ever drawn from an invented picture.
+  const doorPhotoPath = nl ? (placeVisitPhotoPaths(visits, 1)[0] || "") : "";
+  const [doorPhoto, setDoorPhoto] = useState(null);
+  useEffect(()=>{
+    if (!doorPhotoPath || !cfg){ setDoorPhoto(null); return; }
+    let alive = true;
+    getPhotoBlobUrl(cfg, doorPhotoPath).then(u => { if (alive) setDoorPhoto(u || null); })
+      .catch(()=> { if (alive) setDoorPhoto(null); });
+    return ()=> { alive = false; };
+    // eslint-disable-next-line
+  }, [doorPhotoPath, cfg && cfg.userId]);
   const homeDoorsNew = nl ? (
     <>
       {herePlace && onAtPlace ? (
@@ -12047,13 +12074,22 @@ function HomeView({ profile, notices, restaurants, visits, menus, cfg, onOpenRes
             </div>
           ) : null}
         </div>
-      ) : (onAtRestaurant || onScanMenu) ? (
+      ) : (onAtRestaurant || onScanMenu) ? (doorPhoto ? (
+        <div className="nl-hero" style={{backgroundImage:"url(" + doorPhoto + ")"}} onClick={onAtRestaurant || onScanMenu}>
+          <span className="nl-hero-pin" aria-hidden="true"><Icon name="pin" size={22} color="#fff" /></span>
+          <div className="nl-hero-copy">
+            <div className="nl-hero-h">Already at the restaurant?</div>
+            <div className="nl-hero-p">Get the menu, order smarter, save the memory.</div>
+            <span className="nl-btn nl-btn-white">Let's go {nlArrow}</span>
+          </div>
+        </div>
+      ) : (
         <div className="nl-tdoor" onClick={onAtRestaurant || onScanMenu}>
           <div className="nl-tdoor-h">Already at the restaurant?</div>
           <div className="nl-tdoor-p">Get the menu, order smarter, save the memory.</div>
           <span className="nl-btn">Let's go {nlArrow}</span>
         </div>
-      ) : null}
+      )) : null}
       {onFindPlace ? (
         <div className="nl-door" onClick={onFindPlace}>
           <Icon name="search" size={22} />
