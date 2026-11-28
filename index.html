@@ -22147,6 +22147,25 @@ function PlaceStatus({ place, size }){
   return null;                       // hours unknown - say nothing rather than guess
 }
 
+// M3's name size (1.602.0, Media's check): the largest step at which the longest word, with its full stop and the
+// -.5px tracking, fits the line, measured in the loaded serif (a letter count missed one long word: "Smorgasbord."
+// is 400px at 84 against a 339px line); then smaller while the name would take three lines, down to the last step.
+function arFitName(text, steps, maxW){
+  try {
+    const c = arFitName.c || (arFitName.c = document.createElement("canvas").getContext("2d"));
+    const w = (s, size) => { c.font = "400 " + size + 'px "Instrument Serif", Georgia, serif'; return c.measureText(s).width - 0.5 * s.length; };
+    const words = String(text || "").split(/\s+/).filter(Boolean);
+    const lines = (size) => {
+      let n = 1, cur = 0; const sp = w(" ", size);
+      for (const wd of words){ const ww = w(wd, size); if (cur && cur + sp + ww > maxW){ n++; cur = ww; } else cur = cur ? cur + sp + ww : ww; }
+      return n;
+    };
+    let i = steps.findIndex(size => words.every(wd => w(wd, size) <= maxW));
+    if (i < 0) i = steps.length - 1;
+    while (lines(steps[i]) >= 3 && i < steps.length - 1) i++;   // smaller until two lines, or the smallest step
+    return steps[i];
+  } catch(e){ return steps[steps.length - 1]; }
+}
 function AtPlaceMenuStep({ cfg, restaurant, menus, visits, onScan, onImportCommunityMenus, onOpenRestaurant, onOpenMenu, onLogVisit, onClose, onHome }){
   const r = restaurant;
   // In the SAME order the place page shows them - otherwise "the first menu"
@@ -22180,6 +22199,12 @@ function AtPlaceMenuStep({ cfg, restaurant, menus, visits, onScan, onImportCommu
   const commReady = !hasMenu && Array.isArray(comm) && comm.length > 0;
   const arNav = React.useContext(NavCtx);
   const [arHero, setArHero] = useState(null);
+  const [, setArFontTick] = useState(0);
+  useEffect(()=>{
+    let alive = true;
+    try { if (document.fonts && document.fonts.load) document.fonts.load('400 72px "Instrument Serif"').then(()=>{ if (alive) setArFontTick(x => x + 1); }); } catch(e){}
+    return ()=> { alive = false; };
+  }, []);
   const arCands = isNewLook() ? [placeVisitPhotoPaths(visits, 1)[0], r.photo].filter((p, i, a) => p && a.indexOf(p) === i) : [];
   const arKey = arCands.join("|");
   useEffect(()=>{
@@ -22202,8 +22227,9 @@ function AtPlaceMenuStep({ cfg, restaurant, menus, visits, onScan, onImportCommu
   // rest as quiet links. Back still steps up one level; Home collapses the whole flow.
   if (isNewLook()){
     const nm = String(r.name || "");
-    const nameSize = nm.length > 22 ? 52 : nm.length > 14 ? 64 : 84;
+    const arLine = Math.min(window.innerWidth || 375, 540) - 36;   // the page's width less its 18px sides
     const dot = /[.!?]$/.test(nm) ? "" : ".";
+    const nameSize = arFitName(nm + dot, [84, 64, 52], arLine);
     const eye = ["You're all set", r.cuisine, r.location].filter(Boolean).join(" \u00b7 ");
     const body = hasMenu
       ? "There's already a menu on file here. Open it for Help me order, calorie estimates, and the rest."
@@ -22238,7 +22264,7 @@ function AtPlaceMenuStep({ cfg, restaurant, menus, visits, onScan, onImportCommu
       );
     };
     // t08c: the name a little smaller over the photo (72, so two lines stay in the shaded half), stepping down too.
-    const heroSize = nm.length > 22 ? 46 : nm.length > 14 ? 56 : 72;
+    const heroSize = arFitName(nm + dot, [72, 56, 46], arLine);
     return (
       <div className="overlay">
         {!arHero ? <div className="ar-bar">{arBtns(false)}</div> : null}
