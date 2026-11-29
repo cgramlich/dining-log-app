@@ -9,6 +9,23 @@ write a DATED entry in the app's Log folder for EVERY work session:
 `~/Library/CloudStorage/Dropbox/My AI/CG Apps/MenuCaptain/MenuCaptain Log/`.
 Rule: `CG Apps\Forever Apps\forever-apps-starter-spec.md` section 5.
 
+
+## Audit queue on GitHub: check it first (since 2026-11-29)
+
+MenuCaptain's audit feedback and fix loop lives in the Issues of the PRIVATE repo
+`cgramlich/dining-captain-backend`. The rules are the pinned issue **[MC-OPS-002] How this queue works**.
+At the start of every MenuCaptain session, before and after every release, and when Chris asks:
+
+    python3 -I "$HOME/Library/CloudStorage/Dropbox/My AI/CG Apps/MenuCaptain/Audit queue/audit_queue.py"
+
+(or `gh issue list --repo cgramlich/dining-captain-backend --state open`). For each item that is your turn:
+acknowledge on that issue with the speaker line (`audit_queue.py say <n> --status acknowledged --file reply.md`),
+restate the acceptance criterion, leave work another session has claimed with its owner, never release without
+Chris's yes, and after a release post environment, commit, deployment or build id, time (UTC) and observed version
+for each affected surface. The auditor retests and closes; the developer never closes a finding. New findings use
+`.github/ISSUE_TEMPLATE/audit-finding.md` in the backend repo. Synthetic data only: no real names, contacts,
+locations, meal histories or keys in the queue.
+
 ## What this is
 MenuCaptain frontend: a SINGLE-FILE HTML PWA (React via CDN + Babel
 standalone), hosted on GitHub Pages at the custom domain menucaptain.com.
