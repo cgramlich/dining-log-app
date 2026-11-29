@@ -566,6 +566,13 @@ same way; I found a ninth case (Split the check's name list under "Add a name", 
   titles and centred boxes, and the next pop-up written as a card would need its own rule.
 - Why the full pass missed it: its 63 captures opened no pop-ups. `test_16031.py` opens all eight over their real
   pages, light and dark (52 of 52), and captures each (`Design screens 1.603.1 pop-ups/`).
+- Media's check (same day), then: the pickers' tick boxes (`.go-check`) are the kit's .tick in the new look (ink
+  edge; solid ink with the kit's tick when on; a box holds its ✓ only when on, so `:not(:empty)` is on). Split the
+  check's names sit in line under the name box (12px sides): laid over the page, the "+ Add item" outline showed
+  2px below the list. Share this place's options are hairline rows like the ⋯ sheet (`.share-opt`, `.so-t`,
+  `.so-s`), and two of their lines lose a spaced dash and a semicolon. "You already have X": "its menu" or
+  "its 2 menus" (`itsMenusWord`), and no Replace when the place has none. `test_16031.py` 78 of 78.
+- The test rig's demo names no longer use names from Chris's group (Sam and Molly are now Taylor and Quinn).
 - Media also saw, in the same screenshot, the page stop at about 80% of the width with the status items in a white
   strip on the right: to look at on the Duo itself.
 
