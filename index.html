@@ -487,6 +487,32 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .ar-hcopy h1{ font-family:var(--serif); font-weight:400; line-height:.92; letter-spacing:-.5px; margin:4px 0 8px; color:#fff;
       text-wrap:balance; overflow-wrap:anywhere; }
     .ar-hpost{ font-family:var(--serif); font-style:italic; font-size:26px; line-height:1.1; color:#fff; }
+    /* M3 step 1 (1.603.0, Media's t08): "First, where are you?". */
+    .ar-pick .ovhead{ display:grid; grid-template-columns:1fr auto 1fr; align-items:center; }
+    .ar-pick .ovhead > .x{ justify-self:start; color:var(--n-ink); }
+    .ar-pick .ovhead > h2{ text-align:center; }
+    .ar-intro{ font-family:var(--serif); font-style:italic; font-size:17px; line-height:1.35; color:var(--n-dim); text-wrap:pretty; }
+    .ar-pick .searchbar{ border-bottom-color:var(--n-ink) !important; }
+    .ar-pick .searchbar svg{ stroke:var(--n-ink); }
+    .ar-open{ display:flex; justify-content:space-between; align-items:center; margin-top:12px; padding:10px 0;
+      border-bottom:1px solid var(--n-line); font-size:15px; color:var(--n-ink); }
+    .ar-near-h{ padding-top:20px; }
+    .ar-near-h h3{ font-size:24px; }
+    .ar-none{ font-size:14px; color:var(--n-dim); padding:4px 0 10px; }
+    .ar-rows{ margin:0 -18px; }
+    .ar-row{ display:flex; gap:14px; align-items:flex-start; padding:11px 18px; border-top:1px solid var(--n-line); cursor:pointer; }
+    .ar-row:last-child{ border-bottom:1px solid var(--n-line); }
+    .ar-thumb, .ar-row .photo-shell.ar-thumb{ width:52px !important; height:52px !important; object-fit:cover; flex:none; margin-top:2px; }
+    .ar-row-t{ flex:1; min-width:0; }
+    .ar-row-t .n{ font-family:var(--serif); font-weight:400; font-size:20px; line-height:1.15; color:var(--n-ink); }
+    .ar-row-t .s{ font-size:13.5px; color:var(--n-dim); margin-top:2px; }
+    .ar-row-t .st{ font-size:13.5px; margin-top:1px; }
+    .ar-act{ flex:none; align-self:center; font-size:13.5px; color:var(--n-dim); white-space:nowrap; }
+    .ar-act b{ color:var(--n-ink); font-weight:500; }
+    .ar-add{ flex:none; align-self:center; width:auto; gap:5px; padding:0 13px; height:34px; margin:0; }
+    .ar-foot .tiny:first-child{ font-size:14px; color:var(--n-dim); }
+    .ar-foot button{ font-size:14px !important; font-weight:500 !important; color:var(--n-ink) !important;
+      text-decoration:underline; text-underline-offset:3px; }
     /* "Choose a menu": rows like the kit's .row, the serif name, the --dim line, a chevron. */
     .pl-mlist{ margin:14px -16px 0; }
     .pl-mrow{ display:flex; align-items:center; gap:14px; width:100%; padding:12px 16px; background:none; border:0;
@@ -2044,7 +2070,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.602.0";
+const APP_VERSION   = "1.603.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -14775,7 +14801,7 @@ function App({openShare}){
         <AtRestaurantPicker
           cfg={config} restaurants={restaurants} visits={visits} menus={menus} mode="new" atTable
           title="First, where are you?"
-          intro="Pull up the spot you're at - we'll save it to your places (if it's not already) and grab its menu."
+          intro="Pull up the spot you're at. We'll save it to your places (if it's not already) and grab its menu."
           onOpenRestaurant={openAtPlace}
           onCreateRestaurant={(rec)=>{
             commit({ restaurants: [rec].concat(restaurants) }, ["restaurants"]);
@@ -22551,11 +22577,52 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
   const gVisible0 = (openOnly && Array.isArray(gShown)) ? gShown.filter(c => c && c.open_now !== false) : gShown;
   // At the table (1.589.0): your saved places lead the nearby list, and one already shown under
   // "Your places nearby" is not listed again. The sort is stable, so Google's distance order holds.
+  const nlPick = isNewLook() && isNew;
   const gVisible = (atTable && Array.isArray(gVisible0))
     ? gVisible0.map(c => ({ c, hit: findPlaceByGoogleId(restaurants, c.place_id) }))
         .filter(x => !(x.hit && nearSavedIds[x.hit.id]))
-        .sort((a,b)=> Number(!!b.hit) - Number(!!a.hit)).map(x => x.c)
+        .sort((a,b)=> nlPick ? 0 : (Number(!!b.hit) - Number(!!a.hit))).map(x => x.c)
     : gVisible0;
+  // ---- t08, the new look's list (1.603.0): an Open now switch, "Places near you" in the serif, rows nearest
+  // first with your photo when it's one of your places, the address, open or closed, and "Saved · Open" or
+  // "+ Add". The same taps as today's rows below.
+  const plThumbFor = (rid) => {
+    const r0 = (restaurants || []).find(x => x && x.id === rid);
+    return placeVisitPhotoPaths((visits || []).filter(v => v && v.restaurant_id === rid), 1)[0] || (r0 && r0.photo) || "";
+  };
+  const gListNew = (nlPick && !gFilteredOut && Array.isArray(gShown) && gShown.length > 0) ? (
+    <div className="ar-near">
+      {(gMode === "nearby" || gHasClosed || openOnly) ? (
+        <div className="ar-open">
+          <span>Open now</span>
+          <button type="button" className={"mc-switch" + (openOnly ? " on" : "")} role="switch" aria-checked={openOnly}
+            aria-label="Open now" onClick={()=> setOpenOnly(v => !v)} />
+        </div>
+      ) : null}
+      <div className="pl-sec ar-near-h"><h3>{gMode === "nearby" ? (gQuery ? "Near you, matching \u201c" + q.trim() + "\u201d" : "Places near you") : "From Google"}</h3></div>
+      {openOnly && gVisible.length === 0 ? (
+        <div className="ar-none">None of these are open right now. <button type="button" className="nl-link" onClick={()=> setOpenOnly(false)}>Show all</button></div>
+      ) : null}
+      <div className="ar-rows">
+        {gVisible.map((c, i) => {
+          const savedHit = findPlaceByGoogleId(restaurants, c.place_id);
+          const th = savedHit ? plThumbFor(savedHit.id) : "";
+          return (
+            <div key={i} className="ar-row" onClick={()=> { if (savedHit){ onOpenRestaurant(savedHit.id); } else pickGoogle(c); }}>
+              {th && cfg ? <PhotoImg cfg={cfg} path={th} className="ar-thumb" /> : null}
+              <div className="ar-row-t">
+                <div className="n">{c.name}</div>
+                {c.address ? <div className="s">{c.address}</div> : null}
+                <div className="st"><PlaceStatus place={c} size={13.5} /></div>
+              </div>
+              {savedHit ? <span className="ar-act">Saved {"\u00b7"} <b>Open</b></span>
+                : <span className="btn sm ar-add"><Icon name="plus" size={15} />Add</span>}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  ) : null;
 
   const gList = gFilteredOut ? (
     <div className="card" style={{marginTop:8, padding:"12px 14px"}}>
@@ -22604,14 +22671,14 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
   ) : null;
 
   return (
-    <div className="overlay">
+    <div className={"overlay" + (nlPick ? " ar-pick" : "")}>
       <div className="ovhead">
         <button className="x" onClick={onClose}>Cancel</button>
         <h2>{title || (isNew ? "Find a place" : "Your places")}</h2>
         <span style={{width:54}} />
       </div>
       <div className="ovbody">
-        <div className="small muted" style={{marginBottom:10}}>
+        <div className={nlPick ? "ar-intro" : "small muted"} style={{marginBottom:10}}>
           {intro || (isNew ? "Find a new place - one you haven't saved yet."
                  : "Pull up a place you've been, or one you've saved.")}
         </div>
@@ -22657,7 +22724,7 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
               </button>
             ) : null}
             {gErr ? <div className="tiny faint" style={{marginTop:6}}>{gErr}</div> : null}
-            {gList}
+            {gListNew || gList}
             {dedupMatches.length > 0 ? (
               <div className="card" style={{marginTop:8, padding:"4px 0"}}>
                 <div className="small muted" style={{padding:"6px 14px"}}>Already in your places</div>
@@ -22736,7 +22803,7 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
         {/* Manual add is the LAST resort - try GPS / Google first. Demoted to a
             gentle text link with a "can't find it?" lead-in so it reads as a
             fallback, not a peer of the find-on-Google options above. */}
-        <div style={{textAlign:"center", marginTop:18}}>
+        <div className={nlPick ? "ar-foot" : ""} style={{textAlign:"center", marginTop:18}}>
           {isNew ? <span className="tiny faint">Can't find it on Google? </span> : null}
           <button className="tiny" style={{color:"var(--accent)", fontWeight:600, background:"none",
             border:"none", cursor:"pointer", padding:0}} onClick={onAddManual}>
