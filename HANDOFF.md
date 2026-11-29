@@ -23,7 +23,7 @@ Live at **menucaptain.com**. Installable as a PWA; a Capacitor shell exists for 
 | Piece | Version | Where |
 |---|---|---|
 | Web app | **1.603.1** | menucaptain.com (GitHub Pages), built 2026-11-28 on the Mac, WAITING FOR CHRIS'S YES (the pop-ups on the app's sheet, and order lines name the dish: two fixes; Log 2026-11-28g). Before it: 1.603.0, released 2026-11-28 from the Mac (`2266345`: the arrival's step 1, M3; Log 2026-11-28f). Before it: 1.602.0, released 2026-11-28 from the Mac (the arrival at the restaurant, M3; Log 2026-11-28e). Before it: 1.601.0, released 2026-11-28 from the Mac (the place page, M2; Log 2026-11-28d). Before it: 1.600.0, released 2026-11-28 from the Mac (Stage 2 begins: Home's photo door, M1; Log 2026-11-28c). Before it: 1.599.0, released 2026-11-28 from the Mac (THE SWITCH-ON: the new look for everyone, in Dark; Log 2026-11-28b). Before it: 1.598.1, released 2026-11-28 from the Mac (shared links in the new look, with backend 0.167.0; Log 2026-11-28a). Before it: 1.598.0, released 2026-11-27 from the Mac (the new look's preview: sign-up and first open, N2, with the chosen welcome photo; Log 2026-11-27b). Before it: 1.597.0, released 2026-11-27 from the Mac (the new look's preview: Media's full pass, items 2 to 16; group order rows tap to edit; Log 2026-11-27a). Before it: 1.596.3, released 2026-11-25 from the Mac (for everyone: the app keeps clear of the phone's side safe areas, the iPhone Duo's clock column; Log 2026-11-25d). Before it: 1.596.2, released 2026-11-25 from the Mac (the new look's preview: Settings is a gear again, Chris's card; Log 2026-11-25c). Before it: 1.596.1, released 2026-11-25 from the Mac (the new look's preview: choice chips at the kit's 34px and greyed-out buttons in --faint, Media's check of 1.596.0; Log 2026-11-25b). Before it: 1.596.0, released 2026-11-25 from the Mac (start a collection while logging or editing a visit, Chris's ask; Log 2026-11-25a). Before it: 1.595.3, released 2026-11-25 from the Mac (the new look's preview: the offline and sync bars as notice rows, after Media's check of 1.595.2). Before it: 1.595.2 (the lines between Places rows edge to edge). Before that: 1.595.1 ( Media's check of 1.595.0 fixed, rules edge to edge, Places rows at the kit's size, History titled "History", the iPhone status bar restored to the system's choice when the preview is off). Before it: 1.595.0 (Stage 1 release 3: the top bar and wordmark, plain header icons with the brass-ring badge, Home's greeting, the + sheet as t02, no empty tile on Places, the status bar; members unchanged, 18 screens checked pixel for pixel against 1.594.0). Before it: 1.594.0, Stage 1 release 2 |
-| Backend | **0.167.0** | Railway, pushed 2026-11-28 (`d72b02d`: link previews use Media's link picture; group orders get `/g/<code>`; Log 2026-11-28a); `/health` reports `db connected`. Before it: 0.166.1, `illustrations: gemini:gemini-nano-banana-2.1` (0.166.1, 2026-11-17, `191306e`: the clear-background style's prompt and cut redone before the trial ran, the cut is now by shape; still on owner trial only, members still get version 1) |
+| Backend | **0.167.1** | Railway, pushed 2026-11-28 (`c869f37`: a group order's host entering orders for people gives each person their own slot; a write that would replace someone else's order is refused, worded for host, guest or phone; Log 2026-11-28h). Before it: 0.167.0, pushed 2026-11-28 (`d72b02d`: link previews use Media's link picture; group orders get `/g/<code>`; Log 2026-11-28a); `/health` reports `db connected`. Before it: 0.166.1, `illustrations: gemini:gemini-nano-banana-2.1` (0.166.1, 2026-11-17, `191306e`: the clear-background style's prompt and cut redone before the trial ran, the cut is now by shape; still on owner trial only, members still get version 1) |
 | Native shell | **1.603.0** | rebuilt on the Mac from web 1.603.0 (2026-11-28, `3fd8029`, built, offline check passed, iOS and Android synced). Before it: 1.602.0, rebuilt on the Mac from web 1.602.0 with `@capacitor/status-bar` 6.0.3 (2026-11-28, `c90594f`, with `welcome-photo.jpg`; the plugin's unsigned device build succeeded at `fe95dcb`, built, offline check passed, iOS-synced), iOS fixes since `c022055`; Chris's iPhone still has 1.591.0 until the next install, **not yet submitted to any store** |
 
 All three repos are clean and level with `origin/main`. Backend `/health` reports ai, places,
@@ -546,6 +546,23 @@ comes from the Media session's `Design review 2026-11/moments/round2/shared.css`
 - Tests: `Test harness/test_15930.py`, 21 checks (members unchanged; the switch only for the preview
   list; light, dark and Match my phone; colourways; the font loads; a reload keeps it before the first
   paint; Kristin; switching off). Captures in `Test harness/shots15930/`.
+
+### Group orders: one slot per person the host enters (2026-11-28, backend 0.167.1, a fix)
+
+Released 2026-11-28 (Chris: "Yes", in this session): backend `c869f37`, `/health` 0.167.1.
+
+Chris, live: entering orders for people on his own signed-in phone, each save deleted the one before. Cause:
+`group_order_picks` is one row per (order_id, guest_token) and every write an upsert; "Order for them" sends
+"host:<name>", but `/submit` (and `/pass`) forced every signed-in caller to "u:<uid>", so the host's own order
+and everyone he entered shared one row. Fixed on the server, so copies of the app that haven't updated are fixed
+too: `_group_write_token` keeps a "host:" token for the order's host; "host:" and "u:" are reserved for anonymous
+callers (403); `_group_slot_guard` refuses (409) a submit or pass that would put one person's name over another's
+row (same first word, or a prefix of at least 3 letters), worded for the host, a signed-in guest or a phone, with
+the name already there. host-pick (the edit sheet) is not guarded (the "Is this G?" relabel renames on purpose).
+- What was overwritten before the fix can't be brought back; Chris re-enters with Order for them.
+- Open, for Chris (Media's note): two people ordering on one phone now hit the refusal; a follow-up could add
+  "Add someone else's order on this phone" (a fresh slot for that name).
+- Tests: `test_be_group_slots.py` 19 of 19 (3 of 14 on the old code: it reproduces the bug); `test_be_links.py` 20.
 
 ### Pop-ups on the app's sheet (2026-11-28, app 1.603.1, a fix)
 
