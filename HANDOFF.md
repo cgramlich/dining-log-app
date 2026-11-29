@@ -554,8 +554,9 @@ better ones"; by card in Media's session: "Best photo, and let me pick". Media's
 - Automatic (`homeDoorPhotoPath`): the cover (first photo) of the newest visit you loved (`v.loved`); else of the
   newest visit at a place whose average rating is 4.5 or more; else the newest visit's (the M1 rule). Only a visit's
   own photos (never a receipt or dish picture). The type-only door (t01b) still covers no photo or a failed load.
-- "Change photo": a 34px glass disc (`.pl-glass.nl-hero-change`, aria "Change Home photo") at the door's top right,
-  16px in, level with the pin. It opens the "Home photo" sheet (`.hp-sheet`): "Choose for me · Your best recent
+- "Change photo": a glass pill (`.nl-hero-change`, aria "Change Home photo"): 34px tall, the image icon at 16px and
+  "Change photo" in Outfit 13/500 white, rgba(0,0,0,.32), at the door's top right, 16px in, centred on the pin's line.
+  (Media's check: the first build was an icon-only disc, which barely showed on a dark photo and didn't say "change".) It opens the "Home photo" sheet (`.hp-sheet`): "Choose for me · Your best recent
   photo" with a tick when automatic, then a 3-column grid of every visit photo, newest first, the place under each in
   12px --dim, the current pick ringed in ink (2px inset); 30 at a time with "Show more photos".
 - The pick is `meta.home_photo = {path, visit}` in `data/meta.json`, so it follows the account across devices
