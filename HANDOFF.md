@@ -569,7 +569,10 @@ stays on top, Easy read becomes the paper moment (type, not paper colour). New l
 - Icons added from Media's kit: arrow, globe, brush, list.
 - Step 2 (trattoria, diner, bistro, chalkboard) waits for Media's drawings and Chris's pick; chosen by the scan's
   style notes (DESIGN-CHANGES F2c), plain for menus scanned before.
-- Tests: `test_16050.py` 44 of 44, light and dark. Captures: `Design screens 1.605.0 M4 menu/`.
+- Media's check (same day): the menu's title at t05's 46px at rest, shrinking to 25px once the page scrolls (the
+  body's scroll sets `mhead-compact` on the pinned header, `mCompact`); the guest's course chevron at the row's right
+  edge; one line under the guest's fold bar (`.fold-bar + .go-gsec` drops the first course's top hairline).
+- Tests: `test_16050.py` 52 of 52, light and dark. Captures: `Design screens 1.605.0 M4 menu/`.
 
 ### The audit queue on GitHub (2026-11-29, process)
 
