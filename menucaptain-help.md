@@ -420,6 +420,12 @@ tap again to zoom out), and **Easy read** brings the dishes back. The photos sta
 yours: sharing a menu or starting a group order sends the dishes only. Menus
 scanned before this version, and menus pulled from a link, have no Original.
 
+**A menu that looks like its own.** When you scan a paper menu, the app notes its style (an old-world trattoria, a
+diner, a quiet bistro, a chalkboard) and sets **Easy read** in the closest of those looks. It's a nod to the menu, not
+a copy of its logo or lettering. When the style isn't clear, or for menus scanned earlier or pulled from a link, it
+stays plain. To choose for yourself, tap **•••** on the menu and then **Look**: Automatic, Plain, Trattoria, Diner,
+Bistro or Chalkboard. Your choice stays with that menu on all your devices.
+
 **Pull a menu from a link.** You do not have to scan a paper menu. When adding a
 menu you can paste the address of the restaurant's online menu and the app reads
 it into a clean digital menu for you. If you are not sure of the link, tap **Nothing
