@@ -23,7 +23,7 @@ acknowledge on that issue with the speaker line (`audit_queue.py say <n> --statu
 restate the acceptance criterion, leave work another session has claimed with its owner, never release without
 Chris's yes, and after a release post environment, commit, deployment or build id, time (UTC) and observed version
 for each affected surface. The auditor retests and closes; the developer never closes a finding. New findings use
-`.github/ISSUE_TEMPLATE/audit-finding.md` in the backend repo. Synthetic data only: no real names, contacts,
+`.github/ISSUE_TEMPLATE/menucaptain-audit.md` in the backend repo. Synthetic data only: no real names, contacts,
 locations, meal histories or keys in the queue.
 
 ## What this is
