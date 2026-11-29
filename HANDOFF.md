@@ -577,7 +577,9 @@ Pork Chop" and "the Burgers - with steak fries - *Basic Burger". `pickLabel` put
 held the section's name minus its last "s": right for "Pizzas" / "Margherita Pizza", wrong for long descriptive
 section titles. Media's rule, now (`pickLabel(p, menu)`, `pickSecTidy`, `pickItemTidy`, `menuDupItems`):
 - The dish alone, unless it is unclear: the same dish under two sections of this order's menu, or a one-word dish
-  under a section of one or two words ("Quesadillas - Chicken"; "Pizze - Margherita" in the test rig stays).
+  that is a variant: a protein, filling, size or style from a short list (`PICK_VARIANT_WORDS`: "Quesadillas -
+  Chicken", "Burgers - Classic"). Whole one-word dish names stand alone ("Margherita", "Burrata": Media's check,
+  same day, so "Pizze - Diavola" is gone too).
 - The section is tidied before it is used: no leading "the", cut at " - " or " (". An order across menus names
   each section "<menu label> - <section>" (`combineGroupMenus`); the label comes off first, known from the
   snapshot's `multi:` id and its "A + B" label, so "Lunch - Quesadillas" tidies to "Quesadillas", not "Lunch".
@@ -585,7 +587,7 @@ section titles. Media's rule, now (`pickLabel(p, menu)`, `pickSecTidy`, `pickIte
 - Footnote marks (*, †, ‡) come off the dish's ends.
 - Callers pass the order's menu: the host (`orderMenu`: Who's ordered, Order so far, the edit sheet) and the
   guest's "See everyone's order". Display only: the saved picks keep their item and section as the menu had them.
-- Tests: the rule against 13 cases (Chris's, Media's, an order across menus); `test_16031.py` adds a guest with
+- Tests: the rule against 19 cases (Chris's, Media's, an order across menus, the variant words); `test_16031.py` adds a guest with
   The Heights' kind of sections (62 of 62 with the pop-ups); `test_15970.py` 64 of 64.
 
 ### Arriving at the restaurant, step 1 (2026-11-28, app 1.603.0)
