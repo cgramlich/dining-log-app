@@ -547,6 +547,16 @@ comes from the Media session's `Design review 2026-11/moments/round2/shared.css`
   list; light, dark and Match my phone; colourways; the font loads; a reload keeps it before the first
   paint; Kristin; switching off). Captures in `Test harness/shots15930/`.
 
+### The audit queue on GitHub (2026-11-29, process)
+
+Chris asked for "an audit feedback and remediation loop where you can talk thru github". Findings from the
+independent auditors live in the Issues and PRs of the PRIVATE repo `cgramlich/dining-captain-backend`; the rules
+are the pinned issue #3 [MC-OPS-002]. Every comment carries a speaker line, because the auditor, Chris and the
+developer can post from one GitHub account. The developer checks at every session start, before and after each
+release, and on request (`Audit queue/audit_queue.py` in Dropbox), acknowledges, fixes, releases only with Chris's
+yes, and posts release evidence; the auditor retests and closes. The auditor's PR #2 is merged locally into backend
+main (`4e4f281`) and ships with the next approved backend release. Log 2026-11-29b.
+
 ### The group order form says what it does; two on one phone (2026-11-29, app 1.604.0)
 
 Released 2026-11-29 (Chris by card: "Yes, put it live", after Media signed off): web `305e896`, confirmed live
