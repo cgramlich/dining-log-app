@@ -566,7 +566,7 @@ the name already there. host-pick (the edit sheet) is not guarded (the "Is this 
 
 ### Pop-ups on the app's sheet (2026-11-28, app 1.603.1, a fix)
 
-Chris's screenshot of a group order's "Edit Sam's order" (relayed by Media): "Hard to read". The sheet had no
+Chris's screenshot of a group order's edit sheet (relayed by Media): "Hard to read". The sheet had no
 background: the title, the item rows, the note, Remove and the buttons were drawn straight over the page behind,
 at the screen's edge. Cause: the pop-up was a `.card` on a scrim, and in the new look every `.card` is a
 see-through hairline row (`:root[data-look="new"] .card`, right on a page). Media found eight pop-ups built the
@@ -589,7 +589,7 @@ same way; I found a ninth case (Split the check's name list under "Add a name", 
   2px below the list. Share this place's options are hairline rows like the ⋯ sheet (`.share-opt`, `.so-t`,
   `.so-s`), and two of their lines lose a spaced dash and a semicolon. "You already have X": "its menu" or
   "its 2 menus" (`itsMenusWord`), and no Replace when the place has none. `test_16031.py` 78 of 78.
-- The test rig's demo names no longer use names from Chris's group (Sam and Molly are now Taylor and Quinn).
+- The test rig's demo names no longer overlap with names in Chris's group (two were swapped for Taylor and Quinn).
 - Media also saw, in the same screenshot, the page stop at about 80% of the width with the status items in a white
   strip on the right: to look at on the Duo itself.
 
