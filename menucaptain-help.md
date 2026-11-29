@@ -49,7 +49,10 @@ The one you are on is highlighted.
   getting one. If you have none but other
   diners have already added one, it offers theirs first - with how old each is -
   and **Get a fresh menu instead** right underneath if it looks out of date. That same step also lets you
-  **log a visit** right away, to save the memory of the meal. The second door,
+  **log a visit** right away, to save the memory of the meal. Behind that first door sits one of your own visit
+  photos: from a visit you loved, or a place you score highly. Tap the small picture button at its top right to
+  choose any of your photos instead, or **Choose for me** to let the app pick again; your choice follows your
+  account to your other devices. The second door,
   **Looking for somewhere to eat?**, opens a find-a-place page: **Find a place by
   name** (search your own places or anywhere on Google) at the top - it's ready to
   type the moment it opens - and under **Not sure where to go?** the discovery

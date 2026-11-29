@@ -386,6 +386,21 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       background:linear-gradient(to top, rgba(0,0,0,.85) 0%, rgba(0,0,0,.55) 45%, rgba(0,0,0,.15) 75%, rgba(0,0,0,.25) 100%); }
     .nl-hero > *{ position:relative; z-index:1; }
     .nl-hero-pin{ position:absolute; top:16px; left:20px; line-height:0; }
+    /* 1.606.0: "Change photo", a 34px glass disc at the top right, 16px in, level with the pin. */
+    .nl-hero > .nl-hero-change{ position:absolute; top:10px; right:16px; width:34px; height:34px; z-index:2; }
+    .hp-auto{ display:flex; align-items:center; justify-content:space-between; gap:12px; width:calc(100% + 32px); margin:12px -16px 0;
+      padding:12px 16px; background:none; border:0; border-top:1px solid var(--n-line); border-bottom:1px solid var(--n-line);
+      text-align:left; color:var(--n-ink); cursor:pointer; font:inherit; }
+    .hp-auto-t{ display:flex; flex-direction:column; min-width:0; }
+    .hp-auto .n{ font-family:var(--serif); font-weight:400; font-size:20px; line-height:1.15; }
+    .hp-auto .s{ font-size:13.5px; color:var(--n-dim); margin-top:2px; }
+    .hp-grid{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:2px; margin-top:14px; }
+    .hp-cell{ display:flex; flex-direction:column; gap:4px; padding:0 0 8px; background:none; border:0; cursor:pointer;
+      text-align:left; min-width:0; color:var(--n-ink); font:inherit; }
+    .hp-sq{ position:relative; display:block; width:100%; aspect-ratio:1 / 1; overflow:hidden; background:var(--n-soft); }
+    .hp-sq img, .hp-sq .photo-img, .hp-sq .photo-shell{ width:100% !important; height:100% !important; object-fit:cover; display:block; }
+    .hp-cell.on .hp-sq::after{ content:""; position:absolute; inset:0; box-shadow:inset 0 0 0 2px var(--n-ink); }
+    .hp-pl{ font-size:12px; color:var(--n-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .nl-hero-copy{ position:absolute; left:20px; right:20px; bottom:20px; }
     .nl-hero-h{ font-family:var(--serif); font-weight:400; font-size:34px; line-height:1.05; color:#fff; text-wrap:balance; }
     .nl-hero-p{ font-size:15px; line-height:1.45; opacity:.9; margin:6px 0 14px; color:#fff; }
@@ -2208,7 +2223,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.605.0";
+const APP_VERSION   = "1.606.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -2949,7 +2964,10 @@ The one you are on is highlighted.
   getting one. If you have none but other
   diners have already added one, it offers theirs first - with how old each is -
   and **Get a fresh menu instead** right underneath if it looks out of date. That same step also lets you
-  **log a visit** right away, to save the memory of the meal. The second door,
+  **log a visit** right away, to save the memory of the meal. Behind that first door sits one of your own visit
+  photos: from a visit you loved, or a place you score highly. Tap the small picture button at its top right to
+  choose any of your photos instead, or **Choose for me** to let the app pick again; your choice follows your
+  account to your other devices. The second door,
   **Looking for somewhere to eat?**, opens a find-a-place page: **Find a place by
   name** (search your own places or anywhere on Google) at the top - it's ready to
   type the moment it opens - and under **Not sure where to go?** the discovery
@@ -5596,6 +5614,46 @@ function placeStripPhotos(visits, max){
 // Pure: up to `max` photo paths from the visits at one place, newest visit
 // first, no repeats. Receipt and per-dish photos live elsewhere on a visit and
 // are never included.
+// The Home door's photo (1.606.0, Chris by card via Media, 2026-11-29: "Best photo, and let me pick"). The door
+// used the newest visit's first photo, which can be anybody's least favourite meal. Automatic now: the cover (first
+// photo) of the newest visit you loved; else of the newest visit at a place you score 4.5 or more (the average of
+// your ratings there, as the place page shows); else the newest visit's, as before. Only a visit's own photos, so
+// never a receipt or a dish's picture. A pick of your own (meta.home_photo: {path, visit}) wins while that visit
+// still holds that photo; if either is deleted it quietly falls back to automatic.
+function homeVisitsNewest(visits){
+  return (visits || []).filter(Boolean).slice().sort((a, b) =>
+    (b.date || "").localeCompare(a.date || "") || ((b.logged_at || 0) - (a.logged_at || 0)));
+}
+function homePickValid(visits, picked){
+  if (!picked || !picked.path) return false;
+  const v = (visits || []).find(x => x && x.id === picked.visit);
+  return !!(v && (v.photos || []).indexOf(picked.path) !== -1);
+}
+function homeDoorPhotoPath(visits, picked){
+  if (homePickValid(visits, picked)) return picked.path;
+  const vs = homeVisitsNewest(visits).filter(v => (v.photos || []).some(Boolean));
+  const cover = v => (v.photos || []).filter(Boolean)[0] || "";
+  const loved = vs.find(v => v.loved);
+  if (loved) return cover(loved);
+  const sum = {};
+  (visits || []).forEach(v => {
+    if (v && typeof v.rating === "number" && v.rating > 0){
+      const a = sum[v.restaurant_id] || (sum[v.restaurant_id] = [0, 0]); a[0] += v.rating; a[1] += 1;
+    }
+  });
+  const high = vs.find(v => { const a = sum[v.restaurant_id]; return a && a[1] && a[0] / a[1] >= 4.5; });
+  if (high) return cover(high);
+  return vs.length ? cover(vs[0]) : "";
+}
+// Every visit photo for the Home photo sheet, newest first, each with its visit and place.
+function homePhotoChoices(visits, restaurants){
+  const nameOf = id => ((restaurants || []).find(r => r && r.id === id) || {}).name || "";
+  const out = [], seen = new Set();
+  homeVisitsNewest(visits).forEach(v => (v.photos || []).forEach(p => {
+    if (p && !seen.has(p)){ seen.add(p); out.push({ path:p, visit:v.id, place: v.restaurant_name || nameOf(v.restaurant_id) }); }
+  }));
+  return out;
+}
 function placeVisitPhotoPaths(visits, max){
   const vs = (visits || []).filter(Boolean).slice().sort((a, b) =>
     (b.date || "").localeCompare(a.date || "") || ((b.logged_at || 0) - (a.logged_at || 0)));
@@ -12257,7 +12315,7 @@ function FindPlaceView({ cfg, restaurants, visits, onOpenRestaurant, onCreateRes
    distinct so they don't read as the same list). A launcher, not a
    wizard - the finding/searching work lives one tap deeper in FindPlaceView.
    ============================================================ */
-function HomeView({ profile, notices, restaurants, visits, menus, cfg, onOpenRestaurant, onChat, chatDot,
+function HomeView({ profile, notices, restaurants, visits, menus, cfg, onOpenRestaurant, onChat, chatDot, homePhoto, onSetHomePhoto,
                     onScanMenu, onAtRestaurant, onAtPlace, onFindPlace, onOpenSettings, onShareApp, onBrowseAll, pendingReqs,
                     newsTick, onReadIssue, onSendIssue,
                     wineBook, onWineVerdict, onWineOpen, onWineLater, onWineDrop }){
@@ -12333,8 +12391,11 @@ function HomeView({ profile, notices, restaurants, visits, menus, cfg, onOpenRes
   // (placeVisitPhotoPaths: newest visit first, never a receipt or a dish's picture). Loaded like every visit
   // photo (getPhotoBlobUrl: memory, then the device's cache, then a signed link). No photo, or it fails to
   // load: the type-only door (t01b) stays, so nothing is ever drawn from an invented picture.
-  const doorPhotoPath = nl ? (placeVisitPhotoPaths(visits, 1)[0] || "") : "";
+  const doorPhotoPath = nl ? homeDoorPhotoPath(visits, homePhoto) : "";
   const [doorPhoto, setDoorPhoto] = useState(null);
+  const [photoPick, setPhotoPick] = useState(false);     // 1.606.0: the Home photo sheet
+  const [pickN, setPickN] = useState(30);                // photos shown in it; "Show more" adds 30
+  const homeManual = homePickValid(visits, homePhoto);
   useEffect(()=>{
     if (!doorPhotoPath || !cfg){ setDoorPhoto(null); return; }
     let alive = true;
@@ -12360,6 +12421,12 @@ function HomeView({ profile, notices, restaurants, visits, menus, cfg, onOpenRes
       ) : (onAtRestaurant || onScanMenu) ? (doorPhoto ? (
         <div className="nl-hero" style={{backgroundImage:"url(" + doorPhoto + ")"}} onClick={onAtRestaurant || onScanMenu}>
           <span className="nl-hero-pin" aria-hidden="true"><Icon name="pin" size={22} color="#fff" /></span>
+          {onSetHomePhoto ? (
+            <button type="button" className="pl-glass nl-hero-change" aria-label="Change Home photo"
+              onClick={(e)=>{ e.stopPropagation(); setPickN(30); setPhotoPick(true); }}>
+              <Icon name="image" size={17} color="#fff" />
+            </button>
+          ) : null}
           <div className="nl-hero-copy">
             <div className="nl-hero-h">Already at the restaurant?</div>
             <div className="nl-hero-p">Get the menu, order smarter, save the memory.</div>
@@ -12373,6 +12440,39 @@ function HomeView({ profile, notices, restaurants, visits, menus, cfg, onOpenRes
           <span className="nl-btn">Let's go {nlArrow}</span>
         </div>
       )) : null}
+      {photoPick && onSetHomePhoto ? (()=>{
+        const choices = homePhotoChoices(visits, restaurants);
+        return (
+          <div className="sheet-bg" onClick={()=> setPhotoPick(false)}>
+            <div className="sheet n2-sheet hp-sheet" onClick={e=> e.stopPropagation()}>
+              <div className="grip" />
+              <h2>Home photo</h2>
+              <button type="button" className="hp-auto" aria-pressed={!homeManual}
+                onClick={()=>{ onSetHomePhoto(null); setPhotoPick(false); }}>
+                <span className="hp-auto-t"><span className="n">Choose for me</span><span className="s">Your best recent photo</span></span>
+                {!homeManual ? <Icon name="check" size={20} /> : null}
+              </button>
+              <div className="hp-grid">
+                {choices.slice(0, pickN).map(c => {
+                  const on = homeManual && homePhoto.path === c.path;
+                  return (
+                    <button type="button" key={c.path} className={"hp-cell" + (on ? " on" : "")} aria-pressed={on}
+                      aria-label={"Use this photo" + (c.place ? " from " + c.place : "")}
+                      onClick={()=>{ onSetHomePhoto({ path:c.path, visit:c.visit }); setPhotoPick(false); }}>
+                      <span className="hp-sq"><PhotoImg cfg={cfg} path={c.path} alt="" /></span>
+                      <span className="hp-pl">{c.place}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {choices.length > pickN ? (
+                <button type="button" className="btn ghost" style={{width:"100%", marginTop:12}}
+                  onClick={()=> setPickN(n => n + 30)}>Show more photos</button>
+              ) : null}
+            </div>
+          </div>
+        );
+      })() : null}
       {onFindPlace ? (
         <div className="nl-door" onClick={onFindPlace}>
           <Icon name="search" size={22} />
@@ -14533,6 +14633,8 @@ function App({openShare}){
             notices={noticesUnderHomeBar ? shownNotices : null}
             onChat={configComplete(config) ? openChat : null} chatDot={supportUnread > 0}
             restaurants={restaurants} visits={visits} menus={menus} cfg={config}
+            homePhoto={(meta && meta.home_photo) || null}
+            onSetHomePhoto={configComplete(config) ? (hp => saveMeta(Object.assign({}, meta, { home_photo: hp || null }))) : null}
             pendingReqs={pendingReqs}
             onOpenRestaurant={(id)=> setOverlay({ type:"restaurant", id:id })}
             onScanMenu={()=> setOverlay({ type:"scanMenu" })}
