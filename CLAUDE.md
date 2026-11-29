@@ -9,6 +9,10 @@ write a DATED entry in the app's Log folder for EVERY work session:
 `~/Library/CloudStorage/Dropbox/My AI/CG Apps/MenuCaptain/MenuCaptain Log/`.
 Rule: `CG Apps\Forever Apps\forever-apps-starter-spec.md` section 5.
 
+## MenuCaptain audit queue
+
+At session start and before choosing the next task, check open audit issues in the private backend repository using authenticated GitHub access. The sibling backend repository's `CLAUDE.md` gives the queue command and handoff procedure. Acknowledge work and report the fix, tests, Pages commit, served app version and service worker version on the private issue. Keep customer data and finding details in that queue. The originating auditor closes the issue after retest.
+
 ## What this is
 MenuCaptain frontend: a SINGLE-FILE HTML PWA (React via CDN + Babel
 standalone), hosted on GitHub Pages at the custom domain menucaptain.com.
