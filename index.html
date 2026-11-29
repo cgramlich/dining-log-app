@@ -714,8 +714,8 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
     html,body{margin:0; padding:0; background:var(--bg); color:var(--text);}
     /* 1.596.3: iPhones enlarge some blocks of text on their own ("text autosizing") when they judge them
-       too small, and they do it unevenly: on Chris's iPhone Duo the group order screen showed Molly's name
-       bigger than Sam's, and the small "Also ordered" label bigger than both, though all share one style.
+       too small, and they do it unevenly: on Chris's iPhone Duo the group order screen showed one guest's name
+       bigger than another's, and the small "Also ordered" label bigger than both, though all share one style.
        The app sets its own sizes for a phone screen (width=device-width), so the phone's guesses only
        make rows disagree. Turned off; text shows at the sizes written here. */
     html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
@@ -2109,7 +2109,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.603.1";
+const APP_VERSION   = "1.604.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -3900,8 +3900,12 @@ side, no menu needed.
 Tap **Start group
 order** and the app gives you a link. Send it to your group. Each person opens
 it (no app, no account), sees the menu, taps what they want, sets a **quantity**
-and an optional **note** ("no onions"), enters their name, and taps **Send my
-order**. They can change their order and send again any time.
+and an optional **note** ("no onions"), enters their name, and taps **Add my
+order to the group**. They can change it and save again any time until you close
+the order. Two people sharing one phone? After the first order is in, **Add someone
+else's order on this phone** gives the second person their own order, and the phone
+remembers it so they can change it later. To enter an order for someone yourself,
+tap **Order for them** beside their name on your screen.
 
 **Not hungry? Anyone can pass.** Near the top of their page there's an **I'm not
 eating** button, so someone who isn't ordering can bow out in one tap instead of
@@ -3944,14 +3948,14 @@ you want to keep it.
 **Knowing who you are still waiting on.** Optionally, add the people you are
 expecting under **Who's in on the order?** on your host screen. As orders arrive,
 each name is marked **ordered**, **passed**, or **waiting**, with a clear "Still
-waiting on: Molly" line until everyone is in. Someone who taps **pass** counts as
+waiting on: Quinn" line until everyone is in. Someone who taps **pass** counts as
 responded and drops off the waiting list (shown as **passed - not ordering**), so
 you are never left waiting on a person who was never going to order. Matching is
 by name, so it lines up when a person types the same name you listed; anyone who
 orders under a name not on your list still shows up under **Also ordered**, so no
 order is ever missed. If that order is really from someone you listed (you wrote
-**Gracie**, she typed **G**), tap **Who is this?** under it and pick her name: the
-order becomes hers, under the name you know her by, and her phone is remembered
+**Avery**, they typed **A**), tap **Who is this?** under it and pick their name: the
+order becomes theirs, under the name you know them by, and their phone is remembered
 for next time. A first initial on its own also gets the "Is this the same
 person?" question. The roster is yours alone - guests never see it. Leave it
 empty and the order works exactly as before.
@@ -31950,7 +31954,7 @@ async function groupSubmit(cfg, code, name, token, picks){
     body: JSON.stringify({ guest_name:name, guest_token:token, picks:picks }),
   });
   if (!res.ok){
-    let msg = "Could not send your order.";
+    let msg = "Couldn't add your order. Try again.";
     try { const j = await res.json(); if (j && j.detail) msg = j.detail; } catch(e){}
     throw new Error(msg);
   }
@@ -32274,7 +32278,7 @@ function likelySamePerson(a, b){
   // "Baker" against "Baker Trent" - a lone first name matching the other's.
   if (xw.length === 1 && yw.length > 1 && yw[0] === x) return true;
   if (yw.length === 1 && xw.length > 1 && xw[0] === y) return true;
-  // "G" or "G." against "Gracie" - a lone initial (1.587.0: Chris's Gracie ordered as "G").
+  // "A" or "A." against "Avery" - a lone initial (1.587.0: a guest Chris listed ordered as her initial).
   const initial = w => /^[a-z]\.?$/.test(w);
   if (xw.length === 1 && initial(x) && yw[0].length > 1 && yw[0].charAt(0) === x.charAt(0)) return true;
   if (yw.length === 1 && initial(y) && xw[0].length > 1 && xw[0].charAt(0) === y.charAt(0)) return true;
@@ -33180,7 +33184,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
     const full = (sub && sub.guest_name || "").trim();
     if (!full) return;
     // Keep the fuller name (1.587.0): "Baker" -> "Baker Trent" renames the roster entry, but
-    // "Gracie" and an initial "G" keeps Gracie and relabels the order instead.
+    // "Avery" and an initial "A" keeps Avery and relabels the order instead.
     if (full.replace(/\.$/, "").length < String(oldName || "").trim().length){ await claimAs(sub, oldName); return; }
     await saveRoster((roster || []).map(n => groupNorm(n) === groupNorm(oldName) ? full : n));
     if (sub.guest_token && !String(sub.guest_token).startsWith("host:")){
@@ -33248,10 +33252,11 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
     } catch(e){ logMsg("GROUP","host edit failed: " + e.message); }
     finally { setEditBusy(false); }
   }
-  /* "Who is this?" (1.587.0). Chris, 2026-11-08: he listed "Gracie", she ordered as "G" on her own
-     phone, and he wanted G's order to be Gracie's rather than deleting one and retyping. The order is
-     relabelled to the host's name (host-pick keeps the same items under that name), so the existing
-     exact match does the rest: Gracie shows "ordered" and the G row goes. The roster keeps the
+  /* "Who is this?" (1.587.0). Chris, 2026-11-08: he listed a guest by name, they ordered under their
+     initial on their own phone, and he wanted that order to be theirs rather than deleting one and
+     retyping. The order is relabelled to the host's name (host-pick keeps the same items under that
+     name), so the existing exact match does the rest: the listed name shows "ordered" and the initial's
+     row goes. The roster keeps the
      host's name, the one he knows her by. The phone is remembered as that person (explicit
      confirmation only, like the merge above), so next time her order matches on its own. Note: the
      server stamps host_edited_at, so she may see "The host adjusted your order". */
@@ -33536,7 +33541,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
             {myOrder ? (
               <div style={{position:"fixed", inset:0, left:"env(safe-area-inset-left)", right:"env(safe-area-inset-right)", zIndex:72, background:"var(--bg)", overflowY:"auto"}}>
                 <div style={{maxWidth:600, margin:"0 auto", padding:"calc(14px + env(safe-area-inset-top)) 16px 14px"}}>
-                  <GroupOrderGuest code={code} cfg={cfg} profile={hostProfile} noNotifyBar
+                  <GroupOrderGuest code={code} cfg={cfg} profile={hostProfile} noNotifyBar hostSelf
                     onClose={async ()=>{
                       setMyOrder(false);
                       // Pull once rather than waiting for the next poll, so your
@@ -34582,7 +34587,14 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner}){
   );
 }
 
-function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotifyBar}){
+function goOthersRead(code){
+  try { const a = JSON.parse(localStorage.getItem("mc_go_others_" + code) || "[]"); return Array.isArray(a) ? a.filter(o => o && o.token) : []; }
+  catch(e){ return []; }
+}
+function goOthersSave(code, list){
+  try { localStorage.setItem("mc_go_others_" + code, JSON.stringify(list.slice(0, 12))); } catch(e){}
+}
+function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotifyBar, forOther, hostSelf, onAdded}){
   const home = location.origin + location.pathname;
   const [data, setData]       = useState(null);
   const [loading, setLoading] = useState(true);
@@ -34591,6 +34603,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
   const [name, setName]       = useState(()=> {
     // Taking somebody's order for them: their name, exactly as the roster has
     // it, so it matches the person the host is waiting on.
+    if (forOther) return asName || "";            // someone else on this phone: never prefill this phone's name
     if (asName) return asName;
     const dn = profile && (profile.display_name || "").trim();
     if (dn) return dn.split(/\s+/)[0];            // signed-in invitee: prefill first name
@@ -34616,6 +34629,13 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
   // phone passes theirs, so it lands on that person's row and can be edited
   // again later rather than creating a new one each time.
   const token = asToken || guestToken();
+  // 1.604.0: whose order this form is. The host's "Order for them" (asName) and someone else on this phone
+  // (forOther) read "Add <name>'s order"; your own reads "Add my order to the group".
+  const forSomeone = !!(asName || forOther);
+  const who = (name || "").trim();
+  const [others, setOthers]     = useState(()=> goOthersRead(code));   // others who ordered on this phone
+  const [otherFor, setOtherFor] = useState(null);                       // {name, token}: their form is open
+  const canAddOther = !forSomeone && !hostSelf;
 
   useEffect(()=>{
     let alive = true;
@@ -34710,7 +34730,8 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
       // The submit endpoint itself rejects a closed/expired order (409) with a
       // clear message, so send straight away - no extra pre-check round trip
       // that could fail on a cold backend and make the guest tap twice.
-      await groupSubmit(cfg || null, code, nm, token, list);
+      await groupSubmit(forOther ? null : (cfg || null), code, nm, token, list);
+      if (onAdded) onAdded(nm);
       try { localStorage.setItem("dininglog_guest_name", nm); } catch(e){}
       // The order is in the moment submit succeeds. Mark it placed BEFORE the
       // refresh so a transient refresh hiccup never hides a successful send
@@ -34719,7 +34740,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
       try { setData(await groupFetch(cfg || null, code)); } catch(_e){}   // best-effort refresh
       logMsg("GROUP","guest submitted " + list.length + " item(s)");
     } catch(e){
-      setErr(e.message || "Could not send your order.");
+      setErr(e.message || "Couldn't add your order. Try again.");
     } finally { setSending(false); }
   }
   // Items of a section that match the search, each carrying its ORIGINAL index
@@ -34839,6 +34860,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
       ) : null}
       <div className="pub-kicker">
         {asName ? ("Ordering for " + asName)
+          : forOther ? "Someone else's order"
           : onClose ? "Your own order"
           : (data && data.host_name ? data.host_name + "'s group order" : "Group order")}
       </div>
@@ -34846,10 +34868,10 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
       <div className="muted" style={{textAlign:"center", marginBottom:18}}>
         {closed ? "This order is closed."
           : freeForm
-            ? "Type your order and send it back. You can change it any time until the host closes it."
+            ? "Type your order and add it to the group order. You can change it any time until the host closes it."
             : quickOpts
-              ? "Tap what you'd like - or write your own - and send it back. You can change it any time until the host closes it."
-              : "Pick what you'd like and send it back. You can change your order any time until the host closes it."}
+              ? "Tap what you'd like, or write your own, and add it to the group order. You can change it any time until the host closes it."
+              : "Pick what you'd like and add it to the group order. You can change it any time until the host closes it."}
       </div>
       {!asName && !noNotifyBar ? <GroupNotifyBar cfg={cfg} code={code} /> : null}
 
@@ -34886,8 +34908,8 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
             The host adjusted your order
           </div>
           <div className="tiny faint">
-            What is shown below is what they have for you now. Change it and send
-            again if that is not right.
+            What is shown below is what they have for you now. Change it and save
+            again if that's not right.
           </div>
         </div>
       ) : null}
@@ -35094,9 +35116,34 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
         </div>
       ) : null}
 
+      {canAddOther && others.length ? (
+        <div className="go-others" style={{margin:"18px 0 0", textAlign:"center"}}>
+          <div className="tiny faint" style={{marginBottom:4}}>Also on this phone</div>
+          {others.map(o => (
+            <a key={o.token} href="#" className="small" style={{display:"block", padding:"4px 0", color:"var(--accent)"}}
+              onClick={(e)=>{ e.preventDefault(); setOtherFor(o); }}>{"Change " + (o.name || "their") + "'s order"}</a>
+          ))}
+        </div>
+      ) : null}
       <div className="tiny faint" style={{textAlign:"center", margin:"22px 0 30px"}}>
         Your name and picks are shared with whoever started this order. Nothing else.
       </div>
+      {otherFor ? (
+        <div style={{position:"fixed", inset:0, left:"env(safe-area-inset-left)", right:"env(safe-area-inset-right)", zIndex:72, background:"var(--bg)", overflowY:"auto"}}>
+          <div style={{maxWidth:600, margin:"0 auto", padding:"calc(14px + env(safe-area-inset-top)) 16px 14px"}}>
+            <GroupOrderGuest code={code} cfg={cfg} profile={null} noNotifyBar forOther
+              asName={otherFor.name} asToken={otherFor.token}
+              onAdded={(nm)=>{
+                const next = [{ name:nm, token:otherFor.token }].concat(others.filter(o => o.token !== otherFor.token));
+                setOthers(next); goOthersSave(code, next);
+              }}
+              onClose={async ()=>{
+                setOtherFor(null);
+                try { setData(await groupFetch(cfg || null, code)); } catch(e){}
+              }} />
+          </div>
+        </div>
+      ) : null}
 
       {/* spacer so the last items clear the fixed submit bar */}
       {!closed && (hasMenu || freeForm) ? <div style={{height:150}} /> : null}
@@ -35117,30 +35164,39 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
             ) : placed && sent ? (
               <>
                 <div style={{textAlign:"center"}}>
-                  <div style={{color:"var(--ok)", fontWeight:600, marginBottom:2}}>
-                    &#10003; Order placed{name.trim() ? " - thanks, " + name.trim() : ""}!
+                  <div className="go-added" style={{color:"var(--ok)", fontWeight:600, marginBottom:2}}>
+                    &#10003; {forSomeone ? ((who || "Their") + "'s order is in the group order")
+                                         : ("You're in the group order" + (who ? ", " + who : ""))}
                   </div>
-                  <div className="tiny faint">It's in. Tap any item to change it, then send the update.</div>
+                  <div className="tiny faint">Change anything, then save.</div>
+                  {canAddOther ? (
+                    <a href="#" className="tiny go-another" style={{display:"inline-block", marginTop:8, color:"var(--accent)"}}
+                      onClick={(e)=>{ e.preventDefault(); setOtherFor({ name:"", token:_newGuestToken() }); }}>
+                      Add someone else's order on this phone
+                    </a>
+                  ) : null}
                 </div>
               </>
             ) : (
               <>
                 <div className="tiny" style={{textAlign:"center", marginBottom:6,
                      color:(!name.trim() && hasOrder) ? "var(--accent)" : "var(--text-faint)"}}>
-                  {(!name.trim() && hasOrder)
+                  {forSomeone ? "Whose order is this?"
+                    : (!name.trim() && hasOrder)
                     ? "Add your name so the host knows whose order this is"
                     : "Use your real name so the host knows whose order this is"}
                 </div>
-                <ClearInput placeholder="Your name" value={name}
+                <ClearInput placeholder={forSomeone ? "Their name" : "Your name"} value={name}
                   onChange={e=> { setName(e.target.value); setSent(false); }}
                   style={{marginBottom:8, borderColor:(!name.trim() && hasOrder) ? "var(--accent)" : undefined}} />
-                <button className="btn primary" onClick={submit}
+                <button className="btn primary go-add" onClick={submit}
                   disabled={sending || !hasOrder || !name.trim()}>
                   {sending ? <span className="spin" />
-                    : (placed ? "Update my order" : "Send my order")
-                      + (!freeForm && selected.length ? " (" + selected.length + ")" : "")}
+                    : (forSomeone ? ((placed ? "Save " : "Add ") + (who ? who + "'s" : "their") + " order")
+                                  : (placed ? "Save changes to my order" : "Add my order to the group"))
+                      + (!freeForm && selected.length ? " \u00b7 " + selected.length + (selected.length === 1 ? " item" : " items") : "")}
                 </button>
-                {placed ? <div className="tiny faint" style={{textAlign:"center", marginTop:6}}>You have unsent changes.</div> : null}
+                {placed ? <div className="tiny faint" style={{textAlign:"center", marginTop:6}}>You have changes to save.</div> : null}
               </>
             )}
             {err ? <div className="small" style={{marginTop:8, color:"var(--danger)", textAlign:"center"}}>{err}</div> : null}
