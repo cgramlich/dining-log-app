@@ -560,8 +560,12 @@ place too):
   rows nearest first (your places are no longer moved to the top in the new look), your photo when it's one of yours
   (newest visit photo, else the saved photo), the address, `PlaceStatus`, and "Saved · Open" or "+ Add". The same taps
   as before. The manual-add line at the foot, ink and underlined.
-- Left as it was: the "Your places nearby" block above the search (1.589.0), which t08 doesn't draw; for Media.
-- Tests: `test_16030.py` 24 of 24. `test_15950.py` against 1.602.0: nothing moved. `test_16020` 44.
+- Media's check (same day), two touches: "Your places nearby" above the search (1.589.0) now in the same style as the
+  list (`.ar-mine`: the serif heading, rows with your photo, the serif name, the menu-and-distance line, "Open the menu"
+  or "Get the menu" in ink without the ›); and addresses in the near-me list as street and city only (`arShortAddr`:
+  drops a trailing country, then state with or without ZIP, then a lone ZIP; keeps the last two parts). A very long
+  street wraps to a second line rather than being cut.
+- Tests: `test_16030.py` 32 of 32 (24, plus Media's two touches and a long street name). `test_15950.py` against 1.602.0: nothing moved. `test_16020` 44.
 
 ### Arriving at the restaurant, M3 (2026-11-28, app 1.602.0)
 
