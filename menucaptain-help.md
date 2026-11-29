@@ -1144,14 +1144,14 @@ you want to keep it.
 **Knowing who you are still waiting on.** Optionally, add the people you are
 expecting under **Who's in on the order?** on your host screen. As orders arrive,
 each name is marked **ordered**, **passed**, or **waiting**, with a clear "Still
-waiting on: Molly" line until everyone is in. Someone who taps **pass** counts as
+waiting on: Quinn" line until everyone is in. Someone who taps **pass** counts as
 responded and drops off the waiting list (shown as **passed - not ordering**), so
 you are never left waiting on a person who was never going to order. Matching is
 by name, so it lines up when a person types the same name you listed; anyone who
 orders under a name not on your list still shows up under **Also ordered**, so no
 order is ever missed. If that order is really from someone you listed (you wrote
-**Gracie**, she typed **G**), tap **Who is this?** under it and pick her name: the
-order becomes hers, under the name you know her by, and her phone is remembered
+**Avery**, they typed **A**), tap **Who is this?** under it and pick their name: the
+order becomes theirs, under the name you know them by, and their phone is remembered
 for next time. A first initial on its own also gets the "Is this the same
 person?" question. The roster is yours alone - guests never see it. Leave it
 empty and the order works exactly as before.

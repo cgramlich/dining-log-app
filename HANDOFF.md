@@ -730,7 +730,7 @@ New look only, in `RestaurantDetail` (`plTop`, classes `pl-*`); today's header a
 - **Buttons**: Help me order with one menu; "Choose a menu" with two or more, a sheet with one row per menu (the
   serif name, "11 items · Captured Oct 19", a chevron; Media: a scroll six blocks down loses people); "Get the menu" with none. Log a visit beside it, so the Done eating card at the end goes (logging lives
   once, as before).
-- **Who and what**: "Last time with Sam and Riley" from the last visit's companions (initials in brass rings); "You
+- **Who and what**: "Last time with Taylor and Riley" from the last visit's companions (initials in brass rings); "You
   loved here" from the loved and have-again dishes, with once, twice, 3 times. The old chips go.
 - **The compact bar** (Media, 2026-11-28): once the header has scrolled past the top of the page (`.ovbody`'s
   scroll), a bar on the page's ground with a hairline: Back, the name in Outfit 15px on one line, the four icons.
@@ -883,12 +883,12 @@ new look (search `1.597.0: Media's full pass` in the stylesheet):
 - **The group order host screen** (A16, H1 to H7): the kit's form header; serif section heads; one left edge;
   the notifications note as a `.say` line; the split fold points down (up when open); one hairline above it.
   **Each person who ordered is one row you tap to edit** (Chris by card, 2026-11-27, "Tap the row to edit",
-  over "Keep both, as plain words"): their order opens in the edit sheet, with "Remove Molly's order" in
+  over "Keep both, as plain words"): their order opens in the edit sheet, with "Remove Quinn's order" in
   red inside it, asked once. Was Edit and Remove boxes on every row.
 - **Item 1** (Settings' "Only you and Kristin see this") waits for the switch-on release, where it stops
   being true.
-- Tests: `test_15970.py` 64 of 64 (light and dark: each item, plus tapping Molly's row, Remove asked once,
-  the sheet closing and Molly back to "Order for them"). `test_15950.py` against 1.596.3: 53 of 53,
+- Tests: `test_15970.py` 64 of 64 (light and dark: each item, plus tapping Quinn's row, Remove asked once,
+  the sheet closing and Quinn back to "Order for them"). `test_15950.py` against 1.596.3: 53 of 53,
   members' screens pixel for pixel (its version blanking now covers 1.597). Captures in
   `Design screens 1.597.0 new look/` and `Design screens 1.597.0 extra/`, for Media's re-check.
 
@@ -916,9 +916,9 @@ know the phone and adjust it accordingly so it's not just for the duo?".
   pad what sits on them; the lightbox's close button moves in. The same inline on the pinned screens built in
   the code (search `safe-area-inset-left`): six full pages, eleven backdrops, two bottom bars. An ordinary
   iPhone held upright reports 0 on its sides, so it changes nothing there.
-- **Also in 1.596.3: text at the app's own sizes.** Chris, on the Duo's group order screen: "the name Molly is
-  bigger than the name Sam". Both names are `.go-guest-name`, 14px semi-bold, and no other rule touches them. On
-  his screen Molly's name and "Who's in on the order?" (14px) showed at about 19, and "Also ordered" (12.5px) at
+- **Also in 1.596.3: text at the app's own sizes.** Chris, on the Duo's group order screen: "the name [one guest] is
+  bigger than the name [another]". Both names are `.go-guest-name`, 14px semi-bold, and no other rule touches them. On
+  his screen one guest's name and "Who's in on the order?" (14px) showed at about 19, and "Also ordered" (12.5px) at
   about 17.5: the same 1.4x boost on some blocks and not others, the mark of iPhone text autosizing. The app never
   set `-webkit-text-size-adjust`; it now does (100%, on `html`). Not reproduced: a probe page with those rows in the
   iPhone app on the Duo simulator showed no boost with or without it, so this is confirmed only once Chris sees
@@ -1399,8 +1399,8 @@ confusing to the user. As long as if I change color schemes and it follows the a
   (`https://menucaptain.com/`) when `IS_NATIVE`, else the page's own address (so preview copies
   still link to themselves). Links that only move around inside the app keep using `location`.
   Universal links (DESIGN-CHANGES item 9) are still needed so a tapped link opens the app.
-- **"Who is this?"** Chris listed Gracie; she ordered on her phone as "G", landing under Also ordered
-  while Gracie showed "opened it". `claimAs` relabels that pick to the host's roster name through
+- **"Who is this?"** Chris listed a guest by name; they ordered on their phone under their initial, landing under Also ordered
+  while the listed name showed "opened it". `claimAs` relabels that pick to the host's roster name through
   the existing `host-pick` endpoint (same items), then `guestIdentify` remembers the phone. Shown
   only while someone on the roster is still waiting. `likelySamePerson` now also matches a lone
   initial ("G", "G.") to a name starting with it, and `mergeRosterName` keeps the FULLER name
@@ -1415,7 +1415,7 @@ confusing to the user. As long as if I change color schemes and it follows the a
   and the guest form; the group order's See the menu page passes `noGroupOrder` and pins its Back bar
   (content had slid under the iPhone status bar, which iOS blurs). Guest note checked at 375 px.
 - Tested: Open now hid the closed result and kept unknown hours (375 px, pretend server);
-  `likelySamePerson` cases (G/g. vs Gracie true, S false, Baker cases unchanged); code checks. The
+  `likelySamePerson` cases (A/a. vs Avery true, S false, Baker cases unchanged); code checks. The
   group-order link could not be driven in the test harness; confirm on the iPhone.
 
 ### Combine and rename sections (2026-11-08, app 1.586.0)
@@ -1525,7 +1525,7 @@ you're not just looking for it with that screen open." Decided by card (all four
   A link guest with no account cannot be reached (no account to send to; an iPhone allows web
   notifications only from a Home Screen app).
 - **Grouped:** `_group_note(code, kind, ...)` queues an action; after `GROUP_NOTIFY_WINDOW_S` (20 s)
-  `_group_flush` sends each person ONE message about what OTHER people did ("Sam sent their order. Alex is
+  `_group_flush` sends each person ONE message about what OTHER people did ("Taylor sent their order. Alex is
   not ordering."; three lines, then the newest two plus "Plus N earlier updates"), tagged `group-<code>`.
   `sw.js` now honours the tag (with `renotify`), so the newest replaces the last on the phone. In memory,
   one uvicorn worker: a restart inside the window drops that batch. Road not taken: one push per action.

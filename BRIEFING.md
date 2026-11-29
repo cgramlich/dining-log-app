@@ -94,8 +94,8 @@ This is the most defensible thing about the product and it is unusual enough to 
 MenuCaptain repeatedly declines to infer something it could plausibly infer, because the failure
 mode of a wrong inference is **silent**. Three examples:
 
-1. **Linking a guest to a person.** When somebody orders as "Sam" and you have a contact called
-   Sam Whitaker *(fabricated names)*, the app will not merge them. It asks, once, and remembers
+1. **Linking a guest to a person.** When somebody orders as "Taylor" and you have a contact called
+   Taylor Whitaker *(fabricated names)*, the app will not merge them. It asks, once, and remembers
    the answer for ever. The database schema itself enforces this — the field recording *how* a
    link was made has no legal value meaning "guessed."
 2. **Suggesting what a friend usually orders.** The suggestion is drawn only from meals they ate
