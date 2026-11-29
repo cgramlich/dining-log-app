@@ -32262,8 +32262,8 @@ function likelySamePerson(a, b){
   return false;
 }
 // One-line summary of picks: "2x Toast, 1x Pollo (no onions)".
-function picksLine(picks){
-  return (picks || []).map(p => (p.qty > 1 ? p.qty + "x " : "") + pickLabel(p) + (p.note ? " (" + p.note + ")" : "")).join(", ");
+function picksLine(picks, menu){
+  return (picks || []).map(p => (p.qty > 1 ? p.qty + "x " : "") + pickLabel(p, menu) + (p.note ? " (" + p.note + ")" : "")).join(", ");
 }
 // Split engine for a group order's check.
 //   menuSnapshot: { sections:[{ items:[{name, price}] }] }
@@ -32397,18 +32397,55 @@ function guestTokenIsStable(){
 }
 
 // Combine everyone's picks into a single bring-home tally.
-// Display label for a pick: prefix the section when the item alone is ambiguous
-// (e.g. "Chicken" under "Quesadillas" -> "Quesadillas - Chicken"), but skip the
-// prefix when the item already names the dish (e.g. "Margherita Pizza" under
-// "Pizzas"). p can be a pick {item, section} or a {item, section} aggregate.
-function pickLabel(p){
-  const item = ((p && p.item) || "").trim();
-  const sec  = ((p && p.section) || "").trim();
-  if (!sec) return item;
+// Display label for a pick: the dish's own name, with the section in front only when the dish alone is
+// unclear. p can be a pick {item, section} or a {item, section} aggregate; menu is the order's snapshot when
+// the caller has it.
+// 1.603.1 (Chris, a live order at The Heights: "Why does it, for the burger, say 'the burgers' like a section
+// title?"): the old rule prefixed the section unless the dish already held the section's name minus its last
+// "s". That suits "Pizzas" and "Margherita Pizza", and fails on long descriptive section titles, so a full dish
+// name got "the Main Course - " or "the Burgers - with steak fries - " glued on. Media's rule, now:
+//  - prefix only when the dish is unclear alone: the same dish under two sections of this menu, or a one-word
+//    dish under a section of one or two words ("Chicken" under "Quesadillas" -> "Quesadillas - Chicken");
+//  - tidy the section first: no leading "the", cut at " - " or " (" ("the Burgers - with steak fries" ->
+//    "Burgers"); an order across menus prefixes each section with the menu's label, which goes first;
+//  - then the old test still applies: a dish that already names it gets nothing ("Margherita Pizza");
+//  - menu footnote marks (*, †, ‡) come off the dish's ends ("*Basic Burger" -> "Basic Burger").
+function pickItemTidy(item){
+  return String(item || "").trim().replace(/^[*\u2020\u2021]+\s*/, "").replace(/\s*[*\u2020\u2021]+$/, "").trim();
+}
+function pickSecTidy(sec, menu){
+  const parts = String(sec || "").trim().split(/\s+[-\u2013\u2014]\s+/).filter(Boolean);
+  // combineGroupMenus names a section "<menu label> - <section>" and the menu "<label> + <label>".
+  const labels = (menu && /^multi:/.test(String(menu.menu_id || "")))
+    ? String(menu.label || "").split(/\s+\+\s+/).map(s => s.trim().toLowerCase()).filter(Boolean) : [];
+  if (parts.length > 1 && labels.indexOf(parts[0].toLowerCase()) !== -1) parts.shift();
+  return (parts[0] || "").replace(/^the\s+/i, "").split(/\s+\(/)[0].trim();
+}
+const _pickDupCache = new WeakMap();
+function menuDupItems(menu){              // dish names (tidied, lower case) found under two or more sections
+  if (!menu || typeof menu !== "object" || !Array.isArray(menu.sections)) return null;
+  if (_pickDupCache.has(menu)) return _pickDupCache.get(menu);
+  const seen = new Map();
+  menu.sections.forEach((s, si) => ((s && s.items) || []).forEach(it => {
+    const k = pickItemTidy(it && it.name).toLowerCase(); if (!k) return;
+    if (!seen.has(k)) seen.set(k, new Set()); seen.get(k).add(si);
+  }));
+  const dup = new Set(); seen.forEach((v, k) => { if (v.size > 1) dup.add(k); });
+  _pickDupCache.set(menu, dup);
+  return dup;
+}
+function pickLabel(p, menu){
+  const item = pickItemTidy(p && p.item);
+  const sec  = pickSecTidy(p && p.section, menu);
+  if (!sec || !item) return item || sec;
   // Generic container names add nothing to an order line ("Options - Ham/
   // Cheddar" should just read "Ham/Cheddar"). Quick-order options use
   // "Options" as their section; some scanned menus use "Menu"/"Other".
   if (/^(options?|menu|other)$/i.test(sec)) return item;
+  const words = s => s.split(/\s+/).filter(Boolean).length;
+  const dup = menuDupItems(menu);
+  const unclear = (dup && dup.has(item.toLowerCase())) || (words(item) === 1 && words(sec) <= 2);
+  if (!unclear) return item;
   const stem = sec.toLowerCase().replace(/s$/, "");
   if (stem && item.toLowerCase().indexOf(stem) !== -1) return item;  // item already names it
   return sec + " - " + item;
@@ -33374,6 +33411,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
   // Has anybody actually responded yet? Before that, setup IS the screen.
   const anyResponses = allGuests.length > 0;
   const showSetup = (setupOpen === null) ? !anyResponses : setupOpen;
+  const orderMenu = (data && data.menu_snapshot) || menu || null;     // for pickLabel (1.603.1)
   // 1.597.0 (Chris by card, 2026-11-27, "Tap the row to edit"): in the new look each person who ordered
   // is one row with a chevron; tapping it opens their order to edit, with Remove inside as a red delete.
   // Was two outlined buttons, Edit and Remove, on every row (eight boxes on a three-person order).
@@ -33500,12 +33538,12 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                        the same little narrow width of a window"). */
                     <div key={idx} className="go-guest">
                       <div style={{display:"flex", alignItems:"center", gap:8}}>
-                      <div className="go-guest-name" style={{flex:1, minWidth:0}}>{pickLabel(it)}</div>
+                      <div className="go-guest-name" style={{flex:1, minWidth:0}}>{pickLabel(it, orderMenu)}</div>
                       <div style={{display:"inline-flex", alignItems:"center", gap:6, flex:"none"}}>
                         <button className="btn ghost sm" onClick={()=> setEditItems(arr => arr.map((x,j)=> j===idx ? {...x, qty:Math.max(1,(x.qty||1)-1)} : x))}>-</button>
                         <span style={{minWidth:18, textAlign:"center"}}>{it.qty||1}</span>
                         <button className="btn ghost sm" onClick={()=> setEditItems(arr => arr.map((x,j)=> j===idx ? {...x, qty:Math.min(99,(x.qty||1)+1)} : x))}>+</button>
-                        <button className="btn ghost sm" aria-label={"Remove " + pickLabel(it)}
+                        <button className="btn ghost sm" aria-label={"Remove " + pickLabel(it, orderMenu)}
                           onClick={()=> setEditItems(arr => arr.filter((x,j)=> j!==idx))}>&times;</button>
                       </div>
                       </div>
@@ -33819,7 +33857,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                         </div>
                         {r.sub ? (isPassed
                           ? <div className="tiny faint">Not ordering</div>
-                          : <div className="tiny muted">{picksLine(r.sub.picks)}</div>) : null}
+                          : <div className="tiny muted">{picksLine(r.sub.picks, orderMenu)}</div>) : null}
                         {/* Somebody already ordered under a name that looks
                             like this one. Ask before assuming - two Bakers at
                             one table is not far-fetched. */}
@@ -33859,7 +33897,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                         <div style={{display:"flex",alignItems:"flex-start",gap:8}}>
                           <div style={{flex:1,minWidth:0}}>
                             <div className="go-guest-name">{g.guest_name || "Guest"}</div>
-                            <div className="tiny muted">{picksLine(g.picks)}</div>
+                            <div className="tiny muted">{picksLine(g.picks, orderMenu)}</div>
                           </div>
                           {nl ? (g.guest_token ? rowChev : null) : cardCtls(g)}
                         </div>
@@ -33906,7 +33944,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                     <div style={{display:"flex",alignItems:"flex-start",gap:8}}>
                       <div style={{flex:1,minWidth:0}}>
                         <div className="go-guest-name">{g.guest_name || "Guest"}</div>
-                        <div className="tiny muted">{picksLine(g.picks)}</div>
+                        <div className="tiny muted">{picksLine(g.picks, orderMenu)}</div>
                       </div>
                       {nl ? (g.guest_token ? rowChev : null) : cardCtls(g)}
                     </div>
@@ -33936,7 +33974,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                   <div key={i} className="go-item">
                     <div className="go-item-head">
                       <span className="go-qty">{a.qty}&times;</span>
-                      <span className="go-name">{pickLabel(a)}</span>
+                      <span className="go-name">{pickLabel(a, orderMenu)}</span>
                     </div>
                     {a.notes.length > 0 ? (
                       <div className="go-notes">
@@ -35015,7 +35053,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
                 <div key={i} className="go-item">
                   <div className="go-item-head">
                     <span className="go-qty">{a.qty}&times;</span>
-                    <span className="go-name">{pickLabel(a)}</span>
+                    <span className="go-name">{pickLabel(a, menu)}</span>
                   </div>
                   {a.notes && a.notes.length > 0 ? (
                     <div className="go-notes">
