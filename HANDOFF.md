@@ -95,6 +95,14 @@ Confirm the backend is live on the version you pushed:
 curl -s https://web-production-cbd3b.up.railway.app/health
 ```
 
+Post the release on the audit queue's change log (Chris, 2026-11-29: findings, remediations and other changes all
+go through GitHub; major decisions and impasses go to him as `status:needs-chris`). One comment per release on the
+pinned issue #4 [MC-OPS-003]: what changed for members, surfaces, versions, commits, the Log reference:
+
+```bash
+python3 -I "$HOME/Library/CloudStorage/Dropbox/My AI/CG Apps/MenuCaptain/Audit queue/audit_queue.py" say 4 --file entry.md
+```
+
 Rebuild the native bundle after a front-end change:
 
 ```bash

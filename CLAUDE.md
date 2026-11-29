@@ -25,6 +25,9 @@ Chris's yes, and after a release post environment, commit, deployment or build i
 for each affected surface. The auditor retests and closes; the developer never closes a finding. New findings use
 `.github/ISSUE_TEMPLATE/menucaptain-audit.md` in the backend repo. Synthetic data only: no real names, contacts,
 locations, meal histories or keys in the queue.
+Post every release on the pinned change log, issue #4 [MC-OPS-003] (Chris, 2026-11-29: findings, remediations
+and other changes go through GitHub). Major decisions and impasses go to Chris: label `status:needs-chris`, put
+the options and a recommendation on the issue, ask him by decision card, record his answer there.
 
 ## What this is
 MenuCaptain frontend: a SINGLE-FILE HTML PWA (React via CDN + Babel
