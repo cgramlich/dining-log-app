@@ -45,7 +45,7 @@ find.
 
 | Figure | Value | As of |
 |---|---|---|
-| Web app | v1.603.0, live | 2026-11-28 |
+| Web app | v1.603.1, waiting for Chris's yes (v1.603.0 live) | 2026-11-28 |
 | Backend | v0.167.0, live | 2026-11-28 |
 | Front end | a single HTML file, ~1.41 MB, no build step | 2026-09-25 |
 | Backend | ~7,600 lines of Python (FastAPI) | 2026-09-25 |
