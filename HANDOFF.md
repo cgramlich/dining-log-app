@@ -563,9 +563,9 @@ place too):
 - Media's check (same day), two touches: "Your places nearby" above the search (1.589.0) now in the same style as the
   list (`.ar-mine`: the serif heading, rows with your photo, the serif name, the menu-and-distance line, "Open the menu"
   or "Get the menu" in ink without the ›); and addresses in the near-me list as street and city only (`arShortAddr`:
-  drops a trailing country, then state with or without ZIP, then a lone ZIP; keeps the last two parts). A very long
-  street wraps to a second line rather than being cut.
-- Tests: `test_16030.py` 32 of 32 (24, plus Media's two touches and a long street name). `test_15950.py` against 1.602.0: nothing moved. `test_16020` 44.
+  drops a trailing country, then state with or without ZIP, then a lone ZIP; keeps the last two parts). A long street
+  wraps (Media: the street tells two branches apart) but stops at two lines with an ellipsis (`-webkit-line-clamp:2`).
+- Tests: `test_16030.py` 34 of 34 (24, plus Media's two touches, a long street name and the two-line cap). `test_15950.py` against 1.602.0: nothing moved. `test_16020` 44.
 
 ### Arriving at the restaurant, M3 (2026-11-28, app 1.602.0)
 
