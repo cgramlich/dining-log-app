@@ -566,7 +566,10 @@ but really, you're just updating their order to the group".
 - Names: the guide's "Who is this?" example (Avery, A) and four older comments no longer use first names from
   Chris's group.
 - The form doesn't reload a saved order when reopened (it never has); saving again replaces that person's order.
-- Tests: `test_16040.py` 40 of 40, with a pretend server that saves by slot like 0.167.1: the guest form before and
+- Media's check (same day): the confirmation line is ink at 500 in the new look (`.go-added`; the kit has no green,
+  and --ok was about 2.6:1 on the light foot bar); the write-in lines lose their spaced hyphens ("Write it in: …",
+  "Optional. Tap dishes above, …", and the options version without "sent"). The dish list's boxed cards wait for M4.
+- Tests: `test_16040.py` 44 of 44, with a pretend server that saves by slot like 0.167.1: the guest form before and
   after, someone else on the phone (both kept), the phone refusal, the host's Order for them twice and each edited
   (all kept), the host refusal. Captures: `Design screens 1.604.0 group order form/`.
 
