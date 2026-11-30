@@ -2401,7 +2401,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.610.1";
+const APP_VERSION   = "1.611.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -2969,6 +2969,7 @@ function signOutHard(){
   // The collections copy too (1.528.0): the privacy policy says signing out
   // clears what the app keeps on the device, and 1.527.0 added this one.
   try { localStorage.removeItem("dininglog_collections"); localStorage.removeItem("dininglog_collections_dirty"); localStorage.removeItem("dininglog_wines"); localStorage.removeItem("dininglog_wines_dirty"); } catch(e){}
+  clearGroupIdentity();   // 1.611.0 (MC-SEC-004)
   try {
     if (navigator.serviceWorker && navigator.serviceWorker.controller){
       navigator.serviceWorker.controller.postMessage({ type:"clearCache" });
@@ -32541,7 +32542,7 @@ function UsualOrder({cfg, token, name, restaurantName}){
     <div className="tiny faint" style={{marginTop:3}}>
       {here.length
         ? <span>Usually orders here: <span style={{color:"var(--text-muted)"}}>{names}</span></span>
-        : <span>Has ordered elsewhere: <span style={{color:"var(--text-muted)"}}>{names}</span></span>}
+        : <span>Their past orders elsewhere: <span style={{color:"var(--text-muted)"}}>{names}</span></span>}
       {strong ? <span> ({top.name} {top.count} times)</span> : null}
     </div>
   );
@@ -32560,12 +32561,15 @@ function voteTimeLeft(closesAt){
   return hrs === 1 ? "about an hour left" : ("about " + hrs + " hours left");
 }
 
-async function groupFetch(cfg, code){
+async function groupFetch(cfg, code, token){
   // Host calls pass cfg (sends auth -> server returns the roster); guests pass
   // null (no auth -> roster omitted). Guarded: authHeaders() requires a cfg.
+  // 1.611.0 (MC-TECH-005): `token` asks for that guest's own order back as `mine` (server 0.172.0); without
+  // one, a signed-in caller gets their own account's order.
   const headers = {};
   if (cfg) { try { Object.assign(headers, await authHeaders(cfg)); } catch(e){} }
-  const res = await fetch(apiBase(cfg) + "/api/group/" + encodeURIComponent(code), { method:"GET", headers });
+  const q = token ? "?t=" + encodeURIComponent(token) : "";
+  const res = await fetch(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + q, { method:"GET", headers });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error("fetch failed: " + res.status);
   return res.json();
@@ -33485,36 +33489,12 @@ function GroupOrderStart({cfg, restaurant, menus, onClose}){
 // minutes while none is, at once when the app comes back to the front, and when an order changes here. The
 // banner and every bar read the same store, so a screen showing both never asks twice. Road not taken:
 // each piece fetching each order (/api/group/{code} carries the whole menu).
-// This phone's own orders come from `mc_go_joined` (goMineSave adds to it; first run seeds it from the
-// mc_go_mine_ keys of 1.608.0). The server names the ones that have closed, and they are dropped.
+// 1.611.0 (MC-TECH-004, the four-bot tester's retest: "YOU'RE IN" for an account that never joined): 1.610.0
+// also sent the codes this PHONE had ordered in, so accounts sharing a device got each other's orders. The
+// server now finds your orders from your account (server 0.172.0); the phone sends nothing.
 const LIVE_GO = { orders: [], cfg: null, subs: new Set(), timer: null, busy: false, at: 0, onVis: null };
-function goJoinedCodes(){
-  let list = null;
-  try { list = JSON.parse(localStorage.getItem("mc_go_joined") || "null"); } catch(e){}
-  if (!Array.isArray(list)){
-    list = [];
-    try {
-      for (let i = 0; i < localStorage.length; i++){
-        const k = localStorage.key(i);
-        if (k && k.indexOf("mc_go_mine_") === 0) list.push(k.slice(11));
-      }
-    } catch(e){}
-    try { localStorage.setItem("mc_go_joined", JSON.stringify(list.slice(0, 20))); } catch(e){}
-  }
-  return list.filter(c => typeof c === "string" && c).slice(0, 20);
-}
-function goJoinedAdd(code){
-  if (!code) return;
-  const list = [code].concat(goJoinedCodes().filter(c => c !== code)).slice(0, 20);
-  try { localStorage.setItem("mc_go_joined", JSON.stringify(list)); } catch(e){}
-}
-function goJoinedForget(codes){
-  const drop = new Set(codes || []);
-  try { localStorage.setItem("mc_go_joined", JSON.stringify(goJoinedCodes().filter(c => !drop.has(c)))); } catch(e){}
-}
-async function groupLive(cfg, codes){
-  const q = codes && codes.length ? "?codes=" + encodeURIComponent(codes.join(",")) : "";
-  const res = await fetch(apiBase(cfg) + "/api/group/live" + q, { headers: await authHeaders(cfg) });
+async function groupLive(cfg){
+  const res = await fetch(apiBase(cfg) + "/api/group/live", { headers: await authHeaders(cfg) });
   if (!res.ok) throw new Error("live failed: " + res.status);
   return res.json();   // { orders:[{code, role, restaurant_name, title, expires_at, created_at, ordered_count, host_name, placed}], gone:[codes] }
 }
@@ -33532,11 +33512,8 @@ async function liveGoRefresh(){
   if (!cfg || LIVE_GO.busy) return;
   LIVE_GO.busy = true;
   try {
-    const d = await groupLive(cfg, goJoinedCodes());
-    if (LIVE_GO.cfg === cfg){
-      LIVE_GO.orders = (d && Array.isArray(d.orders)) ? d.orders : [];
-      if (d && Array.isArray(d.gone) && d.gone.length) goJoinedForget(d.gone);
-    }
+    const d = await groupLive(cfg);
+    if (LIVE_GO.cfg === cfg) LIVE_GO.orders = (d && Array.isArray(d.orders)) ? d.orders : [];
   } catch(e){
     // Keep the last list: a dropped signal must not flash the banner away. A server without
     // /api/group/live answers 404, and the banner simply never shows.
@@ -34354,7 +34331,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
   const subByTok  = {};
   allGuests.forEach(g => { if (g.guest_token) subByTok[g.guest_token] = g; });
   const inviteRows = invitees.filter(iv => iv && iv.user_id && !rosterSet.has(groupNorm(iv.name || "")))
-    .map(iv => ({ name: iv.name || "Invited friend", invited: true,
+    .map(iv => ({ name: iv.name || "Invited friend", invited: true, user_id: iv.user_id,
                   sub: subByTok["u:" + iv.user_id] || subByName[groupNorm(iv.name || "")] || null }));
   const expected  = roster.map(name => ({ name, sub: subByName[groupNorm(name)] || null })).concat(inviteRows);
   const waiting   = expected.filter(r => !r.sub).map(r => r.name);
@@ -34845,7 +34822,8 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                             they actually chose is on screen and a reminder of
                             their usual is just noise. */}
                         {!r.sub && !closed ? (
-                          <UsualOrder cfg={cfg} name={r.name} restaurantName={restaurantName} />
+                          <UsualOrder cfg={cfg} name={r.name} restaurantName={restaurantName}
+                            token={r.user_id ? "u:" + r.user_id : undefined} />
                         ) : null}
                       </div>
                       {r.sub && !isPassed ? (nl ? (r.sub.guest_token ? rowChev : null) : cardCtls(r.sub)) : null}
@@ -35282,7 +35260,8 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner}){
   const [err,setErr]     = useState("");
   const [name,setName]   = useState(()=> {
     const dn = profile && (profile.display_name || "").trim();
-    if (dn) return dn.split(/\s+/)[0];
+    if (dn) return dn.slice(0, 40);               // 1.611.0 (MC-UX-011): whole names; first words collided
+    if (cfg) return "";
     try { return localStorage.getItem("dininglog_guest_name") || ""; } catch(e){ return ""; }
   });
   const [approved,setApproved] = useState([]);
@@ -35345,7 +35324,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner}){
     if (!nm){ setErr("Add your name so the host knows who voted."); return; }
     setBusy(true); setErr("");
     try {
-      try { localStorage.setItem("dininglog_guest_name", nm); } catch(e){}
+      if (!cfg){ try { localStorage.setItem("dininglog_guest_name", nm); } catch(e){} }
       await voteBallot(cfg, code, nm, token, approved);
       setSent(true);
       await load();
@@ -35532,7 +35511,32 @@ function goOthersSave(code, list){
    phone who just types and sends replaces the first person's order, under the first person's name. Knowing
    that this phone already ordered here lets the form ask "Is this you?" first. */
 function goMineRead(code){ try { return localStorage.getItem("mc_go_mine_" + code) || ""; } catch(e){ return ""; } }
-function goMineSave(code, name){ try { localStorage.setItem("mc_go_mine_" + code, name); } catch(e){} goJoinedAdd(code); liveGoPoke(); }
+// 1.611.0 (MC-SEC-004, the four-bot tester's retest: after a full sign-out the guest page still asked "Is this
+// you, Test Bot Two?"). Signing out leaves nothing of the last person's group orders on the device: the name a
+// guest form fills in, which orders this phone has ordered in, the private token that ties a signed-out guest to
+// their order (a new one is made next time), unsent drafts, and the live banner. A signed-in member's orders
+// live on their account (u:<id>), so nothing they need is lost.
+function clearGroupIdentity(){
+  try {
+    const drop = [];
+    for (let i = 0; i < localStorage.length; i++){
+      const k = localStorage.key(i);
+      if (k && (k.indexOf("mc_go_mine_") === 0 || k.indexOf("mc_go_others_") === 0)) drop.push(k);
+    }
+    drop.concat(["dininglog_guest_name", "dininglog_guest_token", "mc_go_joined"]).forEach(k => localStorage.removeItem(k));
+  } catch(e){}
+  try {
+    const drop = [];
+    for (let i = 0; i < sessionStorage.length; i++){
+      const k = sessionStorage.key(i);
+      if (k && k.indexOf("mc_go_draft_") === 0) drop.push(k);
+    }
+    drop.concat(["mc_open_group"]).forEach(k => sessionStorage.removeItem(k));
+  } catch(e){}
+  _memGuestToken = null;
+  try { liveGoSetCfg(null); } catch(e){}
+}
+function goMineSave(code, name){ try { localStorage.setItem("mc_go_mine_" + code, name); } catch(e){} }
 function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotifyBar, forOther, hostSelf, onAdded}){
   const home = location.origin + location.pathname;
   const [data, setData]       = useState(null);
@@ -35546,8 +35550,12 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
     if (asName) return asName;
     const dn = profile && (profile.display_name || "").trim();
     if (dn) return dn.slice(0, 40);               // 1.609.0 (MC-UX-011): the whole display name; first words collided
+    // 1.611.0 (MC-UX-011 retest: every invitee still read "Test"): a signed-in member never takes the device's
+    // guest name (the last person's); their profile fills it in below once it arrives.
+    if (cfg) return "";
     try { return localStorage.getItem("dininglog_guest_name") || ""; } catch(e){ return ""; }
   });
+  const nameTouched = useRef(false);
   const [sending, setSending] = useState(false);
   const [sent, setSent]       = useState(false);
   const [placed, setPlaced]   = useState(false);   // ever submitted (sticky); sent = unchanged-since-submit
@@ -35568,6 +35576,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
   // phone passes theirs, so it lands on that person's row and can be edited
   // again later rather than creating a new one each time.
   const token = asToken || guestToken();
+  const mineToken = forOther ? "" : asToken ? asToken : cfg ? "" : token;
   // 1.604.0: whose order this form is. The host's "Order for them" (asName) and someone else on this phone
   // (forOther) read "Add <name>'s order"; your own reads "Add my order to the group".
   const forSomeone = !!(asName || forOther);
@@ -35581,12 +35590,30 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
   // own place (u:<uid>), so they can't overwrite anyone.
   const [whoAsk, setWhoAsk] = useState("");
   const askedWho = useRef(false);
+  // 1.611.0 (MC-TECH-005): what comes back on a reload. This tab's unsent work first (sessionStorage, so it
+  // never outlives the tab), else your order already in (`mine`). A signed-out guest's order on a shared
+  // phone waits for "Yes, it's me".
+  const restored = useRef(false);
+  const [pendingMine, setPendingMine] = useState(null);
+  const draftKey = "mc_go_draft_" + code + ":" + token;
+  useEffect(()=>{
+    if (!cfg || forSomeone || nameTouched.current) return;
+    let alive = true;
+    const use = pr => {
+      const dn = pr && (pr.display_name || "").trim(), un = pr && (pr.username || "").trim();
+      const v = dn ? dn.slice(0, 40) : (un ? "@" + un : "");
+      if (alive && v && !nameTouched.current) setName(n => (n || "").trim() ? n : v);
+    };
+    if (profile) use(profile); else getMyProfile(cfg).then(use).catch(()=>{});
+    return ()=> { alive = false; };
+    // eslint-disable-next-line
+  }, [profile]);
 
   useEffect(()=>{
     let alive = true;
     (async ()=>{
       try {
-        const d = await groupFetch(cfg || null, code);
+        const d = await groupFetch(cfg || null, code, mineToken);
         if (!alive) return;
         if (!d){
           // Final, like a dead vote: record it so no future launch or refresh
@@ -35616,6 +35643,8 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
   useEffect(()=>{
     if (askedWho.current || !data || cfg || forSomeone || hostSelf || asToken) return;
     askedWho.current = true;
+    // 1.611.0: this phone's own order is in (its private token): ask by the name on that order.
+    if (data.mine && (data.mine.guest_name || "").trim()){ setWhoAsk(data.mine.guest_name.trim()); return; }
     const nm = (name || "").trim();
     if (!nm) return;
     const onList = Array.isArray(data.picks) && data.picks.some(p => groupNorm(p.guest_name) === groupNorm(nm));
@@ -35623,6 +35652,55 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
     // eslint-disable-next-line
   }, [data]);
   const selected = Object.keys(picks).map(k => picks[k]).filter(Boolean);
+  // Put an order back on the form: each dish onto its row of the menu (by section and name), anything not on
+  // the menu into the write-in box, the name, and whether it was sent or passed.
+  function applyMine(m){
+    if (!m) return;
+    const secs = (menu && Array.isArray(menu.sections)) ? menu.sections : [];
+    const find = (pk, strict) => {
+      for (let si = 0; si < secs.length; si++){
+        const its = (secs[si] && secs[si].items) || [];
+        if (strict && pk.section && (secs[si].name || "") !== pk.section) continue;
+        for (let ii = 0; ii < its.length; ii++) if (its[ii] && its[ii].name === pk.item) return [si, ii];
+      }
+      return null;
+    };
+    const np = {}, loose = [];
+    (m.picks || []).forEach(pk => {
+      if (!pk || !pk.item) return;
+      const hit = find(pk, true) || find(pk, false);
+      if (hit) np[hit[0] + ":" + hit[1]] = { item:pk.item, section:pk.section || "", qty:pk.qty || 1, note:pk.note || "" };
+      else loose.push(pk.item);
+    });
+    setPicks(np); setFreeText(loose.join("\n"));
+    if ((m.guest_name || "").trim()) setName(m.guest_name.trim());
+    if (m.passed){ setPassed(true); setSent(false); setPlaced(false); }
+    else if ((m.picks || []).length){ setSent(true); setPlaced(true); }
+  }
+  useEffect(()=>{
+    if (restored.current || !data) return;
+    restored.current = true;
+    if (forOther) return;
+    let draft = null;
+    try { draft = JSON.parse(sessionStorage.getItem(draftKey) || "null"); } catch(e){}
+    if (draft && (Object.keys(draft.picks || {}).length || (draft.freeText || "").trim())){
+      setPicks(draft.picks || {}); setFreeText(draft.freeText || "");
+      if ((draft.name || "").trim()) setName(draft.name);
+      return;
+    }
+    if (!data.mine) return;
+    if (cfg || asToken || hostSelf) applyMine(data.mine); else setPendingMine(data.mine);
+    // eslint-disable-next-line
+  }, [data]);
+  useEffect(()=>{
+    if (!restored.current || forOther || sent) return;
+    try {
+      if (Object.keys(picks).length || freeText.trim())
+        sessionStorage.setItem(draftKey, JSON.stringify({ picks:picks, freeText:freeText, name:name }));
+      else sessionStorage.removeItem(draftKey);
+    } catch(e){}
+    // eslint-disable-next-line
+  }, [picks, freeText, name, sent]);
   const restName = (data && data.restaurant_name) || (menu && menu.label) || "the menu";
   // `title` holds the host's typed note on a quick order, but an order started
   // from a menu stores the menu's LABEL there (the host's Active list shows it).
@@ -35690,8 +35768,12 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
       // that could fail on a cold backend and make the guest tap twice.
       await groupSubmit(forOther ? null : (cfg || null), code, nm, token, list);
       if (onAdded) onAdded(nm);
-      if (!forSomeone) goMineSave(code, nm);       // 1.608.0 (MC-SEC-001): this phone has ordered here
-      try { localStorage.setItem("dininglog_guest_name", nm); } catch(e){}
+      // 1.608.0 (MC-SEC-001): this phone has ordered here. 1.611.0 (MC-SEC-004): only a signed-out guest's
+      // order is the phone's; a signed-in member's is their account's, and leaves nothing on the device.
+      if (!forSomeone && !cfg) goMineSave(code, nm);
+      if (!cfg){ try { localStorage.setItem("dininglog_guest_name", nm); } catch(e){} }
+      try { sessionStorage.removeItem(draftKey); } catch(e){}
+      liveGoPoke();
       // The order is in the moment submit succeeds. Mark it placed BEFORE the
       // refresh so a transient refresh hiccup never hides a successful send
       // (that was the "had to tap Send twice" symptom).
@@ -35726,7 +35808,8 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
     setErr(""); setPassing(true);
     try {
       await groupPass(cfg || null, code, nm, token, true);
-      try { localStorage.setItem("dininglog_guest_name", nm); } catch(e){}
+      if (!cfg){ try { localStorage.setItem("dininglog_guest_name", nm); } catch(e){} }
+      try { sessionStorage.removeItem(draftKey); } catch(e){}
       setPassed(true); setSent(false); setPlaced(false);
       try { setData(await groupFetch(cfg || null, code)); } catch(_e){}
       logMsg("GROUP","guest passed (not ordering)");
@@ -35842,9 +35925,10 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
           <div style={{fontWeight:600, marginBottom:4}}>Is this you, {whoAsk}?</div>
           <div className="tiny faint" style={{marginBottom:12}}>This phone already has {whoAsk}'s order in this group.</div>
           <div style={{display:"flex", gap:10}}>
-            <button className="btn" style={{flex:1, margin:0}} onClick={()=> setWhoAsk("")}>Yes, it's me</button>
+            <button className="btn" style={{flex:1, margin:0}}
+              onClick={()=>{ setWhoAsk(""); if (pendingMine){ applyMine(pendingMine); setPendingMine(null); } }}>Yes, it's me</button>
             <button className="btn primary" style={{flex:1, margin:0}}
-              onClick={()=>{ setWhoAsk(""); setOtherFor({ name:"", token:_newGuestToken() }); }}>No, add my own</button>
+              onClick={()=>{ setWhoAsk(""); setPendingMine(null); setOtherFor({ name:"", token:_newGuestToken() }); }}>No, add my own</button>
           </div>
         </div>
       ) : null}
@@ -36189,7 +36273,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
                     : "Use your real name so the host knows whose order this is"}
                 </div>
                 <ClearInput placeholder={forSomeone ? "Their name" : "Your name"} value={name}
-                  onChange={e=> { setName(e.target.value); setSent(false); }}
+                  onChange={e=> { nameTouched.current = true; setName(e.target.value); setSent(false); }}
                   style={{marginBottom:8, borderColor:(!name.trim() && hasOrder) ? "var(--accent)" : undefined}} />
                 <button className="btn primary go-add" onClick={submit}
                   disabled={sending || !hasOrder || !name.trim()}>
@@ -41445,6 +41529,7 @@ function SettingsView({config, profile, onProfileChange, onOpenConnections, pend
               if (confirm("Sign out? You'll need to sign back in on this device.")){
                 try { localStorage.removeItem(CFG_KEY); localStorage.removeItem(DATA_KEY);
                       localStorage.removeItem("dininglog_collections"); localStorage.removeItem("dininglog_collections_dirty"); localStorage.removeItem("dininglog_wines"); localStorage.removeItem("dininglog_wines_dirty"); } catch(e){}
+                clearGroupIdentity();   // 1.611.0 (MC-SEC-004): nothing of your group orders stays on the device
                 location.reload();
               }
             }}>Sign out</button>
