@@ -1241,12 +1241,17 @@ most checks are printed before the tip. Not sure what to tip? Tap **Recommend a
 tip** under those fields and the app suggests what to add for okay, good and great
 service, each with the total it makes. It weighs the kind of place, where it is,
 and what you had (a pricey bottle of wine does not always need the full rate), says
-so if a service charge is already on the check, and works on the price before tax.
+so if a service charge is already on the check, and works on the price before tax. The tip you pick goes in
+**Tip** on its own.
 Tap one to put it in the **Tip** field. It works with no names added, so it suits
 a dinner for two. It uses one AI request. An
 **Everyone shares everything** shortcut for the simplest case. A comp or discount on the check (a comped dish,
 a coupon) is read from the scan into **Discount or comp**, or add one with **+ Discount or comp**. It comes off
-before tax and is shared in proportion to what each person had, so the split matches the printed total. When a line covers
+before tax and is shared in proportion to what each person had, so the split matches the printed total. A service
+charge, card surcharge or other fee printed on the check goes in **Service charge and fees**, apart from the tip, and
+is shared the same way. A check comped in full says there's nothing to split. If the scan reads fewer dishes than the
+check's subtotal, the screen says how much is missing and adds it as a line for you to assign. A card slip with only
+the totals is split evenly; scan the itemized check too to split by dish. When a line covers
 several of the same item (like **3 GL Prisoner** at one price), a **Split into 3**
 button breaks it into separate per-unit rows so you can give each one to a
 different person.
