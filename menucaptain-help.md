@@ -59,8 +59,8 @@ The one you are on is highlighted.
   helpers: **Near me** (what's around you), **Still to try** (saved places you
   haven't been to - mark one **Want to try** to pin it, or **Dismiss** it to
   clear it off the list), and **Can't decide?** (a pick from your saved places). Back on
-  Home, below the two cards, are any active group order and a look at what you've
-  been up to lately - **Recently added** (your newest saved places, each saying what
+  Home, any live group order leads in a brass banner at the very top, and below the two cards is a look at what
+  you've been up to lately - **Recently added** (your newest saved places, each saying what
   happened last: a visit logged, from a friend by name, or added by you) and **Recent
   visits** (the meals you've logged). (Scanning is also on the **+** button and every
   place page.) **Settings** is behind the gear, top-right, beside the **chat bubble**
@@ -1094,6 +1094,12 @@ When you are out with a group, a **group order** is the live version of "what
 do you want me to bring home?" - instead of everyone texting you separately,
 they all add to one shared order you watch come together.
 
+**You won't miss it.** While a group order you're hosting, invited to or in is open, a brass banner at the top of
+**Home** says who invited you, how many have ordered and how long is left, with one button to open it. On the other
+tabs and on a menu, a slim brass bar under the header does the same. With more than one, the banner leads with the
+one ending soonest and the bar lets you choose. Once the host marks it placed, it says so, and it goes when the
+order closes.
+
 You can start a group order three ways: from the **restaurant page** (tap
 **Group order**), from the **+** button (**Start a group order**), or from any
 open menu (tap **Start a group order** at the foot of **Help me order**). If the place has more than one menu,
@@ -1133,7 +1139,7 @@ On your screen the order builds **live** - the people who have ordered show up
 first under **Who's ordered**, with a combined bring-home tally below ("2x
 Avocado Toast, 1x Pollo - no onions"). Friends you invited show as waiting until they order or pass. Need to fix an order? Tap **Edit** on their card to change quantities or items,
 or **Remove** to take them off - the tally updates. Step away any time with
-**Leave open** (the order keeps collecting and waits under Active group orders);
+**Leave open** (the order keeps collecting, stays in the banner on Home, and waits under Active group orders on **You**);
 tap **Close order** only when you are done - it stops new picks and also closes
 itself after a day. The shared link shows only the menu and the
 table's own picks - nothing else of yours.
