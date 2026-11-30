@@ -862,6 +862,10 @@ reads **Seen**; once you reply to it (a reaction counts) or save it, it clears i
 and the conversation stays under Replies. Photos in anything you share stay viewable
 for as long as you keep them; delete one and it goes from the shared page too.
 
+**What a visit link shows.** When you share a visit as a link, **On the link** shows every photo the link will
+show, right above the button that makes it; tap one to leave it out. If the visit has no photos, the place's photo
+stands in at the top, and you can leave that out too.
+
 **If someone is a problem.** Every person and every shared item has a &#8942;
 button. **Report** tells us what is wrong and a person reads it. **Block** is
 private: they are never told, they are removed from your friends, they cannot
@@ -1127,7 +1131,7 @@ change their mind.
 
 On your screen the order builds **live** - the people who have ordered show up
 first under **Who's ordered**, with a combined bring-home tally below ("2x
-Avocado Toast, 1x Pollo - no onions"). Need to fix an order? Tap **Edit** on their card to change quantities or items,
+Avocado Toast, 1x Pollo - no onions"). Friends you invited show as waiting until they order or pass. Need to fix an order? Tap **Edit** on their card to change quantities or items,
 or **Remove** to take them off - the tally updates. Step away any time with
 **Leave open** (the order keeps collecting and waits under Active group orders);
 tap **Close order** only when you are done - it stops new picks and also closes
