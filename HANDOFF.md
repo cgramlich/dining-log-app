@@ -589,6 +589,10 @@ Round 2 on real receipts (bot 4, Free), Chris: "Start them". Web only; the serve
 - Tests: `test_16120.py` 19 of 19 (pretend scans shaped like each receipt). Captures: `Design screens 1.612.0 receipts/`.
 - Released 2026-11-30 on Chris's "Release now" after Media signed off: web `c1995fe` (live at 20:13 UTC, APP_VERSION and sw.js 1.612.0), native
   `bc1d445`. Server unchanged (0.172.0).
+- Live check after release (the demo account in Chris's Chrome, nothing saved): the real Jaya slip read as totals only
+  ($622.00 food and drink, tax $65.19, service charge $131.60 apart, tip $170.00 alone, splitting $988.79); Zaytinya's
+  Miami Spice lunch read "40 per person" as its first item; COTE's oysters 5/9/19 per piece, caviar per oz and tin,
+  Galbi 62 and 78, the feast 82 per person.
 
 ### The testers' round-2 retest (2026-11-30, app 1.611.0, backend 0.172.0)
 
