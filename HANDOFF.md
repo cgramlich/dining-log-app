@@ -558,7 +558,7 @@ comes from the Media session's `Design review 2026-11/moments/round2/shared.css`
 ### QA test accounts for outside testers (2026-11-29, backend 0.168.0)
 
 Chris engaged two AI platforms to use the live app as if they were real people, through bot accounts; one tester asked
-for a four-bot setup (four Dallas phone users, emails `cjgramlich+mcbot1..4@gmail.com`, handles @mcbot1..4). Chris, by
+for a four-bot setup (four Dallas phone users on plus-addresses of Chris's own email, handles @mcbot1..4; the addresses stay out of this public file). Chris, by
 card: reach "Each other and you"; plans "Two Pro, two free"; cap "$50 total"; drawings "Draw as for anyone".
 - A bot is NOT a stored flag: any account whose signed email matches `QA_EMAIL_RE`, or a user id in `QA_USER_IDS`
   (bots another platform made with other emails; Chris sends their ids). `verify_jwt` remembers the token's email
