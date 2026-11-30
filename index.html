@@ -2309,7 +2309,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.607.0";
+const APP_VERSION   = "1.608.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -2330,6 +2330,9 @@ function shareBase(){ return IS_NATIVE ? PUBLIC_SITE : (location.origin + locati
 // understanding what they could do"): say plainly what is used up and what still works. The free
 // allowances are one-time (the server counts them over the account's lifetime), so never "for now".
 // Still no purchase words here until in-app purchase exists (launch step 5).
+/* 1.608.0 (MC-UX-002): "Pick a username" was remembered per DEVICE, so the second account made on a phone
+   never got the prompt. Remembered per account now. */
+function usernameNudgeKey(cfg){ return "dininglog_username_nudge:" + ((cfg && cfg.userId) || ""); }
 function limit402Message(detail, kind){
   if (IS_NATIVE){
     return kind === "ai"
@@ -2337,8 +2340,8 @@ function limit402Message(detail, kind){
       : "You've used the place searches that come with your account. You can still add places by name and use everything else.";
   }
   return (detail || "") || (kind === "ai"
-    ? "You have reached your AI usage limit. Upgrade to MenuCaptain Pro for unlimited access."
-    : "You've used your free 'near me' searches. Upgrade to MenuCaptain Pro for unlimited.");
+    ? "You've used the AI help that comes free. Upgrade to MenuCaptain Pro for plenty more."
+    : "You've used your free 'near me' searches. Upgrade to MenuCaptain Pro for plenty more.");
 }
 const VISION_MODEL  = "claude-sonnet-4-6";          // current Claude vision model
 const ASK_MODEL     = "claude-sonnet-4-6";          // text model for "help me order"
@@ -3873,6 +3876,9 @@ apps learn it automatically, so when someone splits a check with you they can
 send your share in one tap - no more asking for handles. Only people whose
 requests you have accepted can see it, and you can clear it any time.
 
+**Your invite link.** Under Add by username, **Copy my invite link** copies your own link. Send it to anyone:
+when they open it, they are offered to add you as a friend in one tap.
+
 **Call people what you call them.** Usernames are rarely how you think of
 someone. On any friend, tap **+ Add your name for them** and type the name you
 know them by, so "@ashuttles" simply reads "Ashley Williams". It is your own
@@ -4110,10 +4116,11 @@ Tap **Start group
 order** and the app gives you a link. Send it to your group. Each person opens
 it (no app, no account), sees the menu, taps what they want, sets a **quantity**
 and an optional **note** ("no onions"), enters their name, and taps **Add my
-order to the group**. They can change it and save again any time until you close
-the order. Two people sharing one phone? After the first order is in, **Add someone
-else's order on this phone** gives the second person their own order, and the phone
-remembers it so they can change it later. To enter an order for someone yourself,
+order to the group**. They can change it and save again any time until you mark the order **placed**; after
+that their link says changes are closed, you can still edit, and reopening the order lets everyone back in. Two
+people sharing one phone? After the first order is in, **Add someone else's order on this phone** gives the second
+person their own order, and the phone remembers it so they can change it later. If the phone opens the link again,
+it first asks **Is this you, Taylor?**, and **No, add my own** starts a separate order, so nobody's order is replaced. To enter an order for someone yourself,
 tap **Order for them** beside their name on your screen.
 
 **Not hungry? Anyone can pass.** Near the top of their page there's an **I'm not
@@ -4231,7 +4238,9 @@ and what you had (a pricey bottle of wine does not always need the full rate), s
 so if a service charge is already on the check, and works on the price before tax.
 Tap one to put it in the **Tip** field. It works with no names added, so it suits
 a dinner for two. It uses one AI request. An
-**Everyone shares everything** shortcut for the simplest case. When a line covers
+**Everyone shares everything** shortcut for the simplest case. A comp or discount on the check (a comped dish,
+a coupon) is read from the scan into **Discount or comp**, or add one with **+ Discount or comp**. It comes off
+before tax and is shared in proportion to what each person had, so the split matches the printed total. When a line covers
 several of the same item (like **3 GL Prisoner** at one price), a **Split into 3**
 button breaks it into separate per-unit rows so you can give each one to a
 different person.
@@ -4402,7 +4411,8 @@ Every account starts on the **free plan**, which includes a taste of the AI
 features so you can try everything. The Plan card in **Settings** shows how
 many AI uses you have left. **Pro** removes the everyday limit, with a
 generous monthly allowance that normal use will not reach - scan menus and
-estimate plates freely.
+estimate plates freely. The Plan card simply says **Plenty left this month**; only if you get close does it say
+when your allowance resets (the 1st of each month).
 
 ${IS_NATIVE ? "" : `**Have a code?** If you were given a friends & family code, enter it on the
 Plan card in Settings ("Have a code?") and your account flips to Pro through
@@ -8676,6 +8686,7 @@ async function parseReceiptPhotos(cfg, dataUrls, menuItemNames){
     '  "tax": number|null,\n'+
     '  "tip": number|null,\n'+
     '  "service_charge": number|null,\n'+
+    '  "discount": number|null,\n'+
     '  "total": number|null\n'+
     "}\n\n"+
     "Rules:\n"+
@@ -8705,6 +8716,8 @@ async function parseReceiptPhotos(cfg, dataUrls, menuItemNames){
     "check (e.g. 'Service Charge', 'Auto Gratuity', '20% gratuity', 'Party of 6+', "+
     "'Large Party', '6 or More') - the amount, or null. Keep it SEPARATE from a "+
     "customer-added tip.\n"+
+    "- discount: the total of any discounts, comps, voids, coupons or promotions printed on the check, as a "+
+    "POSITIVE number ('Comp -15.50' -> 15.50; two of them add up), or null. Leave every item at its printed price.\n"+
     "- total: the final total printed on the check, or null.\n";
   if (menuItemNames && menuItemNames.length){
     prompt +=
@@ -8775,11 +8788,13 @@ async function parseReceiptPhotos(cfg, dataUrls, menuItemNames){
   const tax = num(parsed.tax);
   const tip = num(parsed.tip);
   const service_charge = num(parsed.service_charge);
+  // 1.608.0 (MC-TECH-002): comps and discounts used to be skipped, so the split charged full price.
+  const discount = num(parsed.discount) != null ? Math.abs(num(parsed.discount)) : null;
   const merchant = parsed.merchant ? String(parsed.merchant).trim().slice(0, 80) : "";
   logMsg("RECEIPT","Parsed " + items.length + " line item(s), total=" + total +
-         " tax=" + tax + " tip=" + tip + " svc=" + service_charge + " merchant=" + merchant);
+         " tax=" + tax + " tip=" + tip + " svc=" + service_charge + " discount=" + discount + " merchant=" + merchant);
   if (!items.length) throw new Error("No line items found on that receipt. Try a clearer photo.");
-  return { items: items, total: total, subtotal: subtotal, tax: tax, tip: tip, service_charge: service_charge, merchant: merchant };
+  return { items: items, total: total, subtotal: subtotal, tax: tax, tip: tip, service_charge: service_charge, discount: discount, merchant: merchant };
 }
 
 /* ============================================================
@@ -13187,7 +13202,7 @@ function App({openShare}){
         if (!alive) return;
         setProfile(p);                                    // power greetings / identity app-wide
         let dismissed = false;
-        try { dismissed = localStorage.getItem("dininglog_username_nudge") != null; } catch(e){}
+        try { dismissed = localStorage.getItem(usernameNudgeKey(config)) != null; } catch(e){}
         if (!dismissed && p && !p.username) setUsernameNudge(true);
       } catch(e){ /* table missing / offline -> skip */ }
     })();
@@ -14754,8 +14769,8 @@ function App({openShare}){
 
       {usernameNudge && (
         <UsernameNudge config={config}
-          onClose={()=>{ try{ localStorage.setItem("dininglog_username_nudge","skipped"); }catch(e){} setUsernameNudge(false); }}
-          onClaimed={(r)=>{ try{ localStorage.setItem("dininglog_username_nudge","done"); }catch(e){} setProfile(r); setUsernameNudge(false); flash("Username claimed"); }} />
+          onClose={()=>{ try{ localStorage.setItem(usernameNudgeKey(config),"skipped"); }catch(e){} setUsernameNudge(false); }}
+          onClaimed={(r)=>{ try{ localStorage.setItem(usernameNudgeKey(config),"done"); }catch(e){} setProfile(r); setUsernameNudge(false); flash("Username claimed"); }} />
       )}
 
       {!barsWithNotices ? barsSync : null}
@@ -19008,7 +19023,7 @@ function RestaurantDetail({restaurant, menus, visits, cfg, onClose, onLogVisit,
       onEnrich && onEnrich(enrich);
     } catch(e){
       setEnrichErr((e && e.detail) ? e.detail
-        : (e && e.status === 402) ? "You've used your free Google lookups. Upgrade to Pro for unlimited."
+        : (e && e.status === 402) ? "You've used your free Google lookups. Upgrade to Pro for plenty more."
         : "Couldn't reach Google. Try again.");
     } finally { setEnrichBusy(false); }
   }
@@ -19029,7 +19044,7 @@ function RestaurantDetail({restaurant, menus, visits, cfg, onClose, onLogVisit,
       setCandidates((data && data.places) || []);
     } catch(e){
       setLinkErr((e && e.detail) ? e.detail
-        : (e && e.status === 402) ? "You've used your free Google lookups. Upgrade to Pro for unlimited."
+        : (e && e.status === 402) ? "You've used your free Google lookups. Upgrade to Pro for plenty more."
         : "Couldn't search Google. Try again.");
     } finally { setLinkBusy(false); }
   }
@@ -23439,7 +23454,7 @@ function venmoChargeUrl(handle, amountDollars, note){
 //   receiptTotal : the scanned grand total (dollars, incl. tax) or null/""
 // Returns { people:[{name,lineCents,shareCents,totalCents}], grandCents,
 //           lineSubtotalCents, overageCents }.
-function computeManualSplit(lines, people, assign, tip, receiptTotal){
+function computeManualSplit(lines, people, assign, tip, receiptTotal, discount){
   const names = (people || []).filter(n => (n || "").trim());
   const toCents = d => Math.round((Number(d) || 0) * 100);
 
@@ -23468,9 +23483,13 @@ function computeManualSplit(lines, people, assign, tip, receiptTotal){
   // else the line subtotal; then add any explicit tip on top.
   const tipCents = Math.max(0, toCents(tip));
   const rtCents = toCents(receiptTotal);
+  // 1.608.0 (MC-TECH-002): a comp or discount (dollars) lets the total sit BELOW the item lines. The
+  // floor stays the lines minus the discount, so a misread total still can't undercharge the table.
+  // The negative difference is shared like tax, in proportion to each person's items.
+  const discCents = Math.max(0, Math.min(lineSubtotalCents, toCents(discount)));
   const baseTotalCents = (receiptTotal != null && receiptTotal !== "" && rtCents > 0)
-    ? Math.max(lineSubtotalCents, rtCents)
-    : lineSubtotalCents;
+    ? Math.max(lineSubtotalCents - discCents, rtCents)
+    : lineSubtotalCents - discCents;
   const grandCents = baseTotalCents + tipCents;
 
   // overage = everything above the itemized lines (tax + service + tip),
@@ -24096,6 +24115,9 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   // Recommend a tip (1.583.0). svcCents keeps a scanned service charge apart:
   // the scan folds it into Tip, and the advice has to know it is already paid.
   const [svcCents, setSvcCents]     = useState(reopened && reopened.svcCents ? reopened.svcCents : 0);
+  // 1.608.0 (MC-TECH-002): a discount or comp on the check (dollars), from the scan or typed.
+  const [disc, setDisc]             = useState(reopened && reopened.disc ? String(reopened.disc) : "");
+  const [discOpen, setDiscOpen]     = useState(false);
   const [tipRec, setTipRec]         = useState(null);   // {low,suggested,high,reasons,note,forCents} | null
   const [tipRecBusy, setTipRecBusy] = useState(false);
   const [tipRecErr, setTipRecErr]   = useState("");
@@ -24165,6 +24187,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
       setRtotal(parsed.total != null ? Number(parsed.total).toFixed(2) : "");
       setScanAnchor(parsed.total != null ? { tipCents: Math.round(tipN * 100) } : null);
       setSvcCents(Math.round((Number(parsed.service_charge) || 0) * 100));
+      setDisc(parsed.discount > 0.005 ? Number(parsed.discount).toFixed(2) : "");
       setTipRec(null); setTipRecErr("");
       if (parsed.merchant) setScannedMerchant(parsed.merchant);
       setAssign({});
@@ -24184,7 +24207,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   function startManual(){
     setLines([{ id:uid("spl"), name:"", price:"" }]);
     setRtotal(""); setScanAnchor(null); setTax(""); setTip(""); setAssign({}); setErrMsg("");
-    setSvcCents(0); setTipRec(null); setTipRecErr(""); setStep("edit");
+    setSvcCents(0); setTipRec(null); setTipRecErr(""); setDisc(""); setStep("edit");
   }
 
   // Wipe the whole check (scanned photos, items, tax/tip/total, assignments,
@@ -24197,7 +24220,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
     setShots([]); setLines([]); setAssign({});
     setTax(""); setTaxMode("$"); setTip(""); setTipMode("$"); setRtotal(""); setScanAnchor(null);
     setSplit(null); setErrMsg("");
-    setSvcCents(0); setTipRec(null); setTipRecErr("");
+    setSvcCents(0); setTipRec(null); setTipRecErr(""); setDisc("");
     setStep("pick");
   }
 
@@ -24287,14 +24310,17 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
 
   // ---- compute ----
   const subtotalCents = lines.reduce((a,l)=> a + Math.max(0, Math.round((Number(l.price)||0)*100)), 0);
-  // Tax and tip each in $ or %. Percent is of the pre-tax items subtotal.
+  // 1.608.0 (MC-TECH-002): a comp or discount comes off before tax (restaurants tax the discounted bill).
+  const discCents = Math.max(0, Math.min(subtotalCents, Math.round((Number(disc)||0)*100)));
+  const netSubCents = subtotalCents - discCents;
+  // Tax and tip each in $ or %. Tax percent is of the items after any discount; tip percent of the items.
   const taxCents = Math.max(0, taxMode === "%"
-    ? Math.round(subtotalCents * (Number(tax)||0) / 100)
+    ? Math.round(netSubCents * (Number(tax)||0) / 100)
     : Math.round((Number(tax)||0)*100));
   const tipCents = Math.max(0, tipMode === "%"
     ? Math.round(subtotalCents * (Number(tip)||0) / 100)
     : Math.round((Number(tip)||0)*100));
-  const computedGrandCents = subtotalCents + taxCents + tipCents;
+  const computedGrandCents = netSubCents + taxCents + tipCents;
   const computedGrandStr = (computedGrandCents/100).toFixed(2);
   // rtotal is the hard-coded override; blank means "use the calculated total".
   // A scanned total moves with the tip: printed total, plus whatever the tip
@@ -24303,18 +24329,18 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   const tipOnTopCents = (scanAnchor && printedCents > 0) ? (tipCents - (scanAnchor.tipCents || 0)) : 0;
   const overrideCents = printedCents + tipOnTopCents;
   const overriding = rtotal !== "" && overrideCents > 0;
-  const grandPreview = overriding ? Math.max(subtotalCents, overrideCents) : computedGrandCents;
+  const grandPreview = overriding ? Math.max(netSubCents, overrideCents) : computedGrandCents;
   const canSplit = people.length >= 2 && grandPreview > 0;
   // The part of the total not explained by items + tax + tip. Only meaningful
   // when a receipt total anchors the split (overriding) - e.g. a price the scan
   // couldn't read. It's still split across everyone (it's part of the bill),
   // but it's shown so it isn't mistaken for tip. Shrinks to $0 as gaps are fixed.
   const unaccountedCents = overriding
-    ? Math.max(0, grandPreview - subtotalCents - taxCents - tipCents) : 0;
+    ? Math.max(0, grandPreview - netSubCents - taxCents - tipCents) : 0;
   // Double-count guard: items should never exceed the receipt total. If they do
   // (by >5%), the same receipt was likely scanned twice. Live, so it clears when
   // the duplicate lines are removed.
-  const looksDoubled = overriding && printedCents > 0 && subtotalCents > Math.round(printedCents * 1.05);
+  const looksDoubled = overriding && printedCents > 0 && netSubCents > Math.round(printedCents * 1.05);
 
   // ---- recommend a tip ----
   // The model judges the range; everything on screen is computed here.
@@ -24369,7 +24395,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   }, [step]);
 
   function doSplit(){
-    const res = computeManualSplit(lines, people, assign, "", String(grandPreview/100));
+    const res = computeManualSplit(lines, people, assign, "", String(grandPreview/100), disc);
     setSplit(res);
     setSavedToVisit(false);   // a preview, not yet saved
     logMsg("SPLIT","Computed split across " + res.people.length +
@@ -24380,7 +24406,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   // One tap from a logged visit: compute the split, save it onto the visit, AND
   // show the summary - so "Save" lands you on the result, already saved.
   function saveToVisitAndShow(){
-    const res = computeManualSplit(lines, people, assign, "", String(grandPreview/100));
+    const res = computeManualSplit(lines, people, assign, "", String(grandPreview/100), disc);
     setSplit(res);
     persistSplitToVisit(res);
     setSavedToVisit(true);
@@ -24390,7 +24416,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   // Open the expense sheet straight from the split screen (compute the split now
   // if it hasn't been yet, so the expense has its total + people).
   function openExpense(){
-    if (!split) setSplit(computeManualSplit(lines, people, assign, "", String(grandPreview/100)));
+    if (!split) setSplit(computeManualSplit(lines, people, assign, "", String(grandPreview/100), disc));
     setExpenseOpen(true);
   }
 
@@ -24442,6 +24468,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
       tip: tip, tipMode: tipMode,
       tax: tax, taxMode: taxMode,
       svcCents: svcCents,
+      disc: disc,
     };
   }
 
@@ -24820,6 +24847,24 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
                   <div className="tiny faint" style={{marginTop:5}}>= {(tipCents/subtotalCents*100).toFixed(1)}%</div>}
               </label>
             </div>
+            {/* 1.608.0 (MC-TECH-002): a comp or discount on the check, filled from the scan or typed. */}
+            {(discOpen || discCents > 0) ? (
+              <label className="fld spl-disc" style={{marginTop:12, marginBottom:0}}>
+                <span className="lbl">Discount or comp</span>
+                <ClearInput value={disc} placeholder="0.00" inputMode="decimal"
+                  onChange={e=> setDisc(e.target.value)} />
+                {discCents > 0 ? (
+                  <div className="tiny faint" style={{marginTop:5}}>
+                    Taken off the check and shared by everyone, in proportion to what they had.
+                  </div>
+                ) : null}
+              </label>
+            ) : (
+              <button type="button" className="tiny spl-disc-add" onClick={()=> setDiscOpen(true)}
+                style={{marginTop:10, background:"none", border:0, padding:0, color:"var(--accent)", cursor:"pointer"}}>
+                + Discount or comp
+              </button>
+            )}
             {/* Recommend a tip (1.583.0): what to tip for okay, good and great
                 service, each with the total it makes. One AI request, on a tap. */}
             {subtotalCents > 0 ? (
@@ -25759,7 +25804,7 @@ function NearMeView({ cfg, restaurants, visits, onOpenRestaurant, onAddPlace, on
                 ? "Near me searches reset at the start of next month. Your saved places, menus, and visits all stay available."
                 : IS_NATIVE
                   ? "Your saved places, menus, and visits all stay available."
-                  : (limitMsg || "Upgrade to MenuCaptain Pro for unlimited discovery - find restaurants, cafes, and bars around you and add them with one tap.")}
+                  : (limitMsg || "Upgrade to MenuCaptain Pro for plenty more discovery - find restaurants, cafes, and bars around you and add them with one tap.")}
             </div>
             {!proCap && !IS_NATIVE && onUpgrade && (
               <button className="btn primary" style={{width:"100%"}} onClick={onUpgrade}>
@@ -26698,7 +26743,7 @@ function SpinPicker({restaurants, cfg, onOpenRestaurant, onAddPlace, onUpgrade, 
               {dBusy ? "Finding places…" : "Build my wheel"}
             </button>
             <div className="tiny faint" style={{margin:"8px 2px 0", textAlign:"center"}}>
-              {IS_NATIVE ? "Uses your location." : "Uses your location. Free to try; Pro for unlimited."}
+              {IS_NATIVE ? "Uses your location." : "Uses your location. Free to try; Pro for plenty more."}
             </div>
             </React.Fragment>
             )}
@@ -35043,6 +35088,12 @@ function goOthersRead(code){
 function goOthersSave(code, list){
   try { localStorage.setItem("mc_go_others_" + code, JSON.stringify(list.slice(0, 12))); } catch(e){}
 }
+/* 1.608.0 (MC-SEC-001, the four-bot tester, sev 1): which name this phone last ordered under in THIS group.
+   Someone who is not signed in orders with the phone's one guest token, so a second person on the same
+   phone who just types and sends replaces the first person's order, under the first person's name. Knowing
+   that this phone already ordered here lets the form ask "Is this you?" first. */
+function goMineRead(code){ try { return localStorage.getItem("mc_go_mine_" + code) || ""; } catch(e){ return ""; } }
+function goMineSave(code, name){ try { localStorage.setItem("mc_go_mine_" + code, name); } catch(e){} }
 function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotifyBar, forOther, hostSelf, onAdded}){
   const home = location.origin + location.pathname;
   const [data, setData]       = useState(null);
@@ -35085,6 +35136,12 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
   const [others, setOthers]     = useState(()=> goOthersRead(code));   // others who ordered on this phone
   const [otherFor, setOtherFor] = useState(null);                       // {name, token}: their form is open
   const canAddOther = !forSomeone && !hostSelf;
+  // 1.608.0 (MC-SEC-001): this phone already has an order in this group under the prefilled name. Ask
+  // before anything is sent: "No, add my own" opens a separate order with its own token (the 1.604.0
+  // "someone else on this phone" form). Signed-in callers are excluded: the server gives each account its
+  // own place (u:<uid>), so they can't overwrite anyone.
+  const [whoAsk, setWhoAsk] = useState("");
+  const askedWho = useRef(false);
 
   useEffect(()=>{
     let alive = true;
@@ -35113,6 +35170,19 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
 
   const menu     = (data && data.menu_snapshot) || null;
   const closed   = data && data.status === "closed";
+  // 1.608.0 (MC-SEC-002, Chris by card: "Anyone, until it's placed"): once the host marks the order placed,
+  // guests can't add or change (the server refuses too). The host's own forms stay open.
+  const hostForm = !!hostSelf || (typeof asToken === "string" && asToken.indexOf("host:") === 0);
+  const lockedPlaced = !!(data && data.placed) && !hostForm;
+  useEffect(()=>{
+    if (askedWho.current || !data || cfg || forSomeone || hostSelf || asToken) return;
+    askedWho.current = true;
+    const nm = (name || "").trim();
+    if (!nm) return;
+    const onList = Array.isArray(data.picks) && data.picks.some(p => groupNorm(p.guest_name) === groupNorm(nm));
+    if (goMineRead(code) || onList) setWhoAsk(nm);
+    // eslint-disable-next-line
+  }, [data]);
   const selected = Object.keys(picks).map(k => picks[k]).filter(Boolean);
   const restName = (data && data.restaurant_name) || (menu && menu.label) || "the menu";
   // `title` holds the host's typed note on a quick order, but an order started
@@ -35181,6 +35251,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
       // that could fail on a cold backend and make the guest tap twice.
       await groupSubmit(forOther ? null : (cfg || null), code, nm, token, list);
       if (onAdded) onAdded(nm);
+      if (!forSomeone) goMineSave(code, nm);       // 1.608.0 (MC-SEC-001): this phone has ordered here
       try { localStorage.setItem("dininglog_guest_name", nm); } catch(e){}
       // The order is in the moment submit succeeds. Mark it placed BEFORE the
       // refresh so a transient refresh hiccup never hides a successful send
@@ -35317,12 +35388,25 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
       <div className="muted" style={{textAlign:"center", marginBottom:18}}>
         {closed ? "This order is closed."
           : freeForm
-            ? "Type your order and add it to the group order. You can change it any time until the host closes it."
+            ? "Type your order and add it to the group order. You can change it any time until the host places it."
             : quickOpts
-              ? "Tap what you'd like, or write your own, and add it to the group order. You can change it any time until the host closes it."
-              : "Pick what you'd like and add it to the group order. You can change it any time until the host closes it."}
+              ? "Tap what you'd like, or write your own, and add it to the group order. You can change it any time until the host places it."
+              : "Pick what you'd like and add it to the group order. You can change it any time until the host places it."}
       </div>
       {!asName && !noNotifyBar ? <GroupNotifyBar cfg={cfg} code={code} /> : null}
+
+      {/* 1.608.0 (MC-SEC-001): a phone that already ordered here asks before anyone sends. */}
+      {whoAsk && !closed && !lockedPlaced ? (
+        <div className="card go-who" style={{margin:"0 0 16px", textAlign:"center"}}>
+          <div style={{fontWeight:600, marginBottom:4}}>Is this you, {whoAsk}?</div>
+          <div className="tiny faint" style={{marginBottom:12}}>This phone already has {whoAsk}'s order in this group.</div>
+          <div style={{display:"flex", gap:10}}>
+            <button className="btn" style={{flex:1, margin:0}} onClick={()=> setWhoAsk("")}>Yes, it's me</button>
+            <button className="btn primary" style={{flex:1, margin:0}}
+              onClick={()=>{ setWhoAsk(""); setOtherFor({ name:"", token:_newGuestToken() }); }}>No, add my own</button>
+          </div>
+        </div>
+      ) : null}
 
       {/* The host's note (entered at start) - stored as `title`. Notes can be
           long and multiline (e.g. a catering order with a list of options), so
@@ -35345,6 +35429,11 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
              background:"rgba(127,170,107,0.14)", color:"#a6c98f", border:"1px solid rgba(127,170,107,0.4)",
              fontWeight:600}}>
           &#10003; {data.host_name ? data.host_name + " placed the order" : "The order's been placed"} - it's on the way!
+          {lockedPlaced ? (
+            <div className="tiny" style={{fontWeight:400, marginTop:4}}>
+              Orders can't be added or changed now. Ask {data.host_name || "the host"} if something needs to change.
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -35425,7 +35514,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
               </>
             )}
           </div>
-          {!passed ? (
+          {!passed && !lockedPlaced ? (
             <div className="row" style={{gap:10, margin:"0 0 12px", alignItems:"center"}}>
               <div className="tiny faint" style={{flex:1, minWidth:0}}>
                 Pick what you want below, or say you are sitting this one out.
@@ -35608,8 +35697,8 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
       ) : null}
 
       {/* spacer so the last items clear the fixed submit bar */}
-      {!closed && (hasMenu || freeForm) ? <div style={{height:150}} /> : null}
-      {!closed && (hasMenu || freeForm) ? (
+      {!closed && !lockedPlaced && !whoAsk && (hasMenu || freeForm) ? <div style={{height:150}} /> : null}
+      {!closed && !lockedPlaced && !whoAsk && (hasMenu || freeForm) ? (
         <div style={{position:"fixed", left:0, right:0, bottom:0, zIndex:50,
              background:"var(--surface)", borderTop:"1px solid var(--line)",
              padding:"10px calc(16px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))",
@@ -36845,6 +36934,7 @@ function ProCard({config}){
         setCodeMsg(msg); setCodeBusy(false); return;
       }
       logMsg("COMP","Code redeemed - Pro until " + (data.until || "?"));
+      try { window.dispatchEvent(new Event("mc-plan-changed")); } catch(e){}   // 1.608.0 (MC-UX-001): Your plan re-reads
       setCodeBusy(false); setShowCode(false); setCodeText("");
       // Refetch so the card flips to Pro immediately.
       fetchBillingStatus(config)
@@ -36956,7 +37046,7 @@ function ProCard({config}){
         </div>
         <div style={{marginBottom:12}}>
           {[
-            "Unlimited menu scans, calorie estimates & ordering help",
+            "Plenty of menu scans, calorie estimates & ordering help",
             "Near me - discover places around you",
             "Expense reports - turn a check into a clean PDF",
           ].map((f,i)=>(
@@ -38406,6 +38496,18 @@ function ConnectionsScreen({config, profile, onClose, onHome}){
     finally { setBusyId(null); }
   }
 
+  // 1.608.0 (MC-UX-003, Chris by card): your own invite link, the same ?inv=<handle>&nm=<name> the
+  // newsletter and shared pages use. A friend who opens it is offered "Add <you>" in one tap.
+  const [inviteCopied, setInviteCopied] = useState(false);
+  async function copyInvite(){
+    const u = (profile && profile.username) || "";
+    if (!u) return;
+    const nm = ((profile && profile.display_name) || "").trim();
+    const link = "https://menucaptain.com/?inv=" + encodeURIComponent(u) + (nm ? "&nm=" + encodeURIComponent(nm.slice(0, 60)) : "");
+    try { await navigator.clipboard.writeText(link); setInviteCopied(true); setTimeout(()=> setInviteCopied(false), 2500); }
+    catch(e){ window.prompt("Copy your invite link:", link); }
+    logMsg("CONNECT", "invite link copied");
+  }
   const noHandle    = !(profile && profile.username);
   const incoming    = (data && data.incoming) || [];
   const connections = (data && data.connections) || [];
@@ -38441,6 +38543,19 @@ function ConnectionsScreen({config, profile, onClose, onHome}){
           {addMsg ? <div className="tiny" style={{marginTop:8, color:"var(--ok)"}}>{addMsg}</div> : null}
           {addErr ? <div className="tiny" style={{marginTop:8, color:"var(--danger)"}}>{addErr}</div> : null}
         </div>
+        {!noHandle ? (
+          <div className="card invite-link" style={{marginTop:10}}>
+            <div className="between" style={{gap:10, alignItems:"center"}}>
+              <div style={{minWidth:0}}>
+                <div className="small" style={{fontWeight:600}}>Your invite link</div>
+                <div className="tiny faint">Send it to a friend. One tap and they can add you.</div>
+              </div>
+              <button className="btn sm" style={{margin:0, width:"auto", flex:"none"}} onClick={copyInvite}>
+                {inviteCopied ? "Copied" : "Copy my invite link"}
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         {loading ? (
           <div className="empty" style={{padding:"30px 0"}}><span className="spin" /></div>
@@ -40690,7 +40805,14 @@ function SettingsView({config, profile, onProfileChange, onOpenConnections, pend
   const [showPrint,setShowPrint] = useState(false);   // printable-history overlay
   const [expMsg,setExpMsg]       = useState("");      // export error message, if any
   const [usage,setUsage]         = useState(null);    // {tier, ai, places} from /api/usage
-  useEffect(()=>{ let alive=true; fetchUsage(config).then(u=>{ if(alive) setUsage(u); }).catch(()=>{}); return ()=>{ alive=false; }; }, []);  // eslint-disable-line
+  useEffect(()=>{
+    let alive = true;
+    const load = ()=> fetchUsage(config).then(u=>{ if(alive) setUsage(u); }).catch(()=>{});
+    load();
+    // 1.608.0 (MC-UX-001): a code redeemed on this screen changes the plan; re-read rather than show Free.
+    window.addEventListener("mc-plan-changed", load);
+    return ()=>{ alive=false; window.removeEventListener("mc-plan-changed", load); };
+  }, []);  // eslint-disable-line
 
   // Build and hand off the dish-level CSV. restById resolves restaurant detail
   // (name/city/cuisine) from the visit's restaurant_id.
@@ -40755,6 +40877,20 @@ function SettingsView({config, profile, onProfileChange, onOpenConnections, pend
       </div>
     );
   };
+  // 1.608.0 (MC-UX-019, Chris by card: "Generous, numbers only near the end"): "1,000" means nothing to a
+  // diner, so Pro reads "Plenty left this month" until 80% is used, then says when it resets.
+  const proRow = (label, u)=> {
+    const pct = u && u.cap > 0 ? (u.used / u.cap) * 100 : 0;
+    const d = new Date(); const reset = new Date(d.getFullYear(), d.getMonth() + 1, 1)
+      .toLocaleDateString("en-US", { month:"long", day:"numeric" });
+    const line = pct >= 100 ? "Used up: resets " + reset : pct >= 80 ? "Running low: resets " + reset : "Plenty left this month";
+    return (
+      <div className="between" style={{margin:"0 0 10px"}}>
+        <span className="small">{label}</span>
+        <span className="tiny" style={{color: pct >= 80 ? "var(--accent)" : "var(--text-faint)"}}>{line}</span>
+      </div>
+    );
+  };
   return (
     <div>
       <div className="tiny faint" style={{textAlign:"center", padding:"2px 0 10px"}}>
@@ -40778,11 +40914,10 @@ function SettingsView({config, profile, onProfileChange, onOpenConnections, pend
             </div>
             {usage.tier === "pro" ? (
               <>
-                {usageRow("AI actions (scan, help me order, explain)", usage.ai)}
-                {usageRow("Near me / Google discovery", usage.places)}
+                {proRow("AI help (scan, help me order, explain)", usage.ai)}
+                {proRow("Near me and Google discovery", usage.places)}
                 <div className="tiny faint" style={{marginTop:2}}>
-                  Your Pro monthly allowance - it resets at the start of each
-                  month. Thanks for being Pro.
+                  Plenty for every meal. Your allowance resets on the 1st of each month. Thanks for being Pro.
                 </div>
               </>
             ) : (
@@ -40792,7 +40927,7 @@ function SettingsView({config, profile, onProfileChange, onOpenConnections, pend
                 <div className="tiny faint" style={{marginTop:2}}>
                   {IS_NATIVE
                     ? "Free includes " + usage.ai.cap + " AI actions and " + usage.places.cap + " discovery searches. Dish photos and everything else stay free."
-                    : "Free includes " + usage.ai.cap + " AI actions and " + usage.places.cap + " discovery searches. Dish photos and everything else stay free. Pro is unlimited."}
+                    : "Free includes " + usage.ai.cap + " AI actions and " + usage.places.cap + " discovery searches. Dish photos and everything else stay free. Pro: plenty for every meal, with a monthly allowance that resets on the 1st."}
                 </div>
               </>
             )}

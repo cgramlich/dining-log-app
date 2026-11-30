@@ -873,6 +873,9 @@ apps learn it automatically, so when someone splits a check with you they can
 send your share in one tap - no more asking for handles. Only people whose
 requests you have accepted can see it, and you can clear it any time.
 
+**Your invite link.** Under Add by username, **Copy my invite link** copies your own link. Send it to anyone:
+when they open it, they are offered to add you as a friend in one tap.
+
 **Call people what you call them.** Usernames are rarely how you think of
 someone. On any friend, tap **+ Add your name for them** and type the name you
 know them by, so "@ashuttles" simply reads "Ashley Williams". It is your own
@@ -1109,8 +1112,12 @@ side, no menu needed.
 Tap **Start group
 order** and the app gives you a link. Send it to your group. Each person opens
 it (no app, no account), sees the menu, taps what they want, sets a **quantity**
-and an optional **note** ("no onions"), enters their name, and taps **Send my
-order**. They can change their order and send again any time.
+and an optional **note** ("no onions"), enters their name, and taps **Add my
+order to the group**. They can change it and save again any time until you mark the order **placed**; after
+that their link says changes are closed, you can still edit, and reopening the order lets everyone back in. Two
+people sharing one phone? After the first order is in, **Add someone else's order on this phone** gives the second
+person their own order, and the phone remembers it so they can change it later. If the phone opens the link again,
+it first asks **Is this you, Taylor?**, and **No, add my own** starts a separate order, so nobody's order is replaced.
 
 **Not hungry? Anyone can pass.** Near the top of their page there's an **I'm not
 eating** button, so someone who isn't ordering can bow out in one tap instead of
@@ -1227,7 +1234,9 @@ and what you had (a pricey bottle of wine does not always need the full rate), s
 so if a service charge is already on the check, and works on the price before tax.
 Tap one to put it in the **Tip** field. It works with no names added, so it suits
 a dinner for two. It uses one AI request. An
-**Everyone shares everything** shortcut for the simplest case. When a line covers
+**Everyone shares everything** shortcut for the simplest case. A comp or discount on the check (a comped dish,
+a coupon) is read from the scan into **Discount or comp**, or add one with **+ Discount or comp**. It comes off
+before tax and is shared in proportion to what each person had, so the split matches the printed total. When a line covers
 several of the same item (like **3 GL Prisoner** at one price), a **Split into 3**
 button breaks it into separate per-unit rows so you can give each one to a
 different person.
@@ -1398,7 +1407,8 @@ Every account starts on the **free plan**, which includes a taste of the AI
 features so you can try everything. The Plan card in **Settings** shows how
 many AI uses you have left. **Pro** removes the everyday limit, with a
 generous monthly allowance that normal use will not reach - scan menus and
-estimate plates freely.
+estimate plates freely. The Plan card simply says **Plenty left this month**; only if you get close does it say
+when your allowance resets (the 1st of each month).
 
 **Have a code?** If you were given a friends & family code, enter it on the
 Plan card in Settings ("Have a code?") and your account flips to Pro through
