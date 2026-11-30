@@ -1232,8 +1232,11 @@ Sometimes everyone's at the table and you just want to split the bill - no group
 order required. Tap the **+** button and choose **Split a check**.
 
 Scan the receipt (or tap **Enter by hand**) and the app reads the line items and
-the total. Type in who's at the table, then tap the names under each item to say
-who shared it - anything you leave unassigned is split evenly across everyone.
+the total. Type in who's at the table, and it asks **How are you splitting?**:
+**Evenly** (everyone pays the same share of the whole check, nothing to tap) or
+**By item** (tap who had each item; anything you leave untapped is shared by
+everyone, and tax and tip follow what each person had). A switch at the top lets you
+change your mind, and your taps are kept. The summary starts by saying which you used.
 There are **Tax** and **Tip** fields - each can be a dollar amount or a percent -
 and the **Total** updates as you go, or you can type your own to hard-code it. A
 scanned check keeps its printed total, and a tip you add goes on top of it, since
@@ -1244,8 +1247,7 @@ and what you had (a pricey bottle of wine does not always need the full rate), s
 so if a service charge is already on the check, and works on the price before tax. The tip you pick goes in
 **Tip** on its own.
 Tap one to put it in the **Tip** field. It works with no names added, so it suits
-a dinner for two. It uses one AI request. An
-**Everyone shares everything** shortcut for the simplest case. A comp or discount on the check (a comped dish,
+a dinner for two. It uses one AI request. A comp or discount on the check (a comped dish,
 a coupon) is read from the scan into **Discount or comp**, or add one with **+ Discount or comp**. It comes off
 before tax and is shared in proportion to what each person had, so the split matches the printed total. A service
 charge, card surcharge or other fee printed on the check goes in **Service charge and fees**, apart from the tip, and
