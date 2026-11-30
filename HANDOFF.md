@@ -584,6 +584,10 @@ and let them remove" (release 2, Media draws the share step).
 - Tests: `test_16080.py` 29 of 29; `test_be_0169.py` 15 of 15; `test_be_qa` 37, `test_be_group_slots` 19,
   `test_be_links` 20, `test_16040` 44, `test_16070` 54 all still pass. Captures: `Design screens 1.608.0 QA fixes/`.
 - Guide: the guide file's group-order passage had missed the 1.604.0 wording; it now matches the in-app copy.
+- Media's check (2026-11-30): q1, q2, q4 and q5 right. Two changes made: "+ Discount or comp" is the kit's .link
+  (Outfit 14/500, ink; accent was 4.1:1), and in the new look the placed notice is the kit's confirmation line
+  (`.go-placed`: a 26 px brass ring with the check, "Jamie placed the order. It's on the way.", the dim line under it,
+  hairlines, no fill, no green). Today's look keeps its box. test_16080 31 of 31.
 
 ### QA test accounts for outside testers (2026-11-29, backend 0.168.0)
 
