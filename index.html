@@ -2441,7 +2441,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.613.0";
+const APP_VERSION   = "1.613.1";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -24608,7 +24608,14 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   // 1.612.0 (MC-TECH-007, Gloria's $0.00): a check comped in full has nothing to split; say so.
   const comped = subtotalCents > 0 && grandPreview === 0;
   // 1.612.0 (MC-TECH-008): the printed subtotal is more than the dishes read, so some dishes were missed.
-  const missingCents = (scanSub > 0 && !totalsOnly) ? scanSub - subtotalCents : 0;
+  // 1.613.1 (MC-TECH-008 retest, Gloria's: the subtotal wasn't read, so no note, and the card offered "Use $59.47
+  // instead" against a $294.89 check). With no printed subtotal, the scanned total less the tip it holds, tax and fees,
+  // less the dishes after the comp, is what the dishes left out. Road not taken: trusting the items over the total.
+  const missingBySub = scanSub > 0;
+  const shownSoFarCents = netSubCents + taxCents + feeCents + ((scanAnchor && scanAnchor.tipCents) || 0);
+  const missingCents = totalsOnly ? 0
+    : missingBySub ? scanSub - subtotalCents
+    : (scanAnchor && printedCents > 0 && rtotal !== "") ? printedCents - shownSoFarCents : 0;
   // Evenly or by item: the one place a split is worked out.
   function runSplit(){
     return mode === "even"
@@ -25175,7 +25182,9 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
                   <div className="spl-say" style={{marginBottom:8}}>
                     <div className="spl-say-t">
                       <b>{money(missingCents)} of dishes weren't read</b>
-                      <span>The check's subtotal is {money(scanSub)}, and the dishes above come to {money(subtotalCents)}.
+                      <span>{missingBySub
+                        ? "The check's subtotal is " + money(scanSub) + ", and the dishes above come to " + money(subtotalCents) + ". "
+                        : "The check comes to " + money(printedCents) + ", and the dishes above, with tax and tip, come to " + money(shownSoFarCents) + ". "}
                         Add what's missing so each person pays for their own. Until then it's shared by everyone.</span>
                     </div>
                   </div>
@@ -25210,7 +25219,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
                 </div>
                 {taxMode==="%" && (Number(tax)||0)>0 &&
                   <div className="tiny faint" style={{marginTop:5}}>= {money(taxCents)}</div>}
-                {taxMode==="$" && taxCents>0 && subtotalCents>0 &&
+                {taxMode==="$" && taxCents>0 && subtotalCents>0 && !(missingCents > 100) &&
                   <div className="tiny faint" style={{marginTop:5}}>= {pctOf(taxCents, netSubCents)}%</div>}
               </label>
               <label className="fld" style={{flex:1,marginBottom:0}}>
@@ -25227,7 +25236,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
                 </div>
                 {tipMode==="%" && (Number(tip)||0)>0 &&
                   <div className="tiny faint" style={{marginTop:5}}>= {money(tipCents)}</div>}
-                {tipMode==="$" && tipCents>0 && subtotalCents>0 &&
+                {tipMode==="$" && tipCents>0 && subtotalCents>0 && !(missingCents > 100) &&
                   <div className="tiny faint" style={{marginTop:5}}>= {pctOf(tipCents, subtotalCents)}%</div>}
               </label>
             </div>
@@ -25335,7 +25344,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
             {/* The total on screen is a figure you entered or scanned, and the
                 items plus tax and tip say something else. Editing the tip and
                 seeing nothing move is the confusing case this exists for. */}
-            {overriding && Math.abs(overrideCents - computedGrandCents) >= 1 && computedGrandCents > 0 ? (
+            {overriding && Math.abs(overrideCents - computedGrandCents) >= 1 && computedGrandCents > 0 && !(missingCents > 100) ? (
               <div className="card" style={{margin:"8px 0 0", padding:"10px 12px",
                    border:"1px solid rgba(var(--accent-rgb),0.35)"}}>
                 <div className="small" style={{marginBottom:8}}>
