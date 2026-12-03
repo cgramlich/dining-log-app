@@ -236,6 +236,14 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     /* Buttons: solid ink (above) or an ink outline; type at the kit's weight. */
     :root[data-look="new"] .btn{ font-weight:500; }
     :root[data-look="new"] .btn.ghost{ background:transparent; border-color:var(--n-ink); color:var(--n-ink); }
+    /* The ... panel under a menu (1.617.0). Was a filled box in a hairline frame (#f3f4f6 / #161618);
+       the kit has no tinted surfaces: rows between hairlines, ink text, dim subtitles, like a settings list. */
+    :root[data-look="new"] .menu-tools{ background:transparent; border:0; border-top:1px solid var(--n-line);
+      border-bottom:1px solid var(--n-line); border-radius:0; margin:0 0 14px; }
+    :root[data-look="new"] .menu-tool{ color:var(--n-ink); border-top-color:var(--n-line); padding:13px 2px; min-height:52px; }
+    :root[data-look="new"] .menu-tool .tsub{ color:var(--n-dim); }
+    /* Delete keeps its red words and icon, but the line above it stays a hairline like the others. */
+    :root[data-look="new"] .menu-tools .menu-tool.danger{ border-top-color:var(--n-line); }
     :root[data-look="new"] .btn.danger,
     :root[data-look="new"] .menu-tool.danger{ background:transparent; border-color:var(--n-danger); color:var(--n-danger); }
     /* Fields are an underline (kit .field): --faint at rest, ink while typing; labels sentence case. */
@@ -2517,7 +2525,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.616.0";
+const APP_VERSION   = "1.617.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -4232,7 +4240,8 @@ otherwise **See similar on the web**, look-alikes of a dish with that name
 
 **Off the menu.** Some places make dishes that aren't printed. A menu lists them first, as
 **Off the menu**: dishes you've had here that aren't on any of its menus, specials you marked, and
-ones you've heard about. Tap **Add one you've heard about** (or **Add a dish that isn't printed**
+ones you've heard about. Friends you shared a visit with here add theirs: each dish says who
+had it and when. Tap **Add one you've heard about** (or **Add a dish that isn't printed**
 under the menu's **...** before there are any) and give the dish, a price if you know it, how to
 ask for it, and whether it's any time or tonight's special. It shows on every menu of the place:
 open at the top of the first menu, one folded line on the others. Tap a dish for **I ordered
@@ -13515,6 +13524,9 @@ function App({openShare}){
   // fire once on launch, so a plain closure would see an empty diary.
   const visitsRef = useRef(visits);
   useEffect(()=> { visitsRef.current = visits; }, [visits]);
+  // Off the menu (1.617.0): the shared-visit sync works out which of my dishes were off the menu.
+  const offCtxRef = useRef({ menus, restaurants });
+  useEffect(()=> { offCtxRef.current = { menus, restaurants }; }, [menus, restaurants]);
   function refreshPendingReqs(){
     if (!configComplete(config)) return;
     getConnections(config)
@@ -13743,7 +13755,7 @@ function App({openShare}){
       patches = (await syncSharedVisits(config, visitsRef.current, (p)=>{
         const next = visitsRef.current.map(v => p[v.id] ? Object.assign({}, v, p[v.id]) : v);
         commit({ visits: next }, ["visits"]);
-      })) || {};
+      }, offCtxRef.current)) || {};
     } catch(e){ /* open what this phone already has */ }
     const v = visitForShared(svId);
     if (v){
@@ -13760,7 +13772,7 @@ function App({openShare}){
     syncSharedVisits(config, visitsRef.current, (patches)=>{
       const next = visitsRef.current.map(v => patches[v.id] ? Object.assign({}, v, patches[v.id]) : v);
       commit({ visits: next }, ["visits"]);
-    }).catch(()=>{});
+    }, offCtxRef.current).catch(()=>{});
   }
   useEffect(()=>{
     if (!ready || needSetup || !configComplete(config)) return;
@@ -19114,8 +19126,14 @@ function myUsualAt(visits, restId, limit){
    menus, or that you marked special; (2) dishes you added with "Add one you've heard about", kept on the
    place as `offmenu` (the field the old place-page box used, which Log a visit still reads, so an add is
    offered there too). "It's on the printed menu" and "Remove" hide a name (`offmenu_hidden`).
-   Friends' off-menu dishes from visits you shared come later (Chris, by card): a shared visit holds who was
-   there and the photos, not anyone's dishes, so that needs a backend release.
+   (3) FRIENDS' dishes (1.617.0, server 0.173.0). Chris chose "Mine now, friends' later", then (2026-12-03)
+   "fix both now". A shared visit held who was there and the photos, not anyone's dishes. Now each member's
+   OWN app publishes, onto their own member row, the dishes from that meal that are on none of the place's
+   menus or that they marked special (offMenuToShare, run in the shared-visit sync). Nothing else from their
+   diary crosses: no verdict, no notes, no printed dishes. Here they are read back from the shared visits of
+   THIS place (my visit on it, or its Google listing) and counted like yours: "You, Nov 8 · Elena, Oct 3".
+   Road not taken: the server reading each member's visit row itself. It cannot tell what is off the menu,
+   and it would choose for them what leaves their diary.
    An add stays yours: it is on your place record, never shared, until it is on a visit you share. */
 function offMenuKey(s){ return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
 function offMenuPrice(p){
@@ -19134,7 +19152,7 @@ function offMenuRows(restaurant, visits, menusHere){
   const get = (name)=>{
     const k = offMenuKey(name);
     if (!k || hidden[k]) return null;
-    return by[k] || (by[k] = { key:k, name:String(name).trim(), price:"", ask:"", add:null, had:[], special:"", last:"", verdict:null, vdate:"" });
+    return by[k] || (by[k] = { key:k, name:String(name).trim(), price:"", ask:"", add:null, had:[], friends:[], special:"", last:"", verdict:null, vdate:"" });
   };
   ((restaurant && restaurant.offmenu) || []).forEach(x => {
     if (!x || !x.name) return;
@@ -19161,14 +19179,81 @@ function offMenuRows(restaurant, visits, menusHere){
       if (d.verdict && vd >= r.vdate){ r.verdict = d.verdict; r.vdate = vd; }
     });
   });
+  // (3) Friends' dishes from the meals you shared HERE: matched by your visit on the record, or by the
+  // place's Google listing (a branch counts). A record is filed under its merged ids too: count it once.
+  const rid = restaurant && restaurant.id;
+  const mineIds = {};
+  (visits || []).forEach(v => { if (v && v.id && (!v.restaurant_id || v.restaurant_id === rid)) mineIds[v.id] = true; });
+  const gids = {};
+  placeGoogleIds(restaurant).forEach(g => { gids[g] = true; });
+  const svAll = loadSharedVisits(), svSeen = {};
+  Object.keys(svAll).forEach(id => {
+    const sv = svAll[id];
+    if (!sv || !sv.id || svSeen[sv.id]) return;
+    if (!((sv.my_visit_id && mineIds[sv.my_visit_id]) || (sv.google_place_id && gids[sv.google_place_id]))) return;
+    svSeen[sv.id] = true;
+    const vd = String(sv.visit_date || "").slice(0, 10);
+    (sv.members || []).forEach(m => {
+      if (!m || m.is_me) return;
+      const who = firstNameOf(getConnName(m.user_id) || m.name) || (m.username ? "@" + m.username : "");
+      (m.off_menu || []).forEach(x => {
+        if (!x || !x.n) return;
+        const k = offMenuKey(x.n);
+        if (!k || (onMenu[k] && !x.s)) return;
+        const r = get(x.n); if (!r) return;
+        if (who) r.friends.push({ who: who, date: vd });
+        if (vd > r.last) r.last = vd;
+        if (x.s && vd > r.special) r.special = vd;
+        if (!r.price && x.p) r.price = offMenuPrice(x.p);
+        if (!r.ask && x.a) r.ask = String(x.a).trim();
+      });
+    });
+  });
   return Object.keys(by).map(k => by[k]).sort((a, b) => (b.last || "").localeCompare(a.last || "") || a.name.localeCompare(b.name));
+}
+function offMenuToShare(visit, restaurant, menusHere){
+  const onMenu = {}; let printed = false;
+  (menusHere || []).forEach(m => (m && m.sections || []).forEach(s => (s && s.items || []).forEach(it => {
+    const k = offMenuKey(it && it.name); if (k){ onMenu[k] = true; printed = true; }
+  })));
+  const hidden = {};
+  ((restaurant && restaurant.offmenu_hidden) || []).forEach(k => { hidden[offMenuKey(k)] = true; });
+  const asks = {};
+  ((restaurant && restaurant.offmenu) || []).forEach(x => {
+    if (!x || !x.name) return;
+    const a = String(x.ask || x.how || "").trim(); if (a) asks[offMenuKey(x.name)] = a;
+  });
+  const cut = (s, n)=> String(s || "").trim().slice(0, n).trim();
+  const out = [], seen = {};
+  ((visit && visit.dishes) || []).forEach(d => {
+    if (!d || !d.name || out.length >= 20) return;
+    const k = offMenuKey(d.name);
+    if (!k || seen[k] || hidden[k]) return;
+    // With no printed menu saved here, every dish would look "off the menu": send only marked specials.
+    if (!d.special && (!printed || onMenu[k])) return;
+    seen[k] = true;
+    const row = { n: cut(d.name, 80) };
+    const p = cut(offMenuPrice(d.price), 12); if (p) row.p = p;
+    const a = cut(asks[k], 160); if (a) row.a = a;
+    if (d.special) row.s = 1;
+    out.push(row);
+  });
+  return out;
 }
 function offMenuMeta(r){
   const t = todayISO();
+  const when = (d)=> d === t ? "today" : d ? shortDateLabel(d) : "";
+  const parts = [];
   if (r.had.length){
     const last = r.had.slice().sort().pop();
-    return "You, " + (last === t ? "today" : shortDateLabel(last)) + (r.had.length > 1 ? " \u00b7 " + r.had.length + " times" : "");
+    parts.push("You, " + when(last) + (r.had.length > 1 ? " \u00b7 " + r.had.length + " times" : ""));
   }
+  const fr = {};
+  (r.friends || []).forEach(f => { if (f && f.who && (!(f.who in fr) || f.date > fr[f.who])) fr[f.who] = f.date; });
+  const names = Object.keys(fr).sort((a, b) => (fr[b] || "").localeCompare(fr[a] || "") || a.localeCompare(b));
+  names.slice(0, 3).forEach(n => parts.push(n + (fr[n] ? ", " + when(fr[n]) : "")));
+  if (names.length > 3) parts.push("+" + (names.length - 3) + " more");
+  if (parts.length) return parts.join(" \u00b7 ");
   if (r.add){
     const d = String(r.add.date || "").slice(0, 10);
     return "You added it " + (d === t ? "today" : d ? shortDateLabel(d) : "") + " \u00b7 not had yet";
@@ -21536,7 +21621,14 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
                   ) : (
                     <button type="button" className="sheet-item look-row" onClick={()=> offHide(r, false)}>
                       <div style={{flex:1, minWidth:0}}><div className="t1">It's on the printed menu</div>
-                        <div className="t2">Stop listing it here. Your visits keep it.</div></div>
+                        <div className="t2">{(()=>{
+                          // Whose visits keep it (Media, 1.617.0): a friend's dish was never on yours. The hide is
+                          // only your list (offmenu_hidden is on your place); their visits are untouched.
+                          if (r.had.length) return "Stop listing it here. Your visits keep it.";
+                          const who = Array.from(new Set((r.friends || []).map(f => f && f.who).filter(Boolean)));
+                          return who.length === 1 ? "Stop listing it here. " + who[0] + "'s visit keeps it."
+                            : "Stop listing it here. Their visits keep it.";
+                        })()}</div></div>
                     </button>
                   )}
                 </div>
@@ -40380,13 +40472,13 @@ function sharedVisitOthers(id){
 // friend's photo twice. A second caller shares the first run and gets the same
 // patches back; the first caller's onVisitsPatched saves them.
 let _svSyncing = null;
-function syncSharedVisits(cfg, visits, onVisitsPatched){
+function syncSharedVisits(cfg, visits, onVisitsPatched, ctx){
   if (_svSyncing) return _svSyncing;
-  _svSyncing = _syncSharedVisitsRun(cfg, visits, onVisitsPatched)
+  _svSyncing = _syncSharedVisitsRun(cfg, visits, onVisitsPatched, ctx)
     .finally(()=> { _svSyncing = null; });
   return _svSyncing;
 }
-async function _syncSharedVisitsRun(cfg, visits, onVisitsPatched){
+async function _syncSharedVisitsRun(cfg, visits, onVisitsPatched, ctx){
   let list = [];
   try { const d = await svMine(cfg); list = (d && d.visits) || []; }
   catch(e){ return {}; }
@@ -40404,7 +40496,18 @@ async function _syncSharedVisitsRun(cfg, visits, onVisitsPatched){
     if (mine.sv && mine.sv !== sv.id && (sv.aliases || []).indexOf(mine.sv) !== -1){
       patches[mine.id] = Object.assign({}, patches[mine.id] || {}, { sv: sv.id });
     }
-    const me = ((sv.members || []).find(m => m && m.is_me) || {}).user_id || "";
+    const meRow = (sv.members || []).find(m => m && m.is_me) || {};
+    const me = meRow.user_id || "";
+    // Off the menu (1.617.0): publish MY off-menu dishes from this meal for the others at it (see
+    // offMenuToShare). Sent only when they changed, and only to a server that carries them.
+    if (ctx && Array.isArray(meRow.off_menu)){
+      const rest = (ctx.restaurants || []).find(r => r && r.id === mine.restaurant_id) || null;
+      const offWant = offMenuToShare(mine, rest, menusWithDishes(ctx.menus, mine.restaurant_id));
+      if (JSON.stringify(offWant) !== JSON.stringify(meRow.off_menu)){
+        try { await svPatch(cfg, sv.id, { off_menu: offWant }); }
+        catch(e){ /* the next sync sends it */ }
+      }
+    }
     // Anything under photos/shared/ arrived FROM this record - pushing those
     // back would just echo. Everything else is a photo I took.
     const theirs = new Set((sv.photos || []).map(ph => ph && ph.key).filter(Boolean));

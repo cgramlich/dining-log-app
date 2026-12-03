@@ -1016,7 +1016,8 @@ otherwise **See similar on the web**, look-alikes of a dish with that name
 
 **Off the menu.** Some places make dishes that aren't printed. A menu lists them first, as
 **Off the menu**: dishes you've had here that aren't on any of its menus, specials you marked, and
-ones you've heard about. Tap **Add one you've heard about** (or **Add a dish that isn't printed**
+ones you've heard about. Friends you shared a visit with here add theirs: each dish says who
+had it and when. Tap **Add one you've heard about** (or **Add a dish that isn't printed**
 under the menu's **...** before there are any) and give the dish, a price if you know it, how to
 ask for it, and whether it's any time or tonight's special. It shows on every menu of the place:
 open at the top of the first menu, one folded line on the others. Tap a dish for **I ordered
