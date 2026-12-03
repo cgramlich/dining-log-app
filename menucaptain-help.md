@@ -43,7 +43,10 @@ The one you are on is highlighted.
   takes you to the usual two-step. On that page your saved places within walking
   distance come first, each saying how fresh its menu is ("Menu saved Oct 12"), and
   tapping one opens its menu straight away (a place with several menus opens the
-  first, with the others as tabs along the top). Your location stays on your phone:
+  first, with the others as tabs along the top). Type in the search box and your matching
+  places come up right under it, before anything from Google; with nothing typed, **Your
+  places** lists the rest, most recent first, so a regular further away is a scroll
+  away. Your location stays on your phone:
   it is only compared with the places you have saved, and the app never asks for it
   until you tap **See places near me**. If a place has no menu yet, it walks you into
   getting one. If you have none but other
@@ -1001,7 +1004,7 @@ The names you tag build your **dining companions** view in the You tab - who you
 with most, and every meal you've shared. Tagging a connection links the visit
 to their handle.
 
-**Explain the menu.** On any digitized menu, tap **Explain the menu** and pick
+**Explain the menu.** On any digitized menu, tap **Explain the menu**, then **Explain specific dishes**, and pick
 the dishes you want decoded - the AI explains unfamiliar dishes and terms in
 plain language, using what is actually on the menu. Under the explanation, each
 dish you picked has a photo button: **See your photo** if

@@ -562,6 +562,9 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .ar-near-h{ padding-top:20px; }
     .ar-mine{ margin-bottom:14px; }
     .ar-mine .ar-near-h{ padding-top:6px; }
+    /* 1.615.0 (Media): the nothing-typed list sits under an outlined button, so it gets the base heading air
+       (about 24px, like every other heading here). The typed list under the search line keeps .ar-mine's. */
+    .ar-yours-more .ar-near-h{ padding-top:20px; }
     .ar-near-h h3{ font-size:24px; }
     .ar-none{ font-size:14px; color:var(--n-dim); padding:4px 0 10px; }
     .ar-rows{ margin:0 -18px; }
@@ -2466,7 +2469,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.614.1";
+const APP_VERSION   = "1.615.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -3209,7 +3212,10 @@ The one you are on is highlighted.
   takes you to the usual two-step. On that page your saved places within walking
   distance come first, each saying how fresh its menu is ("Menu saved Oct 12"), and
   tapping one opens its menu straight away (a place with several menus opens the
-  first, with the others as tabs along the top). Your location stays on your phone:
+  first, with the others as tabs along the top). Type in the search box and your matching
+  places come up right under it, before anything from Google; with nothing typed, **Your
+  places** lists the rest, most recent first, so a regular further away is a scroll
+  away. Your location stays on your phone:
   it is only compared with the places you have saved, and the app never asks for it
   until you tap **See places near me**. If a place has no menu yet, it walks you into
   getting one. If you have none but other
@@ -4166,7 +4172,7 @@ The names you tag build your **dining companions** view in the You tab - who you
 with most, and every meal you've shared. Tagging a connection links the visit
 to their handle.
 
-**Explain the menu.** On any digitized menu, tap **Explain the menu** and pick
+**Explain the menu.** On any digitized menu, tap **Explain the menu**, then **Explain specific dishes**, and pick
 the dishes you want decoded - the AI explains unfamiliar dishes and terms in
 plain language, using what is actually on the menu. Under the explanation, each
 dish you picked has a photo button: **See your photo** if
@@ -21631,7 +21637,7 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
             </button>
             <button className="btn ghost sm" style={{flex:"none"}}
               onClick={()=>{ setExplainOpen(o=> !o); setExplainErr(null); setExplainFilter(""); }}>
-              {explainOpen ? "Whole menu instead" : "Pick specific dishes"}
+              {explainOpen ? "Whole menu instead" : "Explain specific dishes"}
             </button>
             {explainOpen && pickedNames.length ? (
               <button className="btn ghost sm" style={{flex:"none"}}
@@ -23231,6 +23237,7 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
   const [sortBy, setSortBy] = useState("recent");   // "I'm back" list: recent | az | fav
   const [filterBy, setFilterBy] = useState(initialFilter || "all");  // all | visited | unvisited
   const [showCtl, setShowCtl]   = useState(!!initialFilter);  // open controls when arriving pre-filtered
+  const [mineMore, setMineMore] = useState(false);   // at the table: "Show all" on Your places (1.615.0)
   function getGeoOnce(){
     return new Promise((resolve)=>{
       if (!navigator.geolocation){ resolve(null); return; }
@@ -23462,6 +23469,45 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
     </div>
   ) : null;
 
+  /* Your places first, at the table (1.615.0). Chris, at a restaurant 2026-12-03: "When I'm at the
+     restaurant and I have the ability to search, why doesn't it allow me to look through my regular
+     places?" The box was built for finding a NEW place: your saved places showed only once you typed,
+     at the bottom under "Already in your places", below both Google buttons and so behind the keyboard,
+     and with nothing typed there was no list at all beyond the ones within NEAR_SAVED_M.
+     RULE (at the table only): typing shows your matching places right under the box, before anything
+     from Google; with nothing typed, your places are listed under the Google buttons, most recent
+     first, MINE_CAP of them until "Show all". A place already shown under "Your places nearby" is not
+     repeated. Tapping one does what the nearby rows do (opens its menu, or walks you into getting one).
+     Road not taken: a "My places" tab (Chris's card, option 3): one more tap for the same list. */
+  const MINE_CAP = 20;
+  const mineAll = (atTable && isNew) ? base.filter(r => !nearSavedIds[r.id]).sort(cmp) : [];
+  const mineRows = (heading, list, more)=> !list.length ? null : nlPick ? (
+    <div className={"ar-near ar-mine ar-yours" + (more ? " ar-yours-more" : "")}>
+      <div className="pl-sec ar-near-h"><h3>{heading}</h3></div>
+      <div className="ar-rows">
+        {list.map(r => {
+          const ms = menusWithDishes(menus, r.id);
+          const th = plThumbFor(r.id);
+          return (
+            <div key={r.id} className="ar-row" onClick={()=> onOpenRestaurant(r.id)}>
+              {th && cfg ? <PhotoImg cfg={cfg} path={th} className="ar-thumb" /> : null}
+              <div className="ar-row-t">
+                <div className="n">{r.name}</div>
+                <div className="s">{[ms.length ? menuFreshLabel(ms) : "No menu yet", r.location || r.city || ""].filter(Boolean).join(" \u00b7 ")}</div>
+              </div>
+              <span className="ar-act"><b>{ms.length ? "Open the menu" : "Get the menu"}</b></span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  ) : (
+    <div className="card ar-yours" style={{margin:"8px 0 10px", padding:"4px 0"}}>
+      <div className="small muted" style={{padding:"6px 14px"}}>{heading}</div>
+      {list.map(savedRow)}
+    </div>
+  );
+
   return (
     <div className={"overlay" + (nlPick ? " ar-pick" : "")}>
       <div className="ovhead">
@@ -23519,10 +23565,11 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
           </div>
         ) : null}
         <SearchBar value={q} onChange={setQ}
-          placeholder={isNew ? "What's the place called?" : "Search your places"} />
+          placeholder={(isNew && atTable) ? "Search your places or Google" : isNew ? "What's the place called?" : "Search your places"} />
 
         {isNew ? (
           <>
+            {(atTable && ql) ? mineRows("Your places", mineAll.slice(0, 8)) : null}
             <button className="btn ghost" style={{width:"100%", marginTop:8}} disabled={gBusy} onClick={runNearMe}>
               {gBusy && gMode==="nearby" ? <span className="spin" />
                 : <span className="row" style={{gap:6, justifyContent:"center"}}>
@@ -23537,15 +23584,25 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
             ) : null}
             {gErr ? <div className="tiny faint" style={{marginTop:6}}>{gErr}</div> : null}
             {gListNew || gList}
-            {dedupMatches.length > 0 ? (
+            {(!atTable && dedupMatches.length > 0) ? (
               <div className="card" style={{marginTop:8, padding:"4px 0"}}>
                 <div className="small muted" style={{padding:"6px 14px"}}>Already in your places</div>
                 {dedupMatches.map(savedRow)}
               </div>
             ) : null}
-            {!ql && !gResults ? (
+            {(!ql && !gResults && !atTable) ? (
               <div className="tiny faint" style={{textAlign:"center", margin:"16px 8px", lineHeight:1.5}}>
                 Tap &ldquo;{nearSaved.length ? "See other places near me" : "See places near me"},&rdquo; or type a name to find it on Google.
+              </div>
+            ) : null}
+            {(atTable && !ql) ? mineRows(nearSaved.length ? "Your other places" : "Your places",
+              mineMore ? mineAll : mineAll.slice(0, MINE_CAP), true) : null}
+            {/* The small centred "Show all", as on the photo list (Media): not a third full-width box. */}
+            {(atTable && !ql && !mineMore && mineAll.length > MINE_CAP) ? (
+              <div style={{display:"flex", justifyContent:"center", margin:"8px 0 4px"}}>
+                <button type="button" className="btn ghost sm" onClick={()=> setMineMore(true)}>
+                  Show all {mineAll.length} of your places
+                </button>
               </div>
             ) : null}
           </>
