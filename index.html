@@ -2596,7 +2596,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.619.0";
+const APP_VERSION   = "1.620.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -9696,6 +9696,32 @@ function aiAnswerText(json){
 
 // Ask Claude to recommend from THIS menu. `question` may be a question, a
 // command ("give me something healthy"), or a mood ("craving something rich").
+// 1.620.0: an answer's last "PICKS: A | B" line -> { text without it, picks: [names] }. picks is null when the
+// line is missing (the model forgot), so the caller can tell "recommends nothing" from "didn't say".
+function splitAskPicks(raw){
+  const s = String(raw || "");
+  const m = s.match(/(?:^|\n)[ \t*_]*PICKS:[ \t]*([^\n]*)\s*$/i);
+  if (!m) return { text: s.trim(), picks: null };
+  const picks = m[1].split("|").map(x => x.replace(/[*_"]/g, "").trim()).filter(Boolean).slice(0, 4);
+  return { text: s.slice(0, m.index).trim(), picks: picks };
+}
+// The allergen net under the model's own rule: when the diner has said they can't eat one of these, a row
+// whose name or description plainly has it is dropped. Plain words only; it can't catch everything, which is
+// why the answer itself still says to check with the server.
+const ASK_ALLERGENS = [
+  { say:/shell ?fish|shrimp|prawn|crab|lobster|crustacean|mariscos/i,
+    has:/shrimp|prawn|camar[oó]n|camarones|crab|cangrejo|lobster|langost|crawfish|crayfish|scallop|clam|mussel|oyster|shellfish|mariscos|scampi|calamar|squid|octopus|pulpo/i },
+  { say:/peanut/i, has:/peanut|cacahuate|man[ií]\b|satay|pad thai/i },
+  { say:/tree ?nut|\bnuts?\b|almond|cashew|pecan|walnut|pistachio/i,
+    has:/almond|cashew|pecan|walnut|pistachio|hazelnut|macadamia|pine nut|praline|\bnuts?\b|nuez|pesto/i },
+  { say:/\bfish\b|seafood/i, has:/\bfish\b|salmon|tuna|cod\b|tilapia|halibut|snapper|mahi|pescado|anchov|ceviche|sushi|sashimi/i },
+];
+function askAllergenTests(qs){
+  const said = (qs || []).join("\n");
+  // "no shrimp", "allergic to shellfish", "can't eat nuts": only when a NO-word is there too, so "I love shrimp" doesn't hide shrimp.
+  if (!/allerg|can'?t eat|cannot eat|can'?t have|no |not eat|avoid|without|free\b|intoleran/i.test(said)) return [];
+  return ASK_ALLERGENS.filter(a => a.say.test(said)).map(a => a.has);
+}
 async function askMenu(cfg, restaurant, menu, visits, question, allVisits, thread, elsewhere, wineNote){
   const rName    = (restaurant && restaurant.name) ? restaurant.name : "this restaurant";
   const menuText = menuToText(menu);
@@ -9819,6 +9845,16 @@ async function askMenu(cfg, restaurant, menu, visits, question, allVisits, threa
     });
   }
 
+  // 1.620.0 (MC-UX-036, MC-UX-042, MC-UX-034 item 2; the four-bot tester): the "I ordered this" rows under an
+  // answer were every menu dish NAMED in it, so a dish the answer warned against ("avoid the shrimp tacos"),
+  // a side line or an extra mention became a tappable suggestion. The answer now names its picks on a last
+  // line the app reads and hides; only those become rows (pickRowsFor).
+  prompt +=
+    "- On the very LAST line, write PICKS: and then the exact menu names of the dishes you are recommending, "+
+    "separated by \" | \" (at most 4). Only dishes you are recommending: never a dish you mention to warn "+
+    "against or to skip, and never a side, sauce, topping or ingredient line unless that is what they asked "+
+    "for. If they named an allergy or something they can't or won't eat, never list a dish whose name or "+
+    "description suggests it contains that. If you recommend nothing, write just PICKS:\n";
   prompt +=
     "\nMENU:\n" + menuText +
     "\n\nTHE DINER SAYS: \"" + question + "\"";
@@ -21458,7 +21494,7 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
     tPlaceMenus.forEach(m => (m && m.sections || []).forEach(s => (s && s.items || []).forEach(it => {
       const k = offMenuKey(it && it.name);
       if (!k || out[k]) return;
-      out[k] = { name: String(it.name).trim(), price: offMenuPrice(it.price),
+      out[k] = { name: String(it.name).trim(), price: offMenuPrice(it.price), desc: String((it && it.description) || ""),
                  where: (tPlaceMenus.length > 1 && (m.label || m.name) ? (m.label || m.name) + " \u00b7 " : "") + ((s && s.name) || "") };
     })));
     offRows.forEach(r => { if (!out[r.key]) out[r.key] = { name: r.name, price: r.price, where: "Off the menu", star: !!r.special }; });
@@ -21608,8 +21644,8 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
                                         allRestaurants, allMenus, allVisits, restaurant);
       // Their wine profile rides along where the place has a wine list (1.584.0).
       const wineNote = wineList.length >= 2 ? wineProfileText(wineBook) : "";
-      const a = await askMenu(cfg, restaurant, menu, visits, q, allVisits, recent, elsewhere, wineNote);
-      setAskThread(t => t.concat([{ q: q, a: a }]));
+      const sp = splitAskPicks(await askMenu(cfg, restaurant, menu, visits, q, allVisits, recent, elsewhere, wineNote));
+      setAskThread(t => t.concat([{ q: q, a: sp.text, picks: sp.picks }]));
       setAskInput("");
       setActiveChip(null);
     } catch(err){
@@ -21627,9 +21663,9 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
     const recent = askThread.slice(-3);
     const elsewhere = placesMentioned(q, allRestaurants, allMenus, allVisits, restaurant);
     const wineNote = wineList.length >= 2 ? wineProfileText(wineBook) : "";
-    const a = await askMenu(cfg, restaurant, menu, visits, q, allVisits, recent, elsewhere, wineNote);
-    setAskThread(t => t.concat([{ q: q, a: a }]));
-    return a;
+    const sp = splitAskPicks(await askMenu(cfg, restaurant, menu, visits, q, allVisits, recent, elsewhere, wineNote));
+    setAskThread(t => t.concat([{ q: q, a: sp.text, picks: sp.picks }]));
+    return sp.text;
   }
   // Your history with each dish here, for the menu rows and the dish card: the
   // newest verdict, date and count (dishHistory) plus the newest note.
@@ -22196,12 +22232,24 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
                   {onHadThis ? (function(){
                     // At the table (1.618.0, Media): the dishes this answer names, each with Maybe and I ordered
                     // this. Matched by name against this place's menus; a name inside a longer match is skipped.
-                    const low = String(t.a || "").toLowerCase();
-                    const hits = Object.keys(tIndex).map(k => tIndex[k]).filter(x => x.name.length >= 4 && low.indexOf(x.name.toLowerCase()) !== -1)
-                      .sort((a, b) => b.name.length - a.name.length);
-                    const keep = [];
-                    hits.forEach(x => { if (!keep.some(y => y.name.toLowerCase().indexOf(x.name.toLowerCase()) !== -1)) keep.push(x); });
-                    keep.sort((a, b) => low.indexOf(a.name.toLowerCase()) - low.indexOf(b.name.toLowerCase()));
+                    // 1.620.0: the answer's own PICKS line when it has one (splitAskPicks); the old name scan
+                    // only when it doesn't. Either way, no row for a dish with an allergen the diner named.
+                    let keep = [];
+                    if (Array.isArray(t.picks)){
+                      t.picks.forEach(n => {
+                        const x = tIndex[offMenuKey(n)] || Object.keys(tIndex).map(k => tIndex[k])
+                          .find(y => y.name.toLowerCase() === String(n).toLowerCase());
+                        if (x && !keep.includes(x)) keep.push(x);
+                      });
+                    } else {
+                      const low = String(t.a || "").toLowerCase();
+                      const hits = Object.keys(tIndex).map(k => tIndex[k]).filter(x => x.name.length >= 4 && low.indexOf(x.name.toLowerCase()) !== -1)
+                        .sort((a, b) => b.name.length - a.name.length);
+                      hits.forEach(x => { if (!keep.some(y => y.name.toLowerCase().indexOf(x.name.toLowerCase()) !== -1)) keep.push(x); });
+                      keep.sort((a, b) => low.indexOf(a.name.toLowerCase()) - low.indexOf(b.name.toLowerCase()));
+                    }
+                    const allergenTests = askAllergenTests(askThread.slice(0, i + 1).map(h => h.q || ""));
+                    keep = keep.filter(x => !allergenTests.some(re => re.test(x.name + " " + (x.desc || ""))));
                     if (!keep.length) return null;
                     return (
                       <div className="tt-picks">
@@ -37176,7 +37224,9 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
       // refresh so a transient refresh hiccup never hides a successful send
       // (that was the "had to tap Send twice" symptom).
       setSent(true); setPlaced(true);
-      try { setData(await groupFetch(cfg || null, code)); } catch(_e){}   // best-effort refresh
+      // 1.620.0 (MC-SEC-005): refresh WITH this phone's token, or a signed-out guest who just sent their order
+      // would look like an outsider and lose "See everyone's order" (server 0.174.0 shows it to the order only).
+      try { setData(await groupFetch(cfg || null, code, mineToken)); } catch(_e){}   // best-effort refresh
       logMsg("GROUP","guest submitted " + list.length + " item(s)");
     } catch(e){
       setErr(e.message || "Couldn't add your order. Try again.");
@@ -37600,6 +37650,14 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
         </div>
       ) : null}
 
+      {/* 1.620.0 (MC-SEC-005): someone who isn't in the order yet sees how many are, not who or what. */}
+      {data && data.picks_hidden && !closed && (data.pick_count || 0) > 0 ? (
+        <div className="tiny faint" style={{marginTop:22}}>
+          {data.pick_count === 1 ? "1 person has ordered." : data.pick_count + " people have ordered."}
+          {" You'll see everyone's order once you add yours."}
+        </div>
+      ) : null}
+
       {canAddOther && others.length ? (
         <div className="go-others" style={{margin:"18px 0 0", textAlign:"center"}}>
           <div className="tiny faint" style={{marginBottom:4}}>Also on this phone</div>
@@ -37609,9 +37667,13 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
           ))}
         </div>
       ) : null}
-      <div className="tiny faint" style={{textAlign:"center", margin:"22px 0 30px"}}>
-        Your name and picks are shared with whoever started this order. Nothing else.
-      </div>
+      {/* 1.620.0 (MC-SEC-005, MC-UX-044 item 9): said "shared with whoever started this order. Nothing else."
+          Other guests saw it too, and a closed order showed it to people who couldn't order. */}
+      {!closed && !lockedPlaced ? (
+        <div className="tiny faint" style={{textAlign:"center", margin:"22px 0 30px"}}>
+          Only the host and the others in this order see your name and order. Nothing else is shared.
+        </div>
+      ) : <div style={{height:30}} />}
       {otherFor ? (
         <div style={{position:"fixed", inset:0, left:"env(safe-area-inset-left)", right:"env(safe-area-inset-right)", zIndex:72, background:"var(--bg)", overflowY:"auto"}}>
           <div style={{maxWidth:600, margin:"0 auto", padding:"calc(14px + env(safe-area-inset-top)) 16px 14px"}}>
