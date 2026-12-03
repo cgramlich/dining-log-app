@@ -621,6 +621,23 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
        (about 24px, like every other heading here). The typed list under the search line keeps .ar-mine's. */
     .ar-yours-more .ar-near-h{ padding-top:20px; }
     .ar-near-h h3{ font-size:24px; }
+    /* Your places by city (1.619.0): the control at the right end of the heading line, and its sheet. */
+    .cty-h{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    .cty-h h3, .cty-h > span{ min-width:0; }
+    .cty-ctl{ flex:none; display:inline-flex; align-items:center; gap:5px; min-height:44px; padding:0 2px; background:none; border:0;
+      font:500 15px 'Outfit',sans-serif; color:var(--n-ink, var(--text)); white-space:nowrap; cursor:pointer; }
+    .cty-none{ font-size:14px; color:var(--n-dim, var(--text-dim)); padding:4px 0 10px; }
+    .cty-sheet h2{ padding-bottom:12px; }
+    .cty-opt{ display:flex; align-items:center; gap:12px; width:100%; min-height:54px; padding:0 2px; border:0;
+      border-top:1px solid var(--n-line, var(--line-soft)); background:none; color:var(--n-ink, var(--text));
+      font:400 16px 'Outfit',sans-serif; text-align:left; cursor:pointer; }
+    .cty-opt:last-child{ border-bottom:1px solid var(--n-line, var(--line-soft)); }
+    .cty-opt .t{ flex:1; min-width:0; }
+    .cty-opt .t small{ display:block; font-size:13px; font-weight:300; color:var(--n-dim, var(--text-dim)); margin-top:1px; }
+    .cty-opt .c{ font-size:14px; color:var(--n-dim, var(--text-dim)); min-width:22px; text-align:right; }
+    .cty-opt .ck{ width:20px; height:20px; flex:none; display:inline-flex; align-items:center; justify-content:center; }
+    .cty-opt.cty-here{ gap:10px; }
+    .cty-opt:disabled{ cursor:default; color:var(--n-dim, var(--text-dim)); }   /* Media: greyed, so it doesn't look tappable */
     .ar-none{ font-size:14px; color:var(--n-dim); padding:4px 0 10px; }
     .ar-rows{ margin:0 -18px; }
     .ar-row{ display:flex; gap:14px; align-items:flex-start; padding:11px 18px; border-top:1px solid var(--n-line); cursor:pointer; }
@@ -2579,7 +2596,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.618.1";
+const APP_VERSION   = "1.619.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -3325,9 +3342,12 @@ The one you are on is highlighted.
   first, with the others as tabs along the top). Type in the search box and your matching
   places come up right under it, before anything from Google; with nothing typed, **Your
   places** lists the rest, most recent first, so a regular further away is a scroll
-  away. Your location stays on your phone:
+  away. Saved places in more than one city? The city at the right of that heading picks which
+  ones show: it starts on the city you're in (with a pin) when location is already on, or **All
+  cities**; tap it for **Where I am**, **All cities** or any city, with how many places you have in
+  each. Searching still looks through every city. Your location stays on your phone:
   it is only compared with the places you have saved, and the app never asks for it
-  until you tap **See places near me**. If a place has no menu yet, it walks you into
+  until you tap **See places near me** or **Where I am**. If a place has no menu yet, it walks you into
   getting one. If you have none but other
   diners have already added one, it offers theirs first - with how old each is -
   and **Get a fresh menu instead** right underneath if it looks out of date. That same step also lets you
@@ -24109,6 +24129,11 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
   const [filterBy, setFilterBy] = useState(initialFilter || "all");  // all | visited | unvisited
   const [showCtl, setShowCtl]   = useState(!!initialFilter);  // open controls when arriving pre-filtered
   const [mineMore, setMineMore] = useState(false);   // at the table: "Show all" on Your places (1.615.0)
+  // Your places by city (1.619.0, see CITY_NEAR_M): null = not chosen yet (start from where you are),
+  // "here" = Where I am, "all" = All cities, or a city's name. Held while the screen is open only.
+  const [cityPick, setCityPick]   = useState(null);
+  const [citySheet, setCitySheet] = useState(false);
+  const [cityAsking, setCityAsking] = useState(false);
   function getGeoOnce(){
     return new Promise((resolve)=>{
       if (!navigator.geolocation){ resolve(null); return; }
@@ -24351,10 +24376,52 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
      repeated. Tapping one does what the nearby rows do (opens its menu, or walks you into getting one).
      Road not taken: a "My places" tab (Chris's card, option 3): one more tap for the same list. */
   const MINE_CAP = 20;
-  const mineAll = (atTable && isNew) ? base.filter(r => !nearSavedIds[r.id]).sort(cmp) : [];
-  const mineRows = (heading, list, more)=> !list.length ? null : nlPick ? (
+  /* YOUR PLACES BY CITY (1.619.0; audit #46, MC-UX-028). Chris, on his folded Duo 2026-12-03: "Somewhere to the
+     right of your places ... there should be a dropdown or something to filter places in Dallas versus other cities
+     I've gone to. It can be all, or I could maybe pick where my location is, or maybe it could determine my
+     location." Media drew three; Chris chose A by card: the city at the right end of the "Your places" line.
+     RULE: a place's city is its saved location (r.location, as on the Places tab's City picker). It starts on the
+     city of your nearest saved place within CITY_NEAR_M, when location is ALREADY allowed (positionIfAllowed, no
+     prompt; the position never leaves the phone), with a pin to say so; otherwise on All cities. Your pick holds
+     while the screen is open; next time it starts from where you are again. Only the list with nothing typed is
+     filtered: typing still searches every city, and "You're at one of your places" / "Your places nearby" are not
+     touched. No control when all your places are in one city. With a city chosen the rows drop it (it's in the
+     control); with All cities they keep it, its words held together so "San Antonio" never breaks.
+     Roads not taken: B, city tabs under the heading (a row of chrome that scrolls with many cities); C, the heading
+     itself as the control ("All cities" reads awkwardly as a sentence). */
+  const CITY_NEAR_M = 50000;
+  const cityOf = (r)=> String((r && (r.location || r.city)) || "").trim();
+  const cityCount = {};
+  (restaurants || []).forEach(r => { const c = cityOf(r); if (c && !r.try_dismissed) cityCount[c] = (cityCount[c] || 0) + 1; });
+  const cityList = Object.keys(cityCount).sort((a, b)=> (cityCount[b] - cityCount[a]) || a.localeCompare(b));
+  const cityCtlOn = atTable && isNew && cityList.length > 1;
+  const hereNear = here ? savedPlacesNear((restaurants || []).filter(r => cityOf(r)), here, CITY_NEAR_M)[0] : null;
+  const hereCity = hereNear ? cityOf(hereNear.r) : "";
+  const cityFromHere = cityCtlOn && (cityPick === null || cityPick === "here") && !!hereCity;
+  const cityNow = !cityCtlOn ? "" : cityFromHere ? hereCity
+    : (cityPick && cityPick !== "here" && cityPick !== "all" && cityCount[cityPick]) ? cityPick : "";
+  const mineAny = (atTable && isNew) ? base.filter(r => !nearSavedIds[r.id]).sort(cmp) : [];
+  const mineAll = (cityNow && !ql) ? mineAny.filter(r => cityOf(r) === cityNow) : mineAny;
+  const cityWords = (c)=> String(c || "").replace(/ /g, "\u00a0");
+  async function pickWhereIAm(){
+    if (here){ setCityPick("here"); setCitySheet(false); return; }
+    setCityAsking(true);
+    let loc = null; try { loc = await getGeoOnce(); } catch(_e){}
+    setCityAsking(false);
+    if (loc){ setHere(loc); setCityPick("here"); setCitySheet(false); }
+  }
+  const cityCtl = !cityCtlOn ? null : (
+    <button type="button" className="cty-ctl" onClick={()=> setCitySheet(true)}
+      aria-label={"City: " + (cityNow || "All cities") + (cityFromHere ? ", from where you are" : "") + ". Change"}>
+      {cityFromHere ? <Icon name="pin" size={15} color="currentColor" /> : null}
+      <span>{cityNow || "All cities"}</span>
+      <Icon name="chevd" size={14} color="currentColor" />
+    </button>
+  );
+  const mineRows = (heading, list, more, ctl)=> (!list.length && !ctl) ? null : nlPick ? (
     <div className={"ar-near ar-mine ar-yours" + (more ? " ar-yours-more" : "")}>
-      <div className="pl-sec ar-near-h"><h3>{heading}</h3></div>
+      <div className={"pl-sec ar-near-h" + (ctl ? " cty-h" : "")}><h3>{heading}</h3>{ctl || null}</div>
+      {!list.length ? <div className="cty-none">None of your other places are in {cityNow}.</div> : null}
       <div className="ar-rows">
         {list.map(r => {
           const ms = menusWithDishes(menus, r.id);
@@ -24364,7 +24431,7 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
               {th && cfg ? <PhotoImg cfg={cfg} path={th} className="ar-thumb" /> : null}
               <div className="ar-row-t">
                 <div className="n">{r.name}</div>
-                <div className="s">{[ms.length ? menuFreshLabel(ms) : "No menu yet", r.location || r.city || ""].filter(Boolean).join(" \u00b7 ")}</div>
+                <div className="s">{[ms.length ? menuFreshLabel(ms) : "No menu yet", (cityNow && !ql) ? "" : cityWords(cityOf(r))].filter(Boolean).join(" \u00b7 ")}</div>
               </div>
               <span className="ar-act"><b>{ms.length ? "Open the menu" : "Get the menu"}</b></span>
             </div>
@@ -24374,7 +24441,8 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
     </div>
   ) : (
     <div className="card ar-yours" style={{margin:"8px 0 10px", padding:"4px 0"}}>
-      <div className="small muted" style={{padding:"6px 14px"}}>{heading}</div>
+      <div className={"small muted" + (ctl ? " cty-h" : "")} style={{padding:"6px 14px"}}><span>{heading}</span>{ctl || null}</div>
+      {!list.length ? <div className="cty-none" style={{padding:"0 14px 8px"}}>None of your other places are in {cityNow}.</div> : null}
       {list.map(savedRow)}
     </div>
   );
@@ -24386,6 +24454,32 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
         <h2>{title || (isNew ? "Find a place" : "Your places")}</h2>
         <span style={{width:54}} />
       </div>
+      {citySheet ? (
+        <div className="sheet-bg" onClick={()=> setCitySheet(false)}>
+          <div className="sheet n2-sheet cty-sheet" onClick={e=> e.stopPropagation()} role="dialog" aria-label="City">
+            <div className="grip" />
+            <h2>City</h2>
+            <button type="button" className="cty-opt cty-here" disabled={cityAsking || (!!here && !hereCity)} onClick={pickWhereIAm}>
+              <Icon name="pin" size={18} color="currentColor" />
+              <span className="t">Where I am<small>{hereCity ? hereCity + ", from your nearest place"
+                : here ? "None of your places are near here" : "Finds your city from your location"}</small></span>
+              <span className="ck">{cityAsking ? <span className="spin" /> : cityFromHere ? <Icon name="check" size={20} color="currentColor" /> : null}</span>
+            </button>
+            {[{ v:"all", label:"All cities", n:(restaurants || []).filter(r => !r.try_dismissed).length }]
+              .concat(cityList.map(c => ({ v:c, label:c, n:cityCount[c] }))).map(o => {
+              const on = !cityFromHere && (o.v === "all" ? !cityNow : cityNow === o.v);
+              return (
+                <button type="button" key={o.v} className="cty-opt" aria-pressed={on}
+                  onClick={()=>{ setCityPick(o.v); setCitySheet(false); setMineMore(false); }}>
+                  <span className="t">{o.label}</span>
+                  <span className="c">{o.n}</span>
+                  <span className="ck">{on ? <Icon name="check" size={20} color="currentColor" /> : null}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
       <div className="ovbody">
         <div className={nlPick ? "ar-intro" : "small muted"} style={{marginBottom:10}}>
           {intro || (isNew ? "Find a new place - one you haven't saved yet."
@@ -24467,7 +24561,7 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
               </div>
             ) : null}
             {(atTable && !ql) ? mineRows(nearSaved.length ? "Your other places" : "Your places",
-              mineMore ? mineAll : mineAll.slice(0, MINE_CAP), true) : null}
+              mineMore ? mineAll : mineAll.slice(0, MINE_CAP), true, cityCtl) : null}
             {/* The small centred "Show all", as on the photo list (Media): not a third full-width box. */}
             {(atTable && !ql && !mineMore && mineAll.length > MINE_CAP) ? (
               <div style={{display:"flex", justifyContent:"center", margin:"8px 0 4px"}}>

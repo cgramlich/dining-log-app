@@ -46,9 +46,12 @@ The one you are on is highlighted.
   first, with the others as tabs along the top). Type in the search box and your matching
   places come up right under it, before anything from Google; with nothing typed, **Your
   places** lists the rest, most recent first, so a regular further away is a scroll
-  away. Your location stays on your phone:
+  away. Saved places in more than one city? The city at the right of that heading picks which
+  ones show: it starts on the city you're in (with a pin) when location is already on, or **All
+  cities**; tap it for **Where I am**, **All cities** or any city, with how many places you have in
+  each. Searching still looks through every city. Your location stays on your phone:
   it is only compared with the places you have saved, and the app never asks for it
-  until you tap **See places near me**. If a place has no menu yet, it walks you into
+  until you tap **See places near me** or **Where I am**. If a place has no menu yet, it walks you into
   getting one. If you have none but other
   diners have already added one, it offers theirs first - with how old each is -
   and **Get a fresh menu instead** right underneath if it looks out of date. That same step also lets you
