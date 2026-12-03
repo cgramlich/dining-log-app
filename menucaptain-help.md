@@ -534,24 +534,27 @@ other diners shared are not included yet.
 ## Marking a dish from the menu
 
 You do not have to open the visit form to record what you ordered. On any menu,
-tap a dish and its card has **I had this**.
+tap a dish and its card has **I ordered this** and **Maybe**.
 
-Tap it and you get an optional comment box and three buttons: **I ordered this**,
-**Have again**, and **Not again**. No photo is needed, and none is asked for -
-this is for the very common case where you ordered something, had a view about
-it, and either forgot to take a picture or had already started eating.
+**Maybe** keeps a dish at hand for when the server comes: the menu shows **Maybe tonight**
+beside it, and a bar along the bottom of the menu says **Thinking about** and lists them. When
+the server comes, tap the bar, order aloud, and tap **Ordered** beside what you chose. Ordered
+something you hadn't marked? **Something else** searches every menu here and Off the menu, or
+adds the dish if it isn't printed. Maybes are for tonight only.
 
-The dish goes onto today's visit at that restaurant. If you have not logged
-anything there today, one is started for you with just that dish on it - your
-rating and notes stay empty, so the record says only what is actually known. Tap
-it again later and it edits what is there rather than listing the dish twice;
-the dish shows **Had it today** on the menu, and its card shows your comment, so
-you can see what you have already marked without leaving the menu.
+**I ordered this** puts the dish on today's visit at that restaurant. If you have not logged
+anything there today, one is started for you with just that dish on it - your rating and notes
+stay empty, so the record says only what is actually known. A dish is never listed twice. The
+menu shows **Ordered tonight** beside it. Changed your mind? Its card has **Not ordered after all**.
 
-**Your order today.** Once you have marked a dish, the menu shows **Your order today**
-above its search box: the dishes you marked today, each with **Add photo**. When the plates
-come, tap it beside each dish and snap the picture, with no hunting through the menu. Tap a
-dish's name to open its card.
+**When the plates come.** Once you've ordered, the bar reads **Your order** with a camera
+button. Tap it, snap the plate, and if more than one dish still needs a photo it asks which
+plate it is. The photo goes on the dish on your visit and on the menu. Close the app and come
+back within a few hours and it opens on that menu, with your order showing, until every plate
+has its photo.
+
+After the meal, the dish's card has **How was it?**: an optional comment and **Have again** or
+**Not again**.
 
 **Have again** and **Not again** are worth the extra tap. That verdict is what
 "Help me order" and "You usually get" are both built from, so recording it at
