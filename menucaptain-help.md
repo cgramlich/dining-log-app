@@ -403,7 +403,9 @@ from a menu's description, so it shows what the dish usually looks like, not thi
 restaurant's plate. A dish new to MenuCaptain is drawn as soon as its menu is read,
 usually within a minute, and every menu with that dish shares the drawing. Drinks
 lists don't get drawings. If one looks wrong, tap **Drawing doesn't look like
-this?** on the dish's card and it goes on the list to be redrawn.
+this?** on the dish's card and it goes on the list to be redrawn. Rather see only real
+photos? Turn off **Drawings for dishes with no photo** in Settings, under Menus (it's kept on
+this phone).
 
 **Tap a dish for its card.** Tapping any dish opens its card: the picture (tap it
 to see it full size), the whole description, and your history with the dish
@@ -1011,6 +1013,14 @@ dish you picked has a photo button: **See your photo** if
 you have one, **See the restaurant's photo** if their online menu had one, and
 otherwise **See similar on the web**, look-alikes of a dish with that name
 (not this restaurant's own), each opening its source when tapped.
+
+**Off the menu.** Some places make dishes that aren't printed. A menu lists them first, as
+**Off the menu**: dishes you've had here that aren't on any of its menus, specials you marked, and
+ones you've heard about. Tap **Add one you've heard about** (or **Add a dish that isn't printed**
+under the menu's **...** before there are any) and give the dish, a price if you know it, how to
+ask for it, and whether it's any time or tonight's special. It shows on every menu of the place:
+open at the top of the first menu, one folded line on the others. Tap a dish for **I ordered
+this**, or to take it off the list.
 
 ## Share the Love
 
