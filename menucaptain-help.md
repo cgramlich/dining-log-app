@@ -543,6 +543,11 @@ it again later and it edits what is there rather than listing the dish twice;
 the dish shows **Had it today** on the menu, and its card shows your comment, so
 you can see what you have already marked without leaving the menu.
 
+**Your order today.** Once you have marked a dish, the menu shows **Your order today**
+above its search box: the dishes you marked today, each with **Add photo**. When the plates
+come, tap it beside each dish and snap the picture, with no hunting through the menu. Tap a
+dish's name to open its card.
+
 **Have again** and **Not again** are worth the extra tap. That verdict is what
 "Help me order" and "You usually get" are both built from, so recording it at
 the table is worth far more than trying to remember it later.
