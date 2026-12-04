@@ -2675,7 +2675,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.622.0";
+const APP_VERSION   = "1.622.1";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -15833,6 +15833,20 @@ function App({openShare}){
           onHome={()=> { setOverlay(null); refreshShares(); }}
           onLogVisit={(seed)=>{
             refreshShares();
+            // 1.622.1 (MC-UX-045, the outside testers: Blair and Casey, empty notebooks, "I was there" from Shared
+            // with you, landed on "Add a place first"). "I was there" writes the place straight to storage; the
+            // app's own list never heard of it, and the logger, finding no places, stopped there. Add the record
+            // through commit(), which merges it with any unsaved edits here and saves. Road not taken: a full sync,
+            // which keeps a dirty local list over the stored one and could push the new place back out.
+            const live = liveRef.current;
+            if (seed.place && seed.place.id === seed.rid && !(live.restaurants || []).some(r => r && r.id === seed.rid)){
+              const upd = { restaurants: (live.restaurants || []).concat([seed.place]) }; const files = ["restaurants"];
+              if (seed.menu && !((live.menus || {})[seed.rid] || []).length){
+                upd.menus = Object.assign({}, live.menus || {}, { [seed.rid]: [seed.menu] }); files.push("menus");
+              }
+              commit(upd, files);
+              logMsg("SHARE", "I was there: added " + (seed.place.name || "the place") + " to this notebook's list");
+            }
             setOverlay({ type:"logVisit", restaurantId: seed.rid,
               visitSeed: { date: seed.date || "", people: seed.people || [],
                            photos: seed.photos || [], sv: seed.sv || "" } });
@@ -33508,16 +33522,20 @@ function PublishedVisit({data, onSaved, onLogVisit, replySlot, senderId}){
       let restaurants = Array.isArray(rGot.data) ? rGot.data : [];
       const match = restaurants.find(r => r && norm(r.name) === norm(data.r || ""));
       let rid;
+      // 1.622.1 (MC-UX-045): the record itself travels with the seed, see the in-app hand-off below.
+      let placeRec = match || null, menuRec = null;
       if (match){
         rid = match.id;
       } else {
         rid = uid("rest");
-        restaurants = restaurants.concat([buildSavedRestaurant(rid)]);
+        placeRec = buildSavedRestaurant(rid);
+        restaurants = restaurants.concat([placeRec]);
         await ghPutFile(myCfg, "data/restaurants.json", restaurants, null);
         if (sections.length){
           const mGot = await ghGetFile(myCfg, "data/menus.json");
           const menus = (mGot.data && typeof mGot.data === "object" && !Array.isArray(mGot.data)) ? mGot.data : {};
-          menus[rid] = [buildSavedMenu(rid)];
+          menuRec = buildSavedMenu(rid);
+          menus[rid] = [menuRec];
           await ghPutFile(myCfg, "data/menus.json", menus, null);
         }
       }
@@ -33549,7 +33567,7 @@ function PublishedVisit({data, onSaved, onLogVisit, replySlot, senderId}){
       // to the logger. A full reload would throw away the app you are standing
       // in - the seed hand-off below exists for the PUBLIC link viewer, where
       // there is no app running yet.
-      if (onLogVisit){ onLogVisit(seed); return; }
+      if (onLogVisit){ onLogVisit(Object.assign({}, seed, { place: placeRec, menu: menuRec })); return; }
       if (data.sv) shareEvent("visit", data.sv, "saved");   // public link only; counted, never named
       try { localStorage.setItem("mc_logvisit_seed", JSON.stringify(seed)); } catch(e){}
       location.href = home;   // into the app; it reads the seed and opens the logger
