@@ -2675,7 +2675,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.622.1";
+const APP_VERSION   = "1.623.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -5028,6 +5028,10 @@ async function copyText(text, label){
 function uid(prefix){
   return prefix + "_" + Date.now().toString(36) + "_" +
          Math.random().toString(36).slice(2,7);
+}
+function localISODate(stamp){
+  const d = new Date(stamp); if (isNaN(d.getTime())) return "";
+  const p = n => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
 }
 function todayISO(){ const d=new Date(), p=n=>String(n).padStart(2,"0"); return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate()); }
 
@@ -14155,6 +14159,15 @@ function App({openShare}){
   },[]);
 
   /* ---- "Log my visit here" from a shared visit ------------------------- */
+  // 1.623.0 (MC-UX-035, #57): a seed written while the app is running (closing a group order) says so with this
+  // signal. Before, the hand-off below only looked again when the places changed, so the host's "log this as a
+  // visit" waited until the link was reopened, and then landed on top of whatever came next (#49).
+  const [seedTick, setSeedTick] = useState(0);
+  useEffect(()=>{
+    const wake = ()=> setSeedTick(n => n + 1);
+    window.addEventListener("mc-visit-seed", wake);
+    return ()=> window.removeEventListener("mc-visit-seed", wake);
+  }, []);
   // The shared-visit viewer saves the place and drops a seed in localStorage,
   // then loads the app. Once that place has synced in, open the visit logger
   // prefilled with its date + the people who were there. Runs until consumed.
@@ -14167,6 +14180,28 @@ function App({openShare}){
     // A group order seeds the place by NAME (the host screen does not always
     // have an id). Resolve it here, against places that have finished syncing.
     let rid = seed.rid || "";
+    let known = restaurants || [];
+    // 1.623.0: a guest's closed group order carries its own place and menu. One already saved by that name is
+    // used instead; otherwise they're added through commit(), merged with any unsaved edits, as 1.622.1 does.
+    if (!rid && seed.place && seed.place.id && seed.place.name){
+      const want = String(seed.place.name).trim().toLowerCase();
+      const hit = known.find(r => r && (r.name || "").trim().toLowerCase() === want);
+      const live = liveRef.current;
+      if (hit){
+        rid = hit.id;
+        if (seed.menu && !((live.menus || {})[rid] || []).length){
+          commit({ menus: Object.assign({}, live.menus || {}, { [rid]: [Object.assign({}, seed.menu, { restaurant_id: rid })] }) }, ["menus"]);
+        }
+      } else {
+        rid = seed.place.id;
+        known = (live.restaurants || []).concat([seed.place]);
+        const upd = { restaurants: known }; const files = ["restaurants"];
+        if (seed.menu){ upd.menus = Object.assign({}, live.menus || {}, { [rid]: [seed.menu] }); files.push("menus"); }
+        try { localStorage.removeItem("mc_logvisit_seed"); } catch(e){}
+        commit(upd, files);
+        logMsg("GROUP", "visit seed: added " + seed.place.name + " to this notebook");
+      }
+    }
     if (!rid && seed.rname){
       const want = String(seed.rname).trim().toLowerCase();
       const hit = (restaurants || []).find(r => r && (r.name || "").trim().toLowerCase() === want);
@@ -14180,14 +14215,32 @@ function App({openShare}){
       }
     }
     if (!rid) return;
-    if (!(restaurants || []).some(r => r && r.id === rid)) return;  // wait for sync
+    if (!known.some(r => r && r.id === rid)) return;  // wait for sync
     seed = Object.assign({}, seed, { rid: rid });
     try { localStorage.removeItem("mc_logvisit_seed"); } catch(e){}
+    // 1.623.0 (MC-UX-029, #49: one visit per meal). "I ordered this" already started today's visit here? Open
+    // that one with the order's dishes and people added (kept only on Save), not a second form for the same meal.
+    const day = seed.date || todayISO();
+    const days = day === todayISO() ? [day, tonightDay()] : [day];
+    const same = (visitsRef.current || []).find(v => v && v.restaurant_id === rid && days.indexOf(v.date) !== -1);
+    if (same){
+      const haveD = {}, haveP = {};
+      (same.dishes || []).forEach(x => { if (x && x.name) haveD[x.name.trim().toLowerCase()] = 1; });
+      (same.companions || []).forEach(x => { const n = personDisplay(x); if (n) haveP[String(n).trim().toLowerCase()] = 1; });
+      const addD = (Array.isArray(seed.dishes) ? seed.dishes : []).map(n => String(n || "").trim())
+        .filter(n => n && !haveD[n.toLowerCase()] && (haveD[n.toLowerCase()] = 1)).map(n => ({ name:n, note:"", verdict:null }));
+      const addP = (Array.isArray(seed.people) ? seed.people : []).map(n => String(n || "").trim())
+        .filter(n => n && !haveP[n.toLowerCase()] && (haveP[n.toLowerCase()] = 1)).map(n => ({ name:n }));
+      setOverlay({ type:"editVisit", visit: Object.assign({}, same, {
+        dishes: (same.dishes || []).concat(addD), companions: (same.companions || []).concat(addP) }) });
+      if (addD.length || addP.length) flash("Your visit here today, with the order added. Save to keep it.");
+      return;
+    }
     setOverlay({ type:"logVisit", restaurantId: seed.rid,
       visitSeed: { date: seed.date || "", people: Array.isArray(seed.people) ? seed.people : [],
         dishes: Array.isArray(seed.dishes) ? seed.dishes : [],
         photos: Array.isArray(seed.photos) ? seed.photos : [], sv: seed.sv || "" } });
-  }, [ready, restaurants]);
+  }, [ready, restaurants, seedTick]);
 
   // 1.598.0 (N2, tn2c): in the new look the welcome is a one-time notice row on Home, not a toast.
   const [welcomeRow, setWelcomeRow] = useState(false);
@@ -35939,7 +35992,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
       });
     });
     return { rname: (data && data.restaurant_name) || restaurantName || "",
-             date: todayISO(), people: people, dishes: dishes };
+             date: (data && data.created_at && localISODate(data.created_at)) || todayISO(), people: people, dishes: dishes };
   }
 
   async function closeOrder(alsoLog){
@@ -35955,6 +36008,8 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
       if (lsKey) try { localStorage.removeItem(lsKey); } catch(e){}
     }
     onClose();
+    // 1.623.0 (#57): the logger opens now, not when the link is next opened.
+    if (alsoLog) try { window.dispatchEvent(new Event("mc-visit-seed")); } catch(e){}
   }
   // The people who need to know are already in a thread together - that is
   // where the link came from. Hand them back to it rather than hoping they
@@ -37308,6 +37363,48 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
 
   const menu     = (data && data.menu_snapshot) || null;
   const closed   = data && data.status === "closed";
+  // 1.623.0 (MC-UX-035, #57; Chris by card, "One tap on closed order"): a guest's own order, for "Add this to my
+  // visits". Signed in, the server finds it by account; an order sent from this phone before signing in is under
+  // the device token, so ask once more with that. Nothing is saved until the guest saves the visit.
+  const [mineAlt, setMineAlt] = useState(null);
+  const ownGuest = !hostSelf && !asName && !asToken && !forOther;
+  useEffect(()=>{
+    if (!closed || !cfg || !ownGuest || (data && data.mine) || !token) return;
+    let alive = true;
+    groupFetch(cfg, code, token).then(d => { if (alive && d && d.mine) setMineAlt(d.mine); }).catch(()=>{});
+    return ()=> { alive = false; };
+    // eslint-disable-next-line
+  }, [closed, data && data.mine]);
+  const myOrder = (data && data.mine) || mineAlt;
+  const myDishes = (myOrder && !myOrder.passed && Array.isArray(myOrder.picks))
+    ? myOrder.picks.map(pk => String((pk && pk.item) || "").trim()).filter(Boolean) : [];
+  const canKeepVisit = !!(closed && ownGuest && myDishes.length);
+  function keepAsVisit(){
+    const rname = (data && data.restaurant_name) || "Restaurant";
+    const rid = uid("rest");
+    const place = { id: rid, name: rname, cuisine: "", location: "", address: "", phone: "", website: "", notes: "",
+                    favorite: false, added_date: todayISO() };
+    const snap = data && data.menu_snapshot;
+    const secs = (snap && Array.isArray(snap.sections) && !snap.quick_options) ? snap.sections : [];
+    const savedMenu = secs.length ? { menu_id: uid("menu"), label: "Menu", restaurant_id: rid, captured_date: todayISO(),
+      last_updated: todayISO(), source: "group", raw_text: "",
+      sections: secs.map(s => ({ name: (s && s.name) || "", items: ((s && s.items) || []).map(it => ({
+        name: (it && it.name) || "", description: (it && it.description) || "", price: (it && it.price) || "", tags: [] })) })) } : null;
+    const mineNm = groupNorm((myOrder && myOrder.guest_name) || "");
+    const people = [];
+    const host = String((data && data.host_name) || "").trim();
+    if (host && groupNorm(host) !== mineNm) people.push(host);
+    ((data && data.picks) || []).forEach(g => {
+      const nm = String((g && g.guest_name) || "").trim();
+      if (nm && !g.passed && groupNorm(nm) !== mineNm && people.every(x => groupNorm(x) !== groupNorm(nm))) people.push(nm);
+    });
+    const seed = { place: place, menu: savedMenu, rname: rname, people: people, dishes: myDishes,
+                   date: (data && data.created_at && localISODate(data.created_at)) || todayISO() };
+    try { localStorage.setItem("mc_logvisit_seed", JSON.stringify(seed)); } catch(e){ return; }
+    logMsg("GROUP", "closed order kept as a visit: " + myDishes.length + " dish(es), code=" + code);
+    if (onClose) onClose();
+    try { window.dispatchEvent(new Event("mc-visit-seed")); } catch(e){}
+  }
   // 1.608.0 (MC-SEC-002, Chris by card: "Anyone, until it's placed"): once the host marks the order placed,
   // guests can't add or change (the server refuses too). The host's own forms stay open.
   const hostForm = !!hostSelf || (typeof asToken === "string" && asToken.indexOf("host:") === 0);
@@ -37592,6 +37689,25 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
               : "Pick what you'd like and add it to the group order. You can change it any time until the host places it."}
       </div>)}
       {!asName && !noNotifyBar && !closed ? <GroupNotifyBar cfg={cfg} code={code} /> : null}
+      {canKeepVisit ? (
+        <div className="card go-keep" style={{margin:"0 0 16px", textAlign:"center"}}>
+          {cfg ? (<>
+            {/* Both buttons in this block: full width up to 300, 46 tall (the kit's button), border-box, so signed in and out match (Media). */}
+            <button type="button" className="btn primary" style={{width:"100%", maxWidth:300, height:46, boxSizing:"border-box"}} onClick={keepAsVisit}>
+              Add this to my visits</button>
+            <div className="tiny muted" style={{marginTop:8, textWrap:"pretty"}}>
+              Your {myDishes.length === 1 ? myDishes[0] : myDishes.length + " dishes"}, the place and its menu. Rate it if you
+              like, then Save.</div>
+          </>) : (<>
+            <div style={{fontFamily:"var(--serif)", fontWeight:400, fontSize:24, lineHeight:1.15, color:"var(--text)", marginBottom:6}}>
+              Keep this meal</div>
+            <div className="tiny muted" style={{marginBottom:12, textWrap:"pretty"}}>Sign in to add what you ordered here to your visits.</div>
+            <a className="btn primary" style={{width:"100%", maxWidth:300, height:46, boxSizing:"border-box", display:"inline-flex",
+               alignItems:"center", justifyContent:"center", textDecoration:"none"}} href={home}
+               onClick={()=> rememberAfterSignup(location.href)}>Sign in to keep it</a>
+          </>)}
+        </div>
+      ) : null}
 
       {/* 1.608.0 (MC-SEC-001): a phone that already ordered here asks before anyone sends. */}
       {whoAsk && !closed && !lockedPlaced ? (
