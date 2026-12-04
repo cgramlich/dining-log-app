@@ -45,8 +45,8 @@ find.
 
 | Figure | Value | As of |
 |---|---|---|
-| Web app | v1.622.1, live | 2026-12-04 |
-| Backend | v0.174.0, live | 2026-12-03 |
+| Web app | v1.623.0, live | 2026-12-04 |
+| Backend | v0.176.0, live | 2026-12-04 |
 | Front end | a single HTML file, ~1.41 MB, no build step | 2026-09-25 |
 | Backend | ~7,600 lines of Python (FastAPI) | 2026-09-25 |
 | Free tier | 75 AI calls + 15 Discovery lookups, lifetime | current |
