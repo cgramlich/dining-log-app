@@ -2675,7 +2675,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.621.0";
+const APP_VERSION   = "1.622.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -2701,6 +2701,7 @@ function shareBase(){ return IS_NATIVE ? PUBLIC_SITE : (location.origin + locati
 /* 1.609.0 (MC-UX-014): "Apps's order" -> "Apps' order". One rule for every possessive the app builds. */
 function possessive(name){ const n = String(name || "").trim(); return n ? n + (/s$/i.test(n) ? "'" : "'s") : n; }
 /* 1.609.0 (MC-UX-021): 8.25% showed as "8.3%". Two decimals, trailing zeros dropped. */
+function pctWhole(part, whole){ return whole > 0 ? String(Math.round(part / whole * 1000) / 10) : "0"; }
 function pctOf(part, whole){ return whole > 0 ? String(Math.round(part / whole * 10000) / 100) : "0"; }
 function usernameNudgeKey(cfg){ return "dininglog_username_nudge:" + ((cfg && cfg.userId) || ""); }
 function limit402Message(detail, kind){
@@ -4640,7 +4641,8 @@ change your mind, and your taps are kept. The summary starts by saying which you
 There are **Tax** and **Tip** fields - each can be a dollar amount or a percent -
 and the **Total** updates as you go, or you can type your own to hard-code it. A
 scanned check keeps its printed total, and a tip you add goes on top of it, since
-most checks are printed before the tip. Not sure what to tip? Tap **Recommend a
+most checks are printed before the tip. A percent tip is of the whole check before tax, so dishes the scan missed count too.
+Entering it by hand with no dishes? Type the check's total, and the tip goes on top of it. Not sure what to tip? Tap **Recommend a
 tip** under those fields and the app suggests what to add for okay, good and great
 service, each with the total it makes. It weighs the kind of place, where it is,
 and what you had (a pricey bottle of wine does not always need the full rate), says
@@ -25831,6 +25833,8 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
     setTax(""); setTaxMode("$"); setTip(""); setTipMode("$"); setRtotal(""); setScanAnchor(null);
     setSplit(null); setErrMsg("");
     setSvcCents(0); setTipRec(null); setTipRecErr(""); setDisc("");
+    // 1.622.0 (MC-UX-034 leftover): a new check asks "How are you splitting?" again, and leaves no fee or slip behind.
+    setMode(null); setFee(""); setFeeOpen(false); setDiscOpen(false); setScanSub(0); setTotalsOnly(false);
     setStep("pick");
   }
 
@@ -25923,29 +25927,13 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   // 1.608.0 (MC-TECH-002): a comp or discount comes off before tax (restaurants tax the discounted bill).
   const discCents = Math.max(0, Math.min(subtotalCents, Math.round((Number(disc)||0)*100)));
   const netSubCents = subtotalCents - discCents;
-  // Tax and tip each in $ or %. Tax percent is of the items after any discount; tip percent of the items.
+  // Tax and tip each in $ or %. Tax percent is of the items after any discount; the tip's base is below.
   const taxCents = Math.max(0, taxMode === "%"
     ? Math.round(netSubCents * (Number(tax)||0) / 100)
     : Math.round((Number(tax)||0)*100));
-  const tipCents = Math.max(0, tipMode === "%"
-    ? Math.round(subtotalCents * (Number(tip)||0) / 100)
-    : Math.round((Number(tip)||0)*100));
   const feeCents = Math.max(0, Math.round((Number(fee)||0)*100));
-  const computedGrandCents = netSubCents + taxCents + feeCents + tipCents;
-  const computedGrandStr = (computedGrandCents/100).toFixed(2);
   // rtotal is the hard-coded override; blank means "use the calculated total".
-  // A scanned total moves with the tip: printed total, plus whatever the tip
-  // now is beyond the tip the check already held (see scanAnchor).
   const printedCents = Math.round((Number(rtotal)||0)*100);
-  const tipOnTopCents = (scanAnchor && printedCents > 0) ? (tipCents - (scanAnchor.tipCents || 0)) : 0;
-  const overrideCents = printedCents + tipOnTopCents;
-  const overriding = rtotal !== "" && overrideCents > 0;
-  const grandPreview = overriding ? Math.max(netSubCents, overrideCents) : computedGrandCents;
-  const canSplit = people.length >= 2 && grandPreview > 0 && !!mode;
-  // The question shows once there are two people and nothing is chosen yet; everything below waits for it.
-  const needChoice = !mode && people.length >= 2;
-  // 1.612.0 (MC-TECH-007, Gloria's $0.00): a check comped in full has nothing to split; say so.
-  const comped = subtotalCents > 0 && grandPreview === 0;
   // 1.612.0 (MC-TECH-008): the printed subtotal is more than the dishes read, so some dishes were missed.
   // 1.613.1 (MC-TECH-008 retest, Gloria's: the subtotal wasn't read, so no note, and the card offered "Use $59.47
   // instead" against a $294.89 check). With no printed subtotal, the scanned total less the tip it holds, tax and fees,
@@ -25955,6 +25943,39 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   const missingCents = totalsOnly ? 0
     : missingBySub ? scanSub - subtotalCents
     : (scanAnchor && printedCents > 0 && rtotal !== "") ? printedCents - shownSoFarCents : 0;
+  // 1.622.0 (MC-TECH-013): entered by hand with no dish prices, the figure in Total is the check before the tip, and
+  // the tip goes on top of it. Before, a 20% tip was 20% of $0 and the summary called the whole check "Tax and tip".
+  const handTotal = !scanAnchor && !totalsOnly && subtotalCents === 0 && rtotal !== "" && printedCents > 0;
+  // 1.622.0 (MC-TECH-011, Gloria's): a percent tip is of the whole check before tax. Dishes the scan missed count
+  // (the gap the note above shows), and with no dishes the hand-typed check is the base. Road not taken: the dishes
+  // read alone, which made 20% of a $272.42 check $8.40.
+  // A hand-typed check usually has the tax in it: with Tax filled in, the tip is of the check less the tax ($ as typed;
+  // a percent is taken back out of the check, 8.25% of a $108.25 check is $8.25). Media's check, 1.622.0.
+  const handTaxCents = !handTotal ? 0 : taxMode === "%"
+    ? Math.max(0, Math.round(printedCents - printedCents / (1 + (Number(tax)||0) / 100)))
+    : Math.max(0, Math.min(printedCents, Math.round((Number(tax)||0)*100)));
+  const tipBaseCents = handTotal ? printedCents - handTaxCents : subtotalCents + (missingCents > 100 ? missingCents : 0);
+  // What the tip hint says it's "on": the check's subtotal, the dishes with the gap, or the hand-typed check.
+  const tipBaseWord = handTotal ? (handTaxCents > 0 ? money(tipBaseCents) + " before tax" : "the " + money(tipBaseCents) + " check")
+    : missingBySub ? "the " + money(tipBaseCents) + " subtotal" : money(tipBaseCents) + " of dishes";
+  const tipCents = Math.max(0, tipMode === "%"
+    ? Math.round(tipBaseCents * (Number(tip)||0) / 100)
+    : Math.round((Number(tip)||0)*100));
+  const computedGrandCents = netSubCents + taxCents + feeCents + tipCents;
+  const computedGrandStr = (computedGrandCents/100).toFixed(2);
+  // A scanned total moves with the tip: printed total, plus whatever the tip now is beyond the tip the check
+  // already held (see scanAnchor). A hand-typed check with no dishes takes the whole tip on top.
+  const tipOnTopCents = (scanAnchor && printedCents > 0) ? (tipCents - (scanAnchor.tipCents || 0))
+    : handTotal ? tipCents : 0;
+  const overrideCents = printedCents + tipOnTopCents;
+  const overriding = rtotal !== "" && overrideCents > 0;
+  const grandPreview = overriding ? Math.max(netSubCents, overrideCents) : computedGrandCents;
+  const canSplit = people.length >= 2 && grandPreview > 0 && !!mode;
+  // The question shows once there are two people and nothing is chosen yet; everything below waits for it.
+  const needChoice = !mode && people.length >= 2;
+  // 1.612.0 (MC-TECH-007, Gloria's $0.00): a check comped in full has nothing to split; say so.
+  const comped = subtotalCents > 0 && grandPreview === 0;
+  const evenLines = lines.filter(l => (l.name || "").trim() || String(l.price || "").trim());
   // Evenly or by item: the one place a split is worked out.
   function runSplit(){
     return mode === "even"
@@ -25967,7 +25988,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   // when a receipt total anchors the split (overriding) - e.g. a price the scan
   // couldn't read. It's still split across everyone (it's part of the bill),
   // but it's shown so it isn't mistaken for tip. Shrinks to $0 as gaps are fixed.
-  const unaccountedCents = overriding
+  const unaccountedCents = (overriding && !handTotal)
     ? Math.max(0, grandPreview - netSubCents - taxCents - feeCents - tipCents) : 0;
   // Double-count guard: items should never exceed the receipt total. If they do
   // (by >5%), the same receipt was likely scanned twice. Live, so it clears when
@@ -25988,12 +26009,15 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
       const rec = await recommendTip(config, {
         place: placeForTip(), people: people.length,
         lines: lines.map(l => ({ name: (l.name || "").trim(), qty: Math.max(1, parseInt(l.qty, 10) || 1),
-                                 priceCents: Math.max(0, Math.round((Number(l.price) || 0) * 100)) })),
-        subtotalCents: subtotalCents, taxCents: taxCents, svcCents: svcCents,
+                                 priceCents: Math.max(0, Math.round((Number(l.price) || 0) * 100)) }))
+          // 1.622.0 (MC-TECH-011): dishes the scan missed are on the check, so the range counts them too.
+          .concat(tipBaseCents > subtotalCents ? [{ name: "Other dishes on the check (not read)", qty: 1,
+                                                    priceCents: tipBaseCents - subtotalCents }] : []),
+        subtotalCents: tipBaseCents, taxCents: taxCents, svcCents: svcCents,
         // A tip already written on a scanned slip (the scan's tip less the charge).
         writtenTipCents: scanAnchor ? Math.max(0, scanAnchor.tipCents || 0) : 0,
       });
-      setTipRec(Object.assign({ forCents: subtotalCents }, rec));
+      setTipRec(Object.assign({ forCents: tipBaseCents }, rec));
     } catch(err){
       setTipRecErr(err.message || "Couldn't get a suggestion. Try again.");
     } finally { setTipRecBusy(false); }
@@ -26266,7 +26290,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
             ? <button className="x" onClick={shareSplit}>Share</button>
             : step === "edit"
               ? <button className="x" onClick={doSplit} disabled={!canSplit}
-                  style={{opacity: canSplit ? 1 : 0.4}}>{(split || initialSplit) ? "Update" : "Split"}</button>
+                  style={{opacity: canSplit ? 1 : 0.4}}>{initialSplit ? "Update" : "Split"}</button>
               : null}
           {onHome && (
             <button className="x" onClick={goHomeSplit} aria-label="Home" title="Home">
@@ -26437,16 +26461,19 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
                     </div>
                   </div>
                 ) : null}
+                {/* 1.622.0 (MC-TECH-013): only lines with something typed; Enter by hand starts with a blank one. */}
+                {evenLines.length ? (
                 <div className="sp-even">
-                  <div className="t">{lines.length === 1 ? "1 item" : lines.length + " items"}
-                    {lines.length ? <span>{lines.slice(0, 3).map(l => (l.name || "Item").trim()).join(", ")
-                      + (lines.length > 3 ? " and " + (lines.length - 3) + " more" : "")}</span> : null}</div>
-                  {lines.length ? <button type="button" className="lnk" onClick={()=> setShowEvenItems(s => !s)}>
-                    {showEvenItems ? "Hide items" : "Show items"}</button> : null}
+                  <div className="t">{evenLines.length === 1 ? "1 item" : evenLines.length + " items"}
+                    <span>{evenLines.slice(0, 3).map(l => (l.name || "Item").trim()).join(", ")
+                      + (evenLines.length > 3 ? " and " + (evenLines.length - 3) + " more" : "")}</span></div>
+                  <button type="button" className="lnk" onClick={()=> setShowEvenItems(s => !s)}>
+                    {showEvenItems ? "Hide items" : "Show items"}</button>
                 </div>
-                {showEvenItems ? (
+                ) : null}
+                {showEvenItems && evenLines.length ? (
                   <div className="sp-items">
-                    {lines.map(l => (
+                    {evenLines.map(l => (
                       <div key={l.id}><span>{(l.name || "Item").trim()}</span>
                         <span>{l.price !== "" ? money(Math.round((Number(l.price) || 0) * 100)) : ""}</span></div>
                     ))}
@@ -26557,7 +26584,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
                   </div>
                 </div>
                 {taxMode==="%" && (Number(tax)||0)>0 &&
-                  <div className="tiny faint" style={{marginTop:5}}>= {money(taxCents)}</div>}
+                  <div className="tiny faint" style={{marginTop:5}}>= {money(handTotal ? handTaxCents : taxCents)}</div>}
                 {taxMode==="$" && taxCents>0 && subtotalCents>0 && !(missingCents > 100) &&
                   <div className="tiny faint" style={{marginTop:5}}>= {pctOf(taxCents, netSubCents)}%</div>}
               </label>
@@ -26574,9 +26601,10 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
                   </div>
                 </div>
                 {tipMode==="%" && (Number(tip)||0)>0 &&
-                  <div className="tiny faint" style={{marginTop:5}}>= {money(tipCents)}</div>}
-                {tipMode==="$" && tipCents>0 && subtotalCents>0 && !(missingCents > 100) &&
-                  <div className="tiny faint" style={{marginTop:5}}>= {pctOf(tipCents, subtotalCents)}%</div>}
+                  <div className="tiny faint" style={{marginTop:5, textWrap:"balance"}}>= {money(tipCents)}
+                    {tipBaseCents !== subtotalCents ? " on " + tipBaseWord : ""}</div>}
+                {tipMode==="$" && tipCents>0 && tipBaseCents>0 &&
+                  <div className="tiny faint" style={{marginTop:5}}>= {pctWhole(tipCents, tipBaseCents)}%</div>}
               </label>
             </div>
             {/* 1.608.0 (MC-TECH-002): a comp or discount on the check, filled from the scan or typed. */}
@@ -26631,7 +26659,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
                       const amt = tipRec[k];
                       const fieldCents = Math.round(amt * 100);
                       const on = tipMode === "$" && tipCents === fieldCents;
-                      const pct = Math.round(amt * 10000 / subtotalCents);
+                      const pct = Math.round(amt * 10000 / tipBaseCents);
                       return (
                         <button key={k} type="button" className={"tip-opt" + (on ? " on" : "")} aria-pressed={on}
                           onClick={()=> applyTip(amt)}>
@@ -26648,7 +26676,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
                     </ul>
                   ) : null}
                   <div className="tiny faint" style={{marginTop:8}}>
-                    {tipRec.forCents !== subtotalCents
+                    {tipRec.forCents !== tipBaseCents
                       ? "The items changed since this was worked out. "
                       : "Worked out on " + money(tipRec.forCents) + " before tax. Tap one to use it. "}
                     <button type="button" className="tiny" disabled={tipRecBusy} onClick={askTip}
@@ -26670,12 +26698,12 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
               )
             ) : null}
             <label className="fld" style={{marginTop:12,marginBottom:0}}>
-              <span className="lbl">Total</span>
+              <span className="lbl">{(!scanAnchor && !totalsOnly && subtotalCents === 0) ? "Check total, before the tip" : "Total"}</span>
               <ClearInput value={overriding ? (scanAnchor ? (overrideCents/100).toFixed(2) : rtotal) : computedGrandStr}
                 placeholder="0.00" inputMode="decimal"
                 onChange={e=>{ setRtotal(e.target.value); setScanAnchor(null); }} />
             </label>
-            {scanAnchor && overriding && tipOnTopCents > 0 && !(scanAnchor.tipCents > 0) ? (
+            {((scanAnchor && overriding && !(scanAnchor.tipCents > 0)) || handTotal) && tipOnTopCents > 0 ? (
               <div className="tiny faint" style={{marginTop:6}}>
                 The check's {money(printedCents)}, plus your {money(tipOnTopCents)} tip.
               </div>
@@ -26683,7 +26711,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
             {/* The total on screen is a figure you entered or scanned, and the
                 items plus tax and tip say something else. Editing the tip and
                 seeing nothing move is the confusing case this exists for. */}
-            {overriding && Math.abs(overrideCents - computedGrandCents) >= 1 && computedGrandCents > 0 && !(missingCents > 100) ? (
+            {overriding && !handTotal && Math.abs(overrideCents - computedGrandCents) >= 1 && computedGrandCents > 0 && !(missingCents > 100) ? (
               <div className="card" style={{margin:"8px 0 0", padding:"10px 12px",
                    border:"1px solid rgba(var(--accent-rgb),0.35)"}}>
                 <div className="small" style={{marginBottom:8}}>
@@ -26729,7 +26757,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
             <button className={"btn" + ((fromVisit && onSaveToVisit) ? " primary" : "")} style={{marginTop:14}}
               disabled={!canSplit} onClick={(fromVisit && onSaveToVisit) ? saveToVisitAndShow : doSplit}>
               {(fromVisit && onSaveToVisit) ? "Save split"
-                : (split ? "Update the split" : "See the split summary")}
+                : (initialSplit ? "Update the split" : "See the split summary")}
             </button>
             {!canSplit && <div className="tiny faint spl-why" style={{textAlign:"center",marginTop:8}}>
               {people.length < 2 ? "Add at least two people to split."
@@ -26815,17 +26843,17 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
               {(tipCents>0 || taxCents>0 || (overriding && split.overageCents>0)) && (
                 <div style={{borderTop:"1px solid var(--line-soft)",marginTop:2,paddingTop:4}}>
                   <div style={{display:"flex",justifyContent:"space-between",padding:"4px 2px",fontSize:"13.5px",color:"var(--text-dim)"}}>
-                    <span>Items</span><span>{money(subtotalCents)}</span></div>
+                    <span>{handTotal ? "Check" : "Items"}</span><span>{money(handTotal ? printedCents : subtotalCents)}</span></div>
                   {!overriding && taxCents>0 && (
                     <div style={{display:"flex",justifyContent:"space-between",padding:"4px 2px",fontSize:"13.5px",color:"var(--text-dim)"}}>
                       <span>Tax</span><span>{money(taxCents)}</span></div>)}
                   {!overriding && feeCents>0 && (
                     <div style={{display:"flex",justifyContent:"space-between",padding:"4px 2px",fontSize:"13.5px",color:"var(--text-dim)"}}>
                       <span>Service charge and fees</span><span>{money(feeCents)}</span></div>)}
-                  {!overriding && tipCents>0 && (
+                  {(!overriding || handTotal) && tipCents>0 && (
                     <div style={{display:"flex",justifyContent:"space-between",padding:"4px 2px",fontSize:"13.5px",color:"var(--text-dim)"}}>
-                      <span>Tip{subtotalCents>0 ? " · " + (tipCents/subtotalCents*100).toFixed(1) + "%" : ""}</span><span>{money(tipCents)}</span></div>)}
-                  {overriding && split.overageCents>0 && (
+                      <span>Tip{tipBaseCents>0 ? " · " + pctWhole(tipCents, tipBaseCents) + "%" : ""}</span><span>{money(tipCents)}</span></div>)}
+                  {overriding && !handTotal && split.overageCents>0 && (
                     <div style={{display:"flex",justifyContent:"space-between",padding:"4px 2px",fontSize:"13.5px",color:"var(--text-dim)"}}>
                       <span>{feeCents > 0 ? "Tax, fees and tip" : "Tax and tip"}</span><span>{money(split.overageCents)}</span></div>)}
                 </div>
