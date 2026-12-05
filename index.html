@@ -1863,6 +1863,8 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .mitem-tap{cursor:pointer; border-radius:8px; -webkit-tap-highlight-color:transparent;}
     .mitem-tap:active{background:var(--bg-2);}
     .mitem-tap:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+    /* 1.628.1 (Media's check of 1.627.0): the vote's duration chips showed the browser's blue focus ring. */
+    .vote-mins:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
     .mitem-grid{display:grid; grid-template-columns:minmax(0,1fr) 78px; gap:12px; align-items:start;}
     .mitem-pic{display:flex; flex-direction:column; align-items:center; gap:4px; padding-top:2px;}
     .mitem-sq{width:78px; height:78px; border-radius:12px; overflow:hidden; border:1px solid var(--line-soft); background:var(--surface-2);}
@@ -2675,7 +2677,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.628.0";
+const APP_VERSION   = "1.628.1";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -36951,8 +36953,8 @@ function VoteStart({cfg, profile, restaurants, visits, onClose, onStarted, onOpe
 
           <div className="muted" style={{marginBottom:12}}>
             Put a few places up and send one link. Everyone ticks the ones they
-            would be happy with - no app, no account - and the place most people
-            can live with wins.
+            would be happy with, and the place most people can live with wins.
+            Nobody needs the app or an account.
           </div>
 
           {/* What you have picked, pinned. The ballot is the thing being built,
@@ -37101,7 +37103,7 @@ function VoteStart({cfg, profile, restaurants, visits, onClose, onStarted, onOpe
           <label className="fld"><span className="lbl">How long do people have?</span>
             <div className="chips">
               {[15,30,60,180].map(m => (
-                <span key={m} className={"chip pick" + (mins === m ? " on" : "")}
+                <span key={m} className={"chip pick vote-mins" + (mins === m ? " on" : "")}
                   role="button" tabIndex={0} aria-pressed={mins === m}
                   onKeyDown={e=>{ if (e.key === "Enter" || e.key === " "){ e.preventDefault(); setMins(m); } }}
                   onClick={()=> setMins(m)}>
@@ -37208,6 +37210,8 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
   const baseRef = useRef(undefined);
   const [drawing,setDrawing] = useState(false);
   const [confirmClose,setConfirmClose] = useState(false);
+  // 1.628.1 (Media): news, not an error. A ballot changed on another screen is shown in ink, not danger red.
+  const [notice,setNotice] = useState("");
 
   async function load(){
     try {
@@ -37259,14 +37263,14 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
 
   function toggle(id){
     if (isShut) return;
-    editingRef.current = true;
+    editingRef.current = true; setNotice("");
     setApproved(a => a.indexOf(id) !== -1 ? a.filter(x => x !== id) : a.concat([id]));
   }
   async function send(){
     const nm = (name || "").trim();
     if (!nm){ setErr("Add your name so the host knows who voted."); return; }
     if (!approved.length){ setErr("Tick at least one place that works for you."); return; }   // #90 item 6
-    setBusy(true); setErr("");
+    setBusy(true); setErr(""); setNotice("");
     try {
       if (!cfg){ try { localStorage.setItem("dininglog_guest_name", nm); } catch(e){} }
       await voteBallot(cfg, code, nm, token, approved, baseRef.current);
@@ -37275,8 +37279,11 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
       await load();
     } catch(e){
       // #89: changed on another screen. Show what is saved now (load first: it clears the error line), then say why.
-      if (e.status === 409){ editingRef.current = false; await load(); }
-      setErr(e.message || "Could not save your vote.");
+      // The button says Update my vote, so the line ends "update it" (Media), in the app's own words.
+      if (e.status === 409){
+        editingRef.current = false; await load();
+        setNotice("Your vote was changed on another screen. Here it is now: check it, then update it.");
+      } else setErr(e.message || "Could not save your vote.");
     }
     setBusy(false);
   }
@@ -37303,7 +37310,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
           <button className="btn ghost sm" onClick={()=>{ setErr(""); load(); }}>Try again</button>
           {/* Drops the ?v= code, so a refresh lands in the app rather than
               back on this same message. */}
-          <a className="btn primary sm" href={location.origin + location.pathname}>
+          <a className="btn primary sm" style={{textDecoration:"none"}} href={location.origin + location.pathname}>
             Open MenuCaptain
           </a>
         </div>
@@ -37330,7 +37337,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
 
         {!isShut ? (
           <div className="tiny faint" style={{marginTop:10}}>
-            Tick everywhere you would be happy to go - as many as you like.
+            Tick everywhere you would be happy to go, as many as you like.
             {data.closes_at ? "  " + voteTimeLeft(data.closes_at) + "." : ""}
           </div>
         ) : (
@@ -37413,12 +37420,14 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
                 placeholder="So the host knows who voted" />
             </label>
             {err ? <div className="small" style={{color:"var(--danger)", marginBottom:8}}>{err}</div> : null}
+            {notice ? <div className="small" style={{marginBottom:8}}>{notice}</div> : null}
             <button className="btn primary" style={{width:"100%"}} disabled={busy} onClick={send}>
               {busy ? <span className="spin" /> : (sent ? "Update my vote" : "Send my vote")}
             </button>
             {sent ? (
               <div className="tiny faint" style={{marginTop:8, textAlign:"center"}}>
-                Vote saved. Change it any time before it closes.
+                {/* Media: "Vote saved" under a red "Tick at least one place" read as two answers. */}
+                {err ? "Your last vote still counts." : "Vote saved. Change it any time before it closes."}
               </div>
             ) : null}
           </div>
@@ -37443,7 +37452,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
         ) : null}
         {isShut && !data.winner && (data.tied || []).length ? (
           <div className="card" style={{marginTop:16, padding:"12px 14px"}}>
-            <div className="small" style={{fontWeight:600, marginBottom:4}}>It is a tie</div>
+            <div className="small" style={{fontWeight:600, marginBottom:4}}>It's a tie</div>
             <div className="tiny faint">{(data.tied || []).join("  ·  ")}</div>
             {cfg && onClose ? (
               <button className="btn primary" style={{width:"100%", marginTop:10}} disabled={drawing} onClick={drawNow}>
@@ -37465,12 +37474,17 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
         {/* ---- host controls ---- */}
         {cfg && onClose ? (
           <div style={{marginTop:18, borderTop:"1px solid var(--line-soft)", paddingTop:14}}>
+            {/* 1.628.1 (Media): a question on a button, with Done under it, read like two answers. The fact goes on
+                a dim line above; the button just says what it does. */}
+            {!isShut && confirmClose ? (
+              <div className="tiny faint" style={{marginBottom:8, textAlign:"center"}}>
+                {data.voted === 0 ? "Nobody has voted yet." : "Only 1 person has voted so far."}
+              </div>
+            ) : null}
             {!isShut ? (
               <button className="btn" style={{width:"100%", marginBottom:8}}
                 disabled={closing} onClick={closeNow}>
-                {closing ? <span className="spin" /> : (confirmClose
-                  ? (data.voted === 0 ? "Nobody has voted yet. Close anyway?" : "Only 1 person has voted. Close anyway?")
-                  : "Close voting now")}
+                {closing ? <span className="spin" /> : (confirmClose ? "Close anyway" : "Close voting now")}
               </button>
             ) : null}
             <button className="btn ghost" style={{width:"100%"}} onClick={onClose}>Done</button>
