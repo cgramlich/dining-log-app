@@ -2675,7 +2675,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.624.0";
+const APP_VERSION   = "1.625.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -3056,6 +3056,25 @@ async function placesNearby(cfg, body){
     throw err;
   }
   return data;   // { places:[...], cached }
+}
+
+// 1.625.0 (MC-TECH-014): Near me with price / 4-star+ / Top rated searches the
+// WHOLE radius at Google (up to 60 places) instead of filtering the 20 nearest
+// here. Same place shape as placesNearby, plus `capped` when Google hit 60.
+async function placesNearbyFiltered(cfg, body){
+  const headers = await authHeaders(cfg);
+  headers["Content-Type"] = "application/json";
+  const res = await fetch(apiBase(cfg) + "/api/places/nearby-filtered", {
+    method:"POST", headers, body:JSON.stringify(body),
+  });
+  const data = await res.json().catch(()=> ({}));
+  if (!res.ok){
+    const err = new Error(data.detail || ("nearby-filtered failed (" + res.status + ")"));
+    err.status = res.status; err.detail = data.detail || "";
+    logMsg("PLACES","nearby-filtered HTTP " + res.status + ": " + (data.detail || ""));
+    throw err;
+  }
+  return data;   // { places:[...], cached, capped }
 }
 
 // Pull the display-only Google meta (rating / review count / price) off a Places
@@ -27149,6 +27168,21 @@ function withinChosenRadius(withDist, meters){
   return { list: withDist.slice(0, 8),
     note: withDist.length ? ("Nothing within " + radiusLabelFor(meters) + " - showing the nearest spots.") : "" };
 }
+// The "No matches" line names only the filters that are actually ON (1.625.0,
+// MC-TECH-014: it used to suggest 4-star+ even when 4-star+ was off, and never
+// mentioned price). Plain words, no project terms.
+function nearMeEmptyHint(o){
+  // The chips narrowed the old list to nothing, but the radius hasn't been
+  // searched with them yet: that's the fix, so say only that.
+  if (o.haveResults && o.dirty) return "Tap Update results to search the whole radius with these filters.";
+  const on = [];
+  if (o.pricePicked) on.push(o.pricePicked >= 4 ? "turning off the price buttons" : "more price levels");
+  if (o.minStars > 0) on.push("turning off 4-star+");
+  if (o.hideSaved) on.push("turning off Hide saved");
+  if (!on.length) return "Try a wider radius or a different type.";
+  const list = on.length === 1 ? on[0] : on.slice(0, -1).join(", ") + " or " + on[on.length - 1];
+  return "Try " + list + ", or a wider radius.";
+}
 // Type chips -> Google includedTypes. The relay applies NO default, so even
 // "All food" must send a food-type set or non-food places leak in.
 const NEARME_TYPES = [
@@ -27358,6 +27392,15 @@ function NearMeView({ cfg, restaurants, visits, onOpenRestaurant, onAddPlace, on
   const [hideSaved, setHideSaved]   = useState(false);    // hide places already in my list
   const [searchQ, setSearchQ]       = useState("");       // "search a restaurant near me" box
   const [searchMode, setSearchMode] = useState(false);    // current results came from a text search
+  const [wideSearch, setWideSearch] = useState(null);     // null | { capped } : last results searched the whole radius
+  // RULE (1.625.0, MC-TECH-014, Chris by card): price, 4-star+ and Top rated are
+  // answered by Google over the WHOLE radius (one member search, up to 60
+  // places). Without them, plain browsing keeps the single cheaper Nearby call.
+  // The in-phone refine below still runs, so a chip narrows the list at once;
+  // the main button then says "Update results" to search the radius properly.
+  const pricePickedNums = [1,2,3,4].filter(n => priceSel[n]);
+  const needsWide = pricePickedNums.length > 0 || minStars > 0 || nearSort === "rated";
+  const wideSig = needsWide ? (pricePickedNums.join("") + "|" + minStars + "|" + (nearSort === "rated" ? "r" : "")) : "";
   // "Can't decide?" - a taste-aware pick over the spots already fetched.
   const [pick, setPick]       = useState(null);   // null | "" | { place, name, reason, mood }
   const [pickBusy, setPickBusy] = useState(false);
@@ -27451,8 +27494,20 @@ function NearMeView({ cfg, restaurants, visits, onOpenRestaurant, onAddPlace, on
       included_types: cdef ? [cdef.type] : tdef.types, max_results:20,
       rank:"DISTANCE",   // nearest 20, so a close-but-modest place isn't crowded out
     };
+    // Wide search: ONE Google type (Text Search takes one), the chip's words as
+    // the query. "All food" sends no type; the server keeps food places only.
+    const WIDE_VENUE = { all:[null,"restaurant"], rest:["restaurant","restaurant"],
+      cafe:["cafe","cafe"], bar:["bar","bar"], bakery:["bakery","bakery"] };
+    const wv = WIDE_VENUE[tdef.key] || WIDE_VENUE.all;
+    const wideBody = {
+      lat:center.lat, lng:center.lng, radius_m:radius, open_now:openNow,
+      included_type: cdef ? cdef.type : wv[0],
+      query: cdef ? (cdef.label + (/_restaurant$/.test(cdef.type) ? " restaurant" : "")) : wv[1],
+      price_levels: pricePickedNums, min_rating: minStars || null,
+      rank: nearSort === "dist" ? "DISTANCE" : "RELEVANCE",
+    };
     try {
-      const data = await placesNearby(cfg, body);
+      const data = needsWide ? await placesNearbyFiltered(cfg, wideBody) : await placesNearby(cfg, body);
       const raw = (data.places || []).filter(p => p.business_status !== "CLOSED_PERMANENTLY");
       const distFrom = userLoc || center;
       // _idx preserves Google's order (popularity) for the "Popular" sort.
@@ -27462,10 +27517,12 @@ function NearMeView({ cfg, restaurants, visits, onOpenRestaurant, onAddPlace, on
       })).sort((a,b)=> (a._dist==null?1e9:a._dist) - (b._dist==null?1e9:b._dist));
       { const rr = withinChosenRadius(withDist, radius); setResults(rr.list); setRadiusNote(rr.note); }
       setSearchMode(false);
+      setWideSearch(needsWide ? { capped: !!data.capped } : null);
       setSearchCenter(center);
       setFetchedAt(Date.now());
-      setLastSearch({ radiusM, typeKey, cuisineKey, openNow });
-      logMsg("PLACES", "nearby returned " + withDist.length + " (cached=" + (data.cached?"y":"n") + ")");
+      setLastSearch({ radiusM, typeKey, cuisineKey, openNow, wideSig });
+      logMsg("PLACES", (needsWide ? "nearby-filtered" : "nearby") + " returned " + withDist.length
+        + " (cached=" + (data.cached?"y":"n") + (needsWide ? ", filters=" + wideSig : "") + ")");
     } catch(err){
       const e = mapPlacesError(err);
       setError(e);
@@ -27619,7 +27676,8 @@ function NearMeView({ cfg, restaurants, visits, onOpenRestaurant, onAddPlace, on
     || lastSearch.radiusM !== radiusM
     || lastSearch.typeKey !== typeKey
     || lastSearch.cuisineKey !== cuisineKey
-    || lastSearch.openNow !== openNow;
+    || lastSearch.openNow !== openNow
+    || (lastSearch.wideSig || "") !== wideSig;   // price / 4-star+ / Top rated changed: search the radius again
   const hasQuery = !!searchQ.trim();
   // ONE primary action: if you've typed a name, the big button searches for that
   // name (so it can never silently ignore what you typed); otherwise it runs the
@@ -27821,10 +27879,19 @@ function NearMeView({ cfg, restaurants, visits, onOpenRestaurant, onAddPlace, on
         {/* Truncation hint: Google's nearby search returns at most 20, ranked by
             prominence. In a busy area a specific place can fall outside that 20
             no matter how you sort - point the user to the fixes. */}
-        {geoState === "ok" && !loading && !searchMode && results.length >= 20 && (
+        {geoState === "ok" && !loading && !searchMode && !wideSearch && results.length >= 20 && (
           <div className="tiny faint" style={{padding:"0 14px 8px", lineHeight:1.45}}>
             Showing the 20 nearest matches (Google's cap). Something farther out may be
             missing - narrow the radius or type its name in Search above.
+          </div>
+        )}
+        {/* 1.625.0: a wide search covered the whole radius; say so, and name the
+            cap only when Google actually stopped at 60. */}
+        {geoState === "ok" && !loading && !searchMode && wideSearch && results.length > 0 && !dirty && (
+          <div className="tiny faint" style={{padding:"0 14px 8px", lineHeight:1.45}}>
+            {wideSearch.capped
+              ? "Searched all of " + radiusLabelFor(radiusM) + ": showing the first 60 matches (Google's cap). A smaller radius finds the rest."
+              : "Searched all of " + radiusLabelFor(radiusM) + " for your filters."}
           </div>
         )}
 
@@ -27847,7 +27914,8 @@ function NearMeView({ cfg, restaurants, visits, onOpenRestaurant, onAddPlace, on
           {!loading && view === "list" && fetchedAt && !shown.length && !error && (
             <div className="empty" style={{padding:"30px 22px"}}>
               <div className="big">{results.length ? "No matches" : "Nothing found here"}</div>
-              <div>{results.length ? "Try turning off 4-star+ or switching to Closest." : "Try a wider radius or a different type."}</div>
+              <div>{nearMeEmptyHint({ haveResults: !!results.length, dirty,
+                     minStars, pricePicked: pricePickedNums.length, hideSaved })}</div>
             </div>
           )}
 
