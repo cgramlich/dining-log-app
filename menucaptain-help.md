@@ -1240,6 +1240,12 @@ result appears when the vote closes, which happens on its own after the time you
 set, or when you tap to close it early. If two or more places tie for the most
 ticks, you can draw one at random, and everyone sees the same winner.
 
+**Getting back to your vote.** You don't need to keep the link. While a vote you
+started is running, it shows on the brass banner at the top of **Home** with how
+many have voted and when it closes; tap **Open the vote**. And **Eating with
+people?** lists **Your votes** from the last two weeks, running or closed, with
+the winner or the tie, so you can open any of them again.
+
 **Fair to everyone, not convenient for you.** If you are not all starting from
 the same place, you can enter everyone's postcodes and the app will suggest
 places that split the travel, rather than the ones nearest whoever happened to

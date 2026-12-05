@@ -2675,7 +2675,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.627.0";
+const APP_VERSION   = "1.628.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -4634,6 +4634,12 @@ late voters would follow the leader and one early tick would steer dinner. The
 result appears when the vote closes, which happens on its own after the time you
 set, or when you tap to close it early. If two or more places tie for the most
 ticks, you can draw one at random, and everyone sees the same winner.
+
+**Getting back to your vote.** You don't need to keep the link. While a vote you
+started is running, it shows on the brass banner at the top of **Home** with how
+many have voted and when it closes; tap **Open the vote**. And **Eating with
+people?** lists **Your votes** from the last two weeks, running or closed, with
+the winner or the tie, so you can open any of them again.
 
 **Fair to everyone, not convenient for you.** If you are not all starting from
 the same place, you can enter everyone's postcodes and the app will suggest
@@ -10077,25 +10083,33 @@ async function pickNearbySpot(cfg, candidates, taste, mood){
     if (c.distMi != null) bits.push(c.distMi.toFixed(1) + " mi");
     return bits.join(" - ");
   }).join("\n");
+  // #88 (1.628.0): the taste lines come from the diner's saved places, NOT from this request. The old prompt let the
+  // model say "Nothing nearby is BBQ or Mexican" when a Date night pick missed their usual cuisines, which reads as
+  // criteria the diner never chose. Now the vibe leads, taste only breaks ties, and the reason never names what the
+  // list lacks. The road not taken: dropping taste altogether; with no vibe it is still the best signal we have.
   let tasteStr = "";
-  if (taste && taste.cuisines && taste.cuisines.length) tasteStr += "Cuisines they gravitate to: " + taste.cuisines.join(", ") + ".\n";
-  if (taste && taste.loved && taste.loved.length)       tasteStr += "Dishes they've loved elsewhere: " + taste.loved.join(", ") + ".\n";
+  if (taste && taste.cuisines && taste.cuisines.length) tasteStr += "Cuisines they often save (background, not a request): " + taste.cuisines.join(", ") + ".\n";
+  if (taste && taste.loved && taste.loved.length)       tasteStr += "Dishes they've loved elsewhere (background): " + taste.loved.join(", ") + ".\n";
   const prompt =
     "A diner near these spots can't decide where to eat right now. Pick the ONE " +
     "they'd most enjoy.\n\n" +
     "Rules:\n" +
     "- Choose exactly one spot from the list below.\n" +
     "- FIRST line of your reply: that spot's EXACT name, nothing else.\n" +
-    "- SECOND line: one warm sentence on why - weave in their taste when it " +
-    "genuinely fits, plus the rating and how close it is.\n" +
-    "- If their taste doesn't clearly match anything, pick a strong nearby bet " +
-    "(well rated and close) and say so plainly. Don't pretend it matches a taste " +
-    "it doesn't.\n" +
+    "- SECOND line: one warm sentence on why, using the rating and how close it is" +
+    (mood && mood.hint ? ", and the vibe they asked for" : "") + ".\n" +
+    (mood && mood.hint
+      ? "- They asked for a vibe: choose for the vibe first. Their background taste only breaks a tie between " +
+        "equally good fits.\n"
+      : "- Lean toward their background taste when something on the list genuinely fits it; otherwise pick a " +
+        "strong nearby bet (well rated and close).\n") +
+    "- Mention their taste only if your pick actually matches it. Never say what the list lacks or which " +
+    "cuisines are missing; the diner did not ask for any cuisine.\n" +
     "- Use ONLY the facts given. Never invent a cuisine, rating, distance, or dish.\n\n" +
     (tasteStr ? ("THEIR TASTE:\n" + tasteStr + "\n") : "THEIR TASTE: not much history yet - lean on rating and distance.\n\n") +
     (mood && mood.hint
       ? ("THE VIBE THEY ASKED FOR: " + mood.label + ". " + mood.hint +
-         " Give this real weight, and name the vibe in your reason. If nothing fits it well, pick the closest match and say so honestly.\n\n")
+         " Name the vibe in your reason. If nothing fits it well, pick the closest match and say it is the closest fit for that vibe.\n\n")
       : "") +
     "NEARBY SPOTS:\n" + lines;
   const res = await fetch(apiBase(cfg) + "/api/ai/relay", {
@@ -13512,6 +13526,12 @@ function App({openShare}){
   const [newsTick, setNewsTick] = useState(0);   // both issue cards on Home ask again after a send
   const [a2hsDismissed, setA2hsDismissed] = useState(()=>{ try { return localStorage.getItem("mc_a2hs_dismissed") === "1"; } catch(e){ return false; } });
   const [overlay, setOverlay] = useState(null);            // {type, ...}
+  // 1.628.0 (#86, audit: "Host has no way back to a running or past vote"): the Home banner opens a vote you host.
+  useEffect(()=>{
+    const on = (e)=> { const c = e && e.detail && e.detail.code; if (c) setOverlay({ type:"voteHost", code:c }); };
+    window.addEventListener("mc-open-vote-host", on);
+    return ()=> window.removeEventListener("mc-open-vote-host", on);
+  }, []);
   // A share link this device can open in-app (see the router at the bottom).
   // Runs once: re-opening it after the reader closed it would trap them.
   useEffect(()=>{
@@ -15672,6 +15692,7 @@ function App({openShare}){
           cfg={config} profile={profile}
           restaurants={restaurants} visits={visits}
           onStarted={(code, shareUrl)=> setOverlay({ type:"voteHost", code:code, shareUrl:shareUrl })}
+          onOpenVote={(code)=> setOverlay({ type:"voteHost", code:code })}
           onClose={()=> setOverlay(null)} />
       )}
       {overlay && overlay.type === "voteHost" && (
@@ -15680,7 +15701,7 @@ function App({openShare}){
           restaurants={restaurants}
           onOpenRestaurant={(id)=> setOverlay({ type:"restaurant", id:id })}
           onAddPlace={(prefill)=> setOverlay({ type:"addRestaurant", prefill:prefill })}
-          onClose={()=> setOverlay(null)} />
+          onClose={()=> { setOverlay(null); liveGoPoke(); }} />
       )}
       {overlay && overlay.type === "spinPick" && (
         <SpinPicker
@@ -27236,6 +27257,27 @@ const NEARME_CUISINES_MORE = [
 ];
 const ALL_NEARME_CUISINES = NEARME_CUISINES.concat(NEARME_CUISINES_MORE);
 
+/* #85 (1.628.0): is this Google place really the cuisine asked for? Google's includedTypes matches a type ANYWHERE in
+   a place's list, so "Mexican" brought back a burger chain (main type fast food) and a bar. A place counts when its
+   MAIN type is the cuisine, or its main type is only "restaurant"/"food" (Google left it generic) and the cuisine is
+   among its types. Costs nothing: primary_type and types are already in every result. The road not taken: Google's
+   includedPrimaryTypes, which would also drop the many good places Google files as a plain "restaurant". */
+function cuisineMatch(p, cdef){
+  if (!cdef || !cdef.type) return true;
+  const pt = p && p.primary_type;
+  if (pt === cdef.type) return true;
+  const generic = !pt || pt === "restaurant" || pt === "food";
+  return generic && ((p && p.types) || []).indexOf(cdef.type) !== -1;
+}
+/* #84 / #90 item 8 (1.628.0): a place to eat a meal, judged by its MAIN type, so a grocery store or a juice bar with
+   "restaurant" somewhere in its list is left out. Used where the app chooses for you (Spin's "Any"). */
+function isRestaurantPlace(p){
+  const pt = (p && p.primary_type) || "";
+  const t = pt ? [pt] : ((p && p.types) || []);
+  return t.some(x => x === "restaurant" || /_restaurant$/.test(x) || x === "steak_house" || x === "diner"
+    || x === "bar_and_grill" || x === "pizzeria" || x === "brunch_restaurant");
+}
+
 // Map a thrown places error (carries .status/.detail) to UI intent + copy.
 function mapPlacesError(err){
   const s = err && err.status;
@@ -27509,7 +27551,9 @@ function NearMeView({ cfg, restaurants, visits, onOpenRestaurant, onAddPlace, on
     };
     try {
       const data = needsWide ? await placesNearbyFiltered(cfg, wideBody) : await placesNearby(cfg, body);
-      const raw = (data.places || []).filter(p => p.business_status !== "CLOSED_PERMANENTLY");
+      // #85 (1.628.0): a cuisine chip means that cuisine (the wide search already asks Google for it strictly).
+      const raw = (data.places || []).filter(p => p.business_status !== "CLOSED_PERMANENTLY")
+        .filter(p => needsWide || cuisineMatch(p, cdef));
       const distFrom = userLoc || center;
       // _idx preserves Google's order (popularity) for the "Popular" sort.
       const withDist = raw.map((p, i) => Object.assign({}, p, {
@@ -28357,10 +28401,12 @@ function SpinPicker({restaurants, cfg, onOpenRestaurant, onAddPlace, onUpgrade, 
       const cdef = dCuisine ? ALL_NEARME_CUISINES.find(c => c.key === dCuisine) : null;
       const data = await placesNearby(cfg, {
         lat:loc.lat, lng:loc.lng, radius_m:dRadius, open_now:false,
-        included_types: cdef ? [cdef.type] : ["restaurant","cafe","bar","bakery","meal_takeaway"],
+        // "Any" is restaurants (1.628.0, #90 item 8): a dinner wheel had a grocery store, a juice bar and coffee shops.
+        included_types: cdef ? [cdef.type] : ["restaurant"],
         max_results:20, rank:"DISTANCE",
       });
-      let arr = (data.places || []).filter(p => p.business_status !== "CLOSED_PERMANENTLY");
+      let arr = (data.places || []).filter(p => p.business_status !== "CLOSED_PERMANENTLY")
+        .filter(p => cdef ? cuisineMatch(p, cdef) : isRestaurantPlace(p));     // #85: the cuisine, strictly
       if (dMinStars > 0) arr = arr.filter(p => typeof p.rating === "number" && p.rating >= dMinStars);
       const discovered = arr.map(p => Object.assign({}, p, { _dist: distanceMiles(loc.lat, loc.lng, p.lat, p.lng) }));
 
@@ -34176,6 +34222,27 @@ async function voteCreate(cfg, candidates, minutes, title){
   if (!res.ok) throw new Error(data.detail || ("Could not start the vote (" + res.status + ")"));
   return data;                                        // { code, closes_at }
 }
+// 1.628.0 (#86): the host's own votes from the last two weeks, running and closed (server 0.183.0). An older server
+// answers 404 (the route is read as a vote code), and the list simply stays hidden.
+async function voteMine(cfg){
+  const res = await fetch(apiBase(cfg) + "/api/group/votes", { headers: await authHeaders(cfg) });
+  if (!res.ok) throw new Error("votes failed: " + res.status);
+  const d = await res.json().catch(()=> ({}));
+  return Array.isArray(d.votes) ? d.votes : [];     // [{code, title, status, closes_at, created_at, places, voted, winner, tied}]
+}
+// One line under each of Your votes: "Voting open · 2 voted · closes in 12m"; "Winner: Pho Demo · 3 voted";
+// "Tie: A, B · 4 voted"; "Closed · nobody voted".
+function voteMineLine(v){
+  const n = v.voted || 0, voted = n + " voted";
+  if (v.status === "open"){
+    const ms = new Date(v.closes_at).getTime() - Date.now();
+    const m = isNaN(ms) ? 0 : Math.max(1, Math.round(ms / 60000));
+    return ["Voting open", voted, m ? "closes in " + (m < 60 ? m + "m" : Math.round(m / 60) + "h") : ""].filter(Boolean).join(" \u00b7 ");
+  }
+  if (v.winner) return "Winner: " + v.winner + " \u00b7 " + voted;
+  if (v.tied && v.tied.length) return "Tie: " + v.tied.join(", ") + " \u00b7 " + voted;
+  return n ? "Closed \u00b7 " + voted : "Closed \u00b7 nobody voted";
+}
 async function voteBallot(cfg, code, name, token, approved, base){
   const headers = { "Content-Type":"application/json" };
   if (cfg) { try { Object.assign(headers, await authHeaders(cfg)); } catch(e){} }
@@ -35312,9 +35379,11 @@ function GroupOrderStart({cfg, restaurant, menus, onClose}){
 // server now finds your orders from your account (server 0.172.0); the phone sends nothing.
 const LIVE_GO = { orders: [], cfg: null, subs: new Set(), timer: null, busy: false, at: 0, onVis: null };
 async function groupLive(cfg){
-  const res = await fetch(apiBase(cfg) + "/api/group/live", { headers: await authHeaders(cfg) });
+  // ?votes=1 (1.628.0, #86): a vote you host rides the banner too while it takes ballots (kind "vote"; its
+  // expires_at is when voting closes, ordered_count how many have voted). Opt-in, so older apps never get one.
+  const res = await fetch(apiBase(cfg) + "/api/group/live?votes=1", { headers: await authHeaders(cfg) });
   if (!res.ok) throw new Error("live failed: " + res.status);
-  return res.json();   // { orders:[{code, role, restaurant_name, title, expires_at, created_at, ordered_count, host_name, placed}], gone:[codes] }
+  return res.json();   // { orders:[{code, kind, role, restaurant_name, title, expires_at, created_at, ordered_count, host_name, placed}], gone:[codes] }
 }
 function liveGoEmit(){ LIVE_GO.subs.forEach(f => { try { f(LIVE_GO.orders.slice()); } catch(e){} }); }
 function liveGoSchedule(){
@@ -35378,17 +35447,23 @@ function useLiveGroupOrders(){
   // ask goes at once, without waiting for the server.
   return (orders || []).filter(o => o && o.code && end(o) > now).sort((a, b) => end(a) - end(b));
 }
-function liveGoName(o){ return o.title || o.restaurant_name || "Group order"; }
+function liveGoIsVote(o){ return !!(o && o.kind === "vote"); }
+function liveGoName(o){ return o.title || o.restaurant_name || (liveGoIsVote(o) ? "Where shall we eat?" : "Group order"); }
+// "3 ordered" for an order, "3 voted" for a vote.
+function liveGoCount(o){ return (o.ordered_count || 0) + (liveGoIsVote(o) ? " voted" : " ordered"); }
 // "Ends in 22h", "Ends in 3d"; in the last hour "Ending soon · 45m" (Media's words by time).
 function liveGoWhen(o){
   const ms = new Date(o.expires_at).getTime() - Date.now();
   if (isNaN(ms)) return { text:"", soon:false };
   const m = Math.max(1, Math.round(ms / 60000));
+  // A vote runs minutes, not days, so "Ending soon" would be on all the time: it says when voting closes,
+  // and only the last five minutes count as soon.
+  if (liveGoIsVote(o)) return { text:"Closes in " + (m < 60 ? m + "m" : Math.round(m / 60) + "h"), soon: m <= 5 };
   if (m < 60) return { text:"Ending soon \u00b7 " + m + "m", soon:true };
   const h = Math.round(m / 60);
   return { text:"Ends in " + (h >= 48 ? Math.round(h / 24) + "d" : h + "h"), soon:false };
 }
-function liveGoWhenShort(o){ const w = liveGoWhen(o); return w.soon ? "ending soon" : w.text.replace("Ends in", "ends in"); }
+function liveGoWhenShort(o){ const w = liveGoWhen(o); return w.soon ? "ending soon" : w.text.replace("Ends in", "ends in").replace("Closes in", "closes in"); }
 // How much of the order's time is left, for the draining line (never quite empty while it is live).
 function liveGoTrack(o){
   const end = new Date(o.expires_at).getTime(), start = new Date(o.created_at).getTime();
@@ -35405,13 +35480,16 @@ function liveGoRole(o){
   return "You're in";
 }
 // The eyebrow: "Live · ..." while people can add, "Placed · ..." once the host has placed it.
-function liveGoEye(o){ return (o.placed ? "Placed" : "Live") + " \u00b7 " + liveGoRole(o); }
+// A vote says "Vote", not "Voting open": the longer word cut the eyebrow off at phone width ("YOU'RE HOSTI...").
+function liveGoEye(o){ return (liveGoIsVote(o) ? "Vote" : o.placed ? "Placed" : "Live") + " \u00b7 " + liveGoRole(o); }
 // The time, or "Placed" once there is nothing left to race (Media: the draining line and "Ends in" go).
 function liveGoTime(o){ return o.placed ? "Placed" : liveGoWhen(o).text; }
 // Words by role (Media's shared rules). Host: "Open the order". Invited: "Add my order", the solid call to
 // action. In: "See the order". Once the host marks it placed, nobody else can add, so the invited see it too.
 function liveGoWords(o){
   const n = o.ordered_count || 0;
+  // A vote (host only): who has voted is fair to show; what they chose stays hidden until it closes.
+  if (liveGoIsVote(o)) return { line: n ? (n === 1 ? "1 person has voted" : n + " people have voted") : "No votes yet", btn:"Open the vote", solid:false };
   // In, alone: your own order is the one in, so never "No orders yet" (Media's check).
   const count = o.role === "in" && n <= 1 ? "Just you so far" : n > 0 ? n + " ordered" : "No orders yet";
   const place = o.title && o.restaurant_name ? o.restaurant_name : "";
@@ -35427,7 +35505,12 @@ function liveGoWords(o){
   }
   return { line:[place, count].filter(Boolean).join(" \u00b7 "), btn:"See the order", solid:false };
 }
-function openLiveGroup(o){ try { window.dispatchEvent(new CustomEvent("mc-open-live-group", { detail:o })); } catch(e){} }
+// A vote opens the App's own vote screen (it needs your places for "Add to my places"); an order opens here.
+function openLiveGroup(o){
+  try {
+    window.dispatchEvent(new CustomEvent(liveGoIsVote(o) ? "mc-open-vote-host" : "mc-open-live-group", { detail:o }));
+  } catch(e){}
+}
 
 // The big banner at the top of Home. The whole plate opens the lead order; each "Also live" line opens its own.
 function LiveGroupBanner(){
@@ -35435,7 +35518,7 @@ function LiveGroupBanner(){
   if (!list.length) return null;
   const lead = list[0], w = liveGoWords(lead), when = liveGoWhen(lead);
   return (
-    <div className="lvb" role="region" aria-label={lead.placed ? "Placed group order" : "Live group order"} onClick={()=> openLiveGroup(lead)}>
+    <div className="lvb" role="region" aria-label={liveGoIsVote(lead) ? "Running vote" : lead.placed ? "Placed group order" : "Live group order"} onClick={()=> openLiveGroup(lead)}>
       <div className="lv-top">
         <div className="lv-eye"><span className={"lv-dot" + (lead.placed ? " still" : "")} aria-hidden="true" /><span>{liveGoEye(lead)}</span></div>
         {lead.placed ? null : <div className={"lv-when" + (when.soon ? " soon" : "")}>{when.text}</div>}
@@ -35452,7 +35535,7 @@ function LiveGroupBanner(){
         <button key={o.code} type="button" className="lv-more" onClick={(e)=>{ e.stopPropagation(); openLiveGroup(o); }}>
           <span className="lv-more-t">
             <b>{o.placed ? "Also placed: " : "Also live: "}{liveGoName(o)}</b>
-            <span>{[(o.ordered_count || 0) + " ordered", o.placed ? "placed" : liveGoWhenShort(o)].join(" \u00b7 ")}</span>
+            <span>{[liveGoCount(o), o.placed ? "placed" : liveGoWhenShort(o)].join(" \u00b7 ")}</span>
           </span>
           <Icon name="chev" size={16} />
         </button>
@@ -35470,23 +35553,24 @@ function LiveGroupBar(){
   const one = list.length === 1;
   const open = list.filter(o => !o.placed);
   const soon = open.some(o => liveGoWhen(o).soon);
-  const text = one ? "Group order \u00b7 " + liveGoName(list[0])
-                   : list.length + (open.length ? " live group orders \u00b7 " : " group orders \u00b7 ") + list.map(liveGoName).join(", ");
+  const anyVote = list.some(liveGoIsVote);
+  const text = one ? (liveGoIsVote(list[0]) ? "Vote \u00b7 " : "Group order \u00b7 ") + liveGoName(list[0])
+                   : list.length + (anyVote ? " live now \u00b7 " : open.length ? " live group orders \u00b7 " : " group orders \u00b7 ") + list.map(liveGoName).join(", ");
   const right = soon ? "Ending soon"
-              : one ? (list[0].placed ? "Placed" : (list[0].ordered_count || 0) + " ordered")
+              : one ? (list[0].placed ? "Placed" : liveGoCount(list[0]))
               : open.length ? liveGoWhen(open[0]).text : "Placed";
   const sheet = choose ? (
     <div className="sheet-bg" onClick={()=> setChoose(false)}>
       <div className="sheet n2-sheet" onClick={e=> e.stopPropagation()}>
         <div className="grip" />
-        <h2>Live group orders</h2>
+        <h2>{anyVote ? "Live now" : "Live group orders"}</h2>
         {list.map(o => (
           <button key={o.code} type="button" className="sheet-item" onClick={()=>{ setChoose(false); openLiveGroup(o); }}>
             <span className="ic"><span className={"lv-dot on-page" + (o.placed ? " still" : "")} aria-hidden="true" /></span>
             <div style={{flex:1, minWidth:0}}>
               <div className="t1">{liveGoName(o)}</div>
               <div className="t2">{[o.title && o.restaurant_name ? o.restaurant_name : "", liveGoRole(o),
-                (o.ordered_count || 0) + " ordered", liveGoTime(o)].filter(Boolean).join(" \u00b7 ")}</div>
+                liveGoCount(o), liveGoTime(o)].filter(Boolean).join(" \u00b7 ")}</div>
             </div>
           </button>
         ))}
@@ -36770,8 +36854,12 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
 /* Start a vote: shortlist a few of your own places, pick how long people get,
    share one link. Deliberately capped at a handful - a ballot of twelve is
    worse than no vote, because people disengage and nothing wins clearly. */
-function VoteStart({cfg, profile, restaurants, visits, onClose, onStarted}){
+function VoteStart({cfg, profile, restaurants, visits, onClose, onStarted, onOpenVote}){
   const MAX = 5;
+  // 1.628.0 (#86): your votes from the last two weeks, so a running vote (and a recent result) can be reopened
+  // without the link. Account-backed, so it follows you to any phone. Hidden when empty or on an older server.
+  const [mineVotes, setMineVotes] = useState([]);
+  useEffect(()=>{ if (cfg && onOpenVote) voteMine(cfg).then(setMineVotes).catch(()=> setMineVotes([])); }, []);
   // Candidate objects, not ids: the ballot can mix your saved places with
   // somewhere fair that nobody has saved yet.
   const [chosen,setChosen] = useState([]);         // [{id,name,place_id,cuisine,city}]
@@ -36830,6 +36918,7 @@ function VoteStart({cfg, profile, restaurants, visits, onClose, onStarted}){
     setBusy(true); setErr("");
     try {
       const res = await voteCreate(cfg, chosen, mins, note.trim());
+      liveGoPoke();   // #86: the Home banner picks the new vote up now, not at its next two-minute ask
       onStarted(res.code, res.share_url || "");
     } catch(e){ setErr(e.message || "Could not start the vote."); }
     setBusy(false);
@@ -36843,6 +36932,23 @@ function VoteStart({cfg, profile, restaurants, visits, onClose, onStarted}){
       </div>
       <div className="ovbody">
         <div style={{maxWidth:560, margin:"0 auto"}}>
+          {mineVotes.length ? (
+            <div className="card ago-card" style={{marginBottom:12}}>
+              <div className="ago-head">Your votes</div>
+              {mineVotes.slice(0, 5).map(v => (
+                <div key={v.code} className="ago-row" role="button" tabIndex={0}
+                  onClick={()=> onOpenVote(v.code)}
+                  onKeyDown={(e)=>{ if (e.key === "Enter") onOpenVote(v.code); }}>
+                  <div className="ago-row-main">
+                    <div className="ago-row-name">{v.title || "Where shall we eat?"}</div>
+                    <div className="tiny faint">{voteMineLine(v)}</div>
+                  </div>
+                  <Icon name="chev" size={15} />
+                </div>
+              ))}
+            </div>
+          ) : null}
+
           <div className="muted" style={{marginBottom:12}}>
             Put a few places up and send one link. Everyone ticks the ones they
             would be happy with - no app, no account - and the place most people
