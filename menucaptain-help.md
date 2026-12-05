@@ -259,6 +259,14 @@ the dish is on this place's menu, tick **Also fix it on the menu** to correct a
 typo there and in your other visits too; leave it unticked for a personal note
 like "medium rare".
 
+**Interrupted before you saved?** If the page reloads or the app closes while
+you're logging or editing a visit, it comes back the next time you open the app
+(within six hours) with what you'd typed, and a line saying so. Tap **Start
+over** for a blank form. Photos that hadn't finished adding need adding again.
+Your phone's **Back** button closes the screen you're on. On a visit you've
+typed into, it first asks **Leave without saving?**, and **Keep editing** takes
+you back to it.
+
 **Edited in two places at once?** If you change a visit in one tab (or on your
 phone) while it is also open somewhere else, saving keeps both sets of changes.
 Only when the same thing was changed in both, say the notes, does the app stop
@@ -1258,8 +1266,15 @@ group quietly hated it. Nobody needs the app or an account to vote.
 **Nobody sees the tally while it runs**, on purpose - if people could watch it,
 late voters would follow the leader and one early tick would steer dinner. The
 result appears when the vote closes, which happens on its own after the time you
-set, or when you tap to close it early. If two or more places tie for the most
-ticks, you can draw one at random, and everyone sees the same winner.
+set, or when you tap to close it early. Only you, the host, can close it or
+draw a winner. If two or more places tie for the most ticks, you can draw one at
+random, and everyone sees the same winner.
+
+**When it closes**, everyone you invited sees the winner with one thing to tap:
+**Get directions**, which opens Google Maps with the route from where they are,
+for a place with a map listing. For a place you typed in yourself it's **Find it
+on Google Maps**, a search by its name and city. Nothing from your own notes
+about the place is shown.
 
 **Getting back to your vote.** You don't need to keep the link. While a vote you
 started is running, it shows on the brass banner at the top of **Home** with how
