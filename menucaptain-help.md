@@ -202,6 +202,11 @@ orange pins with a blue dot for where you are; tap a pin to open that place. The
 list is sorted nearest-first, and the List/Map toggle is instant. Changing the
 distance or type starts a fresh search (tap **Search** again).
 
+**Price, 4★+ and Top rated.** Turn any of these on or off and, a moment after
+your last tap, the app searches the whole distance you chose again with them,
+so the same buttons always give the same list. Each of those searches counts as
+one Near me search, and a few quick taps in a row count as one.
+
 **Can't decide? Pick for me.** When the list of nearby spots leaves you stuck,
 tap **Can't decide? Pick for me** at the top and the app chooses one for you,
 with a one-line reason. It weighs your taste - the cuisines and dishes you tend

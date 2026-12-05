@@ -2758,7 +2758,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.633.0";
+const APP_VERSION   = "1.634.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -3679,6 +3679,11 @@ Switch between **List** and **Map** any time - the map shows the results as
 orange pins with a blue dot for where you are; tap a pin to open that place. The
 list is sorted nearest-first, and the List/Map toggle is instant. Changing the
 distance or type starts a fresh search (tap **Search** again).
+
+**Price, 4★+ and Top rated.** Turn any of these on or off and, a moment after
+your last tap, the app searches the whole distance you chose again with them,
+so the same buttons always give the same list. Each of those searches counts as
+one Near me search, and a few quick taps in a row count as one.
 
 **Can't decide? Pick for me.** When the list of nearby spots leaves you stuck,
 tap **Can't decide? Pick for me** at the top and the app chooses one for you,
@@ -27599,14 +27604,14 @@ function withinChosenRadius(withDist, meters){
 function nearMeEmptyHint(o){
   // The chips narrowed the old list to nothing, but the radius hasn't been
   // searched with them yet: that's the fix, so say only that.
-  if (o.haveResults && o.dirty) return "Tap Update results to search the whole radius with these filters.";
+  if (o.haveResults && o.dirty) return o.chipWait ? "Searching with these filters..." : "Tap Update results to search the whole distance with these filters.";
   const on = [];
   if (o.pricePicked) on.push(o.pricePicked >= 4 ? "turning off the price buttons" : "more price levels");
-  if (o.minStars > 0) on.push("turning off 4-star+");
+  if (o.minStars > 0) on.push("turning off 4\u2605+");   // the chip's own label (1.634.0, Media)
   if (o.hideSaved) on.push("turning off Hide saved");
-  if (!on.length) return "Try a wider radius or a different type.";
+  if (!on.length) return "Try a wider distance or a different type.";
   const list = on.length === 1 ? on[0] : on.slice(0, -1).join(", ") + " or " + on[on.length - 1];
-  return "Try " + list + ", or a wider radius.";
+  return "Try " + list + ", or a wider distance.";
 }
 // Type chips -> Google includedTypes. The relay applies NO default, so even
 // "All food" must send a food-type set or non-food places leak in.
@@ -27842,11 +27847,19 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
   // RULE (1.625.0, MC-TECH-014, Chris by card): price, 4-star+ and Top rated are
   // answered by Google over the WHOLE radius (one member search, up to 60
   // places). Without them, plain browsing keeps the single cheaper Nearby call.
-  // The in-phone refine below still runs, so a chip narrows the list at once;
-  // the main button then says "Update results" to search the radius properly.
+  // RULE (1.634.0, #91 retest, Chris by card "Re-search on tap"): once there are
+  // results, changing one of those chips searches again by itself, 0.9 s after the
+  // last tap (taps in a row count once). Until it answers, the list on screen keeps
+  // the chips it was searched with. Road not taken: narrowing the 20 nearest in the
+  // phone. The same chips then gave 3 places or 11 depending on the order of taps.
   const pricePickedNums = [1,2,3,4].filter(n => priceSel[n]);
   const needsWide = pricePickedNums.length > 0 || minStars > 0 || nearSort === "rated";
   const wideSig = needsWide ? (pricePickedNums.join("") + "|" + minStars + "|" + (nearSort === "rated" ? "r" : "")) : "";
+  const [chipWait, setChipWait] = useState(false);   // a chip changed; its search starts after the pause
+  const chipTimerRef = useRef(null);
+  // The list keeps the chips it was searched with while the new search is pending or running (no 3-then-11 jump).
+  const chipsHeld = (chipWait || loading) && !!(lastSearch && lastSearch.chips) && (lastSearch.wideSig || "") !== wideSig;
+  const eff = chipsHeld ? lastSearch.chips : { priceSel, minStars, nearSort };
   // "Can't decide?" - a taste-aware pick over the spots already fetched.
   const [pick, setPick]       = useState(null);   // null | "" | { place, name, reason, mood }
   const [pickBusy, setPickBusy] = useState(false);
@@ -27856,15 +27869,15 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
   // price level, hide-already-saved, and sort. Base list is distance-sorted.
   const shown = (function(){
     let arr = results;
-    if (minStars > 0) arr = arr.filter(p => (typeof p.rating === "number") && p.rating >= minStars);
-    const pricePicked = Object.keys(priceSel).filter(k => priceSel[k]);
+    if (eff.minStars > 0) arr = arr.filter(p => (typeof p.rating === "number") && p.rating >= eff.minStars);
+    const pricePicked = Object.keys(eff.priceSel).filter(k => eff.priceSel[k]);
     if (pricePicked.length){
-      arr = arr.filter(p => { const n = priceLevelNum(p.price_level); return n != null && priceSel[n]; });
+      arr = arr.filter(p => { const n = priceLevelNum(p.price_level); return n != null && eff.priceSel[n]; });
     }
     if (hideSaved) arr = arr.filter(p => !hardMatch(p.place_id));
-    if (nearSort === "rated") arr = arr.slice().sort((a,b)=> ((b.rating||0)-(a.rating||0)) || ((b.rating_count||0)-(a.rating_count||0)));
-    else if (nearSort === "pop") arr = arr.slice().sort((a,b)=> ((a._idx==null?1e9:a._idx) - (b._idx==null?1e9:b._idx)));
-    else if (nearSort === "az")  arr = arr.slice().sort((a,b)=> (a.name||"").localeCompare(b.name||""));
+    if (eff.nearSort === "rated") arr = arr.slice().sort((a,b)=> ((b.rating||0)-(a.rating||0)) || ((b.rating_count||0)-(a.rating_count||0)));
+    else if (eff.nearSort === "pop") arr = arr.slice().sort((a,b)=> ((a._idx==null?1e9:a._idx) - (b._idx==null?1e9:b._idx)));
+    else if (eff.nearSort === "az")  arr = arr.slice().sort((a,b)=> (a.name||"").localeCompare(b.name||""));
     return arr;
   })();
 
@@ -27931,7 +27944,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
     const center = (opts && opts.lat != null) ? { lat:opts.lat, lng:opts.lng } : userLoc;
     if (!center){ requestLocation(); return; }
     const radius = (opts && opts.radius_m) ? opts.radius_m : radiusM;
-    setLoading(true); setError(null);
+    clearTimeout(chipTimerRef.current); setChipWait(false); setLoading(true); setError(null);   // a tap now replaces a pending chip search
     const tdef = NEARME_TYPES.find(t => t.key === typeKey) || NEARME_TYPES[0];
     const cdef = cuisineKey ? ALL_NEARME_CUISINES.find(c => c.key === cuisineKey) : null;
     const body = {
@@ -27968,7 +27981,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
       setWideSearch(needsWide ? { capped: !!data.capped } : null);
       setSearchCenter(center);
       setFetchedAt(Date.now());
-      setLastSearch({ radiusM, typeKey, cuisineKey, openNow, wideSig });
+      setLastSearch({ radiusM, typeKey, cuisineKey, openNow, wideSig, chips: { priceSel, minStars, nearSort } });
       logMsg("PLACES", (needsWide ? "nearby-filtered" : "nearby") + " returned " + withDist.length
         + " (cached=" + (data.cached?"y":"n") + (needsWide ? ", filters=" + wideSig : "") + ")");
     } catch(err){
@@ -28126,11 +28139,24 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
     || lastSearch.cuisineKey !== cuisineKey
     || lastSearch.openNow !== openNow
     || (lastSearch.wideSig || "") !== wideSig;   // price / 4-star+ / Top rated changed: search the radius again
+  // 1.634.0 (#91 retest): a price, 4-star+ or Top rated change searches again by itself (see the RULE above). Only
+  // after a nearby search (never over a name search, never before the first search), once per change, and not
+  // when the chips are back to what is on screen. The cleanup cancels a pending search, so taps in a row count once.
+  const chipSigRef = useRef(wideSig);
+  useEffect(()=>{
+    if (chipSigRef.current === wideSig) return;
+    chipSigRef.current = wideSig;
+    if (!lastSearch || searchMode || loading || (lastSearch.wideSig || "") === wideSig){ setChipWait(false); return; }
+    setChipWait(true);
+    const t = setTimeout(()=> runSearch(), 900); chipTimerRef.current = t;
+    return ()=> clearTimeout(t);
+  // eslint-disable-next-line
+  }, [wideSig]);
   const hasQuery = !!searchQ.trim();
   // ONE primary action: if you've typed a name, the big button searches for that
   // name (so it can never silently ignore what you typed); otherwise it runs the
   // nearby/filter browse.
-  const primaryLabel = loading ? "Searching..."
+  const primaryLabel = (loading || chipWait) ? "Searching..."
     : hasQuery ? ("Search “" + searchQ.trim().slice(0,18) + "”")
     : (!results.length ? "Search nearby" : (dirty ? "Update results" : "Refresh"));
   const onPrimary = ()=> hasQuery ? runTextSearch() : runSearch();
@@ -28327,10 +28353,17 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
         {/* Truncation hint: Google's nearby search returns at most 20, ranked by
             prominence. In a busy area a specific place can fall outside that 20
             no matter how you sort - point the user to the fixes. */}
-        {geoState === "ok" && !loading && !searchMode && !wideSearch && results.length >= 20 && (
+        {geoState === "ok" && !loading && !searchMode && !wideSearch && !chipsHeld && results.length >= 20 && (
           <div className="tiny faint" style={{padding:"0 14px 8px", lineHeight:1.45}}>
             Showing the 20 nearest matches (Google's cap). Something farther out may be
             missing - narrow the radius or type its name in Search above.
+          </div>
+        )}
+        {/* 1.634.0 (#91 retest): a chip changed and its search is waiting or running. The list below still shows
+            the last search's answer, so say a new one is on its way. */}
+        {geoState === "ok" && !searchMode && chipsHeld && (
+          <div className="tiny faint nm-again" role="status" style={{padding:"0 14px 8px", lineHeight:1.45}}>
+            {"Searching all of " + radiusLabelFor(radiusM) + (wideSig ? " with your filters..." : " again...")}
           </div>
         )}
         {/* 1.625.0: a wide search covered the whole radius; say so, and name the
@@ -28362,7 +28395,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
           {!loading && view === "list" && fetchedAt && !shown.length && !error && (
             <div className="empty" style={{padding:"30px 22px"}}>
               <div className="big">{results.length ? "No matches" : "Nothing found here"}</div>
-              <div>{nearMeEmptyHint({ haveResults: !!results.length, dirty,
+              <div>{nearMeEmptyHint({ haveResults: !!results.length, dirty, chipWait: chipWait || loading,
                      minStars, pricePicked: pricePickedNums.length, hideSaved })}</div>
             </div>
           )}
