@@ -604,6 +604,20 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       color:var(--n-dim, var(--text-dim)); cursor:pointer; min-height:44px; }
     .tn-addph{ flex:none; display:flex; align-items:center; gap:6px; background:none; border:0; padding:10px 0 10px 8px;
       font:500 14px 'Outfit',sans-serif; color:var(--n-ink, var(--text)); cursor:pointer; min-height:44px; }
+/* 1.632.0 (#63): the visit form's "Changed somewhere else too" sheet. */
+.vc-title{ font-family:var(--serif); font-size:21px; margin-bottom:8px; }
+.vc-why{ margin-bottom:14px; text-wrap:pretty; }
+.vc-pair{ border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:12px; }
+.vc-lbl{ font-size:12px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--text-dim); margin-bottom:6px; }
+.vc-row{ display:flex; gap:10px; align-items:baseline; padding:3px 0; }
+.vc-who{ flex:0 0 112px; font-size:13px; color:var(--text-dim); }
+.vc-val{ flex:1; min-width:0; font-size:15px; overflow-wrap:anywhere; white-space:pre-wrap; }
+.vc-stack .vc-row{ display:block; padding:0; }
+.vc-stack .vc-row + .vc-row{ margin-top:10px; }
+.vc-stack .vc-who{ display:block; margin-bottom:2px; }
+.btn.vc-b{ margin-top:8px; }
+.vc-note{ margin:10px 2px 4px; text-align:center; }
+.vc-back{ display:block; width:100%; background:none; border:0; padding:12px 0 4px; font:inherit; font-size:15px; color:var(--accent); cursor:pointer; }
     .tn-how-panel{ padding:4px 0 14px; }
     .tn-add{ width:100%; background:none; border-left:0; border-right:0; border-bottom:0;
       font:500 14px 'Outfit',sans-serif; color:var(--n-ink, var(--text)); cursor:pointer; text-align:left; }
@@ -2731,7 +2745,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.631.1";
+const APP_VERSION   = "1.632.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -3709,6 +3723,12 @@ beside it) to rename it. Its rating, note, photos and estimate stay with it. If
 the dish is on this place's menu, tick **Also fix it on the menu** to correct a
 typo there and in your other visits too; leave it unticked for a personal note
 like "medium rare".
+
+**Edited in two places at once?** If you change a visit in one tab (or on your
+phone) while it is also open somewhere else, saving keeps both sets of changes.
+Only when the same thing was changed in both, say the notes, does the app stop
+and show you the two versions: **Keep mine**, **Use the one saved elsewhere**,
+or **Back to editing**. Everything else either of you changed is kept.
 
 **Fixing a scanned dish name.** If the scan misread a dish or two, open the menu
 and tap **Edit dishes** - each dish name becomes editable, so you can fix a
@@ -7386,6 +7406,58 @@ async function ghPutFile(cfg, path, dataObj, sha){
   }
   logMsg("API","Saved " + name);
   return null; // no sha in Track B
+}
+
+/* 1.632.0 (MC-TECH-012, #63): two tabs or two devices saving the same list. A save replaces the whole list on the
+   server, so a tab opened earlier wrote its old copy over anything saved elsewhere since (the auditor's case: a
+   stale tab's visit note replaced the newer one with only a "Visit updated"). Now a save of visits or places
+   first reads the server's copy. If it moved since this tab last read or wrote it (the base), the three are
+   merged by id, field by field: a field changed on one side only takes that side, and a field changed on both
+   keeps this tab's value. The visit form asks first when that would happen (visitClash). Road not taken: a
+   version number checked by the server, which needs a backend release and still leaves the merging here. */
+// Compared with the keys sorted: the server may hand a record back with its keys in another order, and the same
+// visit must not read as changed.
+function stableJSON(v){
+  if (v === undefined) v = null;
+  if (Array.isArray(v)) return "[" + v.map(stableJSON).join(",") + "]";
+  if (v && typeof v === "object") return "{" + Object.keys(v).filter(k => v[k] !== undefined).sort()
+    .map(k => JSON.stringify(k) + ":" + stableJSON(v[k])).join(",") + "}";
+  return JSON.stringify(v);
+}
+function sameJSON(a, b){ return stableJSON(a) === stableJSON(b); }
+function mergeRecord(b, l, r, clashes){
+  if (sameJSON(l, b)) return r;
+  if (sameJSON(r, b)) return l;
+  const out = {};
+  const keys = new Set(Object.keys(b || {}).concat(Object.keys(l || {}), Object.keys(r || {})));
+  keys.forEach(k => {
+    const bv = (b || {})[k], lv = (l || {})[k], rv = (r || {})[k];
+    let v;
+    if (sameJSON(lv, bv)) v = rv;                              // changed elsewhere only (or nowhere)
+    else if (sameJSON(rv, bv) || sameJSON(lv, rv)) v = lv;     // changed here only, or the same both ways
+    else { v = lv; if (clashes) clashes.push(k); }             // changed both ways: this tab's save wins
+    if (v !== undefined) out[k] = v;
+  });
+  return out;
+}
+function mergeById(base, local, remote){
+  const idx = arr => { const m = new Map(); (arr || []).forEach(x => { if (x && x.id != null) m.set(x.id, x); }); return m; };
+  const B = idx(base), L = idx(local), R = idx(remote);
+  const merged = [], clashes = [];
+  // Added elsewhere first: lists are newest first (a new visit goes on the front).
+  (remote || []).forEach(r => { if (r && r.id != null && !L.has(r.id) && !B.has(r.id)) merged.push(r); });
+  (local || []).forEach(l => {
+    if (!l || l.id == null){ merged.push(l); return; }
+    const b = B.get(l.id), r = R.get(l.id);
+    if (r){
+      const c = [];
+      merged.push(b ? mergeRecord(b, l, r, c) : l);
+      if (c.length) clashes.push({ id: l.id, fields: c });
+    } else if (!b || !sameJSON(l, b)) merged.push(l);   // new here, or changed here after it was deleted elsewhere
+    // else: deleted elsewhere and untouched here, so it stays deleted
+  });
+  // In the base and the server's copy but not here: deleted here, so it stays deleted.
+  return { merged: merged, clashes: clashes };
 }
 
 /* ============================================================
@@ -15129,7 +15201,9 @@ function App({openShare}){
       }
 
       const cleared = {};
-      setLive({ restaurants:nextR, menus:nextM, visits:nextV, locations:nextL, shas:nextShas, dirty:cleared });
+      // The base for the next save's merge (1.632.0, #63): what the server holds now, as far as this tab knows.
+      setLive({ restaurants:nextR, menus:nextM, visits:nextV, locations:nextL, shas:nextShas, dirty:cleared,
+                base:{ restaurants:nextR, visits:nextV } });
       setRestaurants(nextR); setMenus(nextM); setVisits(nextV); setLocations(nextL);
       setShas(nextShas);
       setDirty(cleared);
@@ -15257,6 +15331,23 @@ function App({openShare}){
     return true;
   }
 
+  // 1.632.0 (#63): before an edited visit is saved, has the same visit been saved elsewhere since this tab last
+  // read it, with a field the form also changed? Returns { fields, remote } or null (no clash, or no way to tell).
+  async function visitClash(rec){
+    const baseArr = liveRef.current.base && liveRef.current.base.visits;
+    if (!rec || !Array.isArray(baseArr) || !configComplete(config)) return null;
+    let fresh;
+    try { fresh = (await ghGetFile(config, FILES.visits)).data; } catch(e){ return null; }
+    const b = baseArr.find(v => v && v.id === rec.id);
+    const r = Array.isArray(fresh) ? fresh.find(v => v && v.id === rec.id) : null;
+    if (!b || !r || sameJSON(b, r)) return null;
+    const c = [];
+    mergeRecord(b, rec, r, c);
+    // Bookkeeping, not something the person typed: never a reason to ask.
+    const asked = c.filter(f => ["logged_at", "updated_at", "from_table", "_rating_parts", "sv"].indexOf(f) < 0);
+    return asked.length ? { fields: asked, remote: r } : null;
+  }
+
   async function commit(updates, filesToPush){
     // updates: {restaurants?, menus?, visits?, locations?}; filesToPush: [logical names]
     // liveRef is the merge base and is updated SYNCHRONOUSLY, before anything
@@ -15287,16 +15378,31 @@ function App({openShare}){
       for (const key of filesToPush){
         const obj = key==="restaurants" ? nextR : key==="menus" ? nextM
                   : key==="visits"      ? nextV : nextL;
+        // 1.632.0 (#63): merge with what was saved elsewhere since this tab last read or wrote the list (see
+        // mergeById). No base yet (the first sync hasn't finished) or the server can't be read: the save goes as
+        // before, whole.
+        let toPush = obj, merged = false;
+        const baseArr = liveRef.current.base ? liveRef.current.base[key] : undefined;
+        if ((key === "visits" || key === "restaurants") && Array.isArray(baseArr) && Array.isArray(obj)){
+          let fresh = null;
+          try { fresh = (await ghGetFile(config, FILES[key])).data; } catch(e){ fresh = null; }
+          if (Array.isArray(fresh) && !sameJSON(fresh, baseArr)){
+            const m = mergeById(baseArr, obj, fresh);
+            toPush = m.merged; merged = true;
+            logMsg("SYNC", "Merged " + key + " with changes saved elsewhere" + (m.clashes.length
+              ? " (kept this tab's " + m.clashes.map(c => c.fields.join("+")).join(", ") + ")" : ""));
+          }
+        }
         // shas come from liveRef at put time (a photo upload or an overlapping
         // commit may have finished while we awaited an earlier file)
         let newSha;
         try {
-          newSha = await ghPutFile(config, FILES[key], obj, liveRef.current.shas[FILES[key]]);
+          newSha = await ghPutFile(config, FILES[key], toPush, liveRef.current.shas[FILES[key]]);
         } catch(err){
           if (err.conflict){
             logMsg("SYNC","Resolving conflict on " + key + " by refetching sha");
             const fresh = await ghGetFile(config, FILES[key]);
-            newSha = await ghPutFile(config, FILES[key], obj, fresh.sha);
+            newSha = await ghPutFile(config, FILES[key], toPush, fresh.sha);
           } else throw err;
         }
         const foldShas = Object.assign({}, liveRef.current.shas);
@@ -15309,7 +15415,16 @@ function App({openShare}){
                       : key==="menus"       ? liveRef.current.menus
                       : key==="visits"      ? liveRef.current.visits : liveRef.current.locations;
         if (liveObj === obj) delete foldDirty[key];
-        setLive({ shas:foldShas, dirty:foldDirty });
+        const foldBase = Object.assign({}, liveRef.current.base || {});
+        if (key === "visits" || key === "restaurants") foldBase[key] = toPush;
+        setLive({ shas:foldShas, dirty:foldDirty, base:foldBase });
+        // Show what was saved elsewhere here too. A newer edit made here while this one was on its way keeps its
+        // own changes on top (merged again, this push as the base) and goes up with its own save.
+        if (merged){
+          const local = liveObj === obj ? toPush : mergeById(obj, liveObj, toPush).merged;
+          setLive({ [key]: local });
+          if (key === "visits") setVisits(local); else setRestaurants(local);
+        }
       }
       setShas(liveRef.current.shas);
       setDirty(liveRef.current.dirty);
@@ -16642,6 +16757,7 @@ function App({openShare}){
           onOpenTonight={(v)=> openTonight(v, overlay.returnTo || null)}
           onTonightPhoto={(v, name, file)=> addPlatePhoto(v.restaurant_id, name, file, v.id)}
           onTonightDish={saveTonightDish}
+          onCheckClash={overlay.type === "editVisit" ? visitClash : null}
           seedFromSplit={overlay.seedFromSplit || null}
           seedVisit={overlay.visitSeed || null}
           onOpenRestaurant={(id)=> setOverlay({ type:"restaurant", id:id })}
@@ -26267,7 +26383,11 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   const handTaxCents = !handTotal ? 0 : taxMode === "%"
     ? Math.max(0, Math.round(printedCents - printedCents / (1 + (Number(tax)||0) / 100)))
     : Math.max(0, Math.min(printedCents, Math.round((Number(tax)||0)*100)));
-  const tipBaseCents = handTotal ? printedCents - handTaxCents : subtotalCents + (missingCents > 100 ? missingCents : 0);
+  // 1.632.0 (MC-TECH-011 retest): a printed subtotal is the tip's base whatever the gap, even when it is too small to
+  // show the missed-dishes note ($100 printed, $99 read: 20% is $20.00, not $19.80). The $1 floor stays only for a gap
+  // worked out from the total, where tax rounding alone can leave a few cents. Road not taken: one floor for both.
+  const tipGapCents = missingBySub ? Math.max(0, missingCents) : (missingCents > 100 ? missingCents : 0);
+  const tipBaseCents = handTotal ? printedCents - handTaxCents : subtotalCents + tipGapCents;
   // What the tip hint says it's "on": the check's subtotal, the dishes with the gap, or the hand-typed check.
   const tipBaseWord = handTotal ? (handTaxCents > 0 ? money(tipBaseCents) + " before tax" : "the " + money(tipBaseCents) + " check")
     : missingBySub ? "the " + money(tipBaseCents) + " subtotal" : money(tipBaseCents) + " of dishes";
@@ -29778,10 +29898,65 @@ function PeopleTag({ value, onChange, roster }){
 /* ============================================================
    VISIT FORM (log / edit)
    ============================================================ */
-function VisitForm({restaurants, menus, visits, collections, locations, onSaveRestaurant, onCreateRestaurant, onOpenRestaurant, onScanMenu, onAddBranch, presetRestaurantId, existing, cfg, onClose, onSave, onDelete, onPropagateDishNutrition, onRenameMenuDish, seedFromSplit, seedVisit, onUpgrade, tonight, onLogAnother, onOpenTonight, onTonightPhoto, onTonightDish}){
+// The clash sheet's words for a visit's fields (1.632.0, #63; Media's check). VC_LABELS heads each box, VC_PHRASES
+// reads in the sentence ("You both changed the notes and the date."). Every field the sentence names gets a box with
+// both values, except the receipt, the split and the nutrition estimate, which are named only.
+const VC_LABELS = { notes: "Notes", rating: "Rating", dishes: "What you had", photos: "Photos", date: "Date",
+  restaurant_id: "Place", restaurant_name: "Place", companions: "Who you were with", receipt: "Receipt",
+  split: "Split", loved: "Loved it", branch: "Location", nutrition: "Nutrition" };
+const VC_PHRASES = { notes: "the notes", rating: "the rating", dishes: "what you had", photos: "the photos",
+  date: "the date", restaurant_id: "the place", restaurant_name: "the place", companions: "who you were with",
+  receipt: "the receipt", split: "the split", loved: "whether you loved it", branch: "the location",
+  nutrition: "the nutrition estimate" };
+const VC_NAMED_ONLY = ["receipt", "split", "nutrition"];
+// Long values (Media, round 2): the label on its own line above the value, full width, so a difference at the end
+// of a long note is easy to find. Short ones stay side by side.
+const VC_STACKED = ["notes", "dishes"];
+// Always in this order, whatever order the record keeps its fields in.
+const VC_ORDER = ["notes", "rating", "dishes", "photos", "date", "restaurant_id", "restaurant_name", "companions",
+  "loved", "branch", "receipt", "split", "nutrition"];
+function vcSorted(fields){
+  const rank = f => { const i = VC_ORDER.indexOf(f); return i < 0 ? 99 : i; };
+  return (fields || []).slice().sort((x, y) => rank(x) - rank(y));
+}
+function visitClashLabels(fields){
+  const out = [];
+  vcSorted(fields).forEach(f => { const l = VC_PHRASES[f] || "other details"; if (out.indexOf(l) < 0) out.push(l); });
+  return out;
+}
+// One box a label: the place's id and name are one thing to the person.
+function visitClashBoxes(fields){
+  const out = [], seen = {};
+  vcSorted(fields).forEach(f => {
+    if (VC_NAMED_ONLY.indexOf(f) >= 0 || !VC_LABELS[f]) return;
+    const key = f === "restaurant_name" ? "restaurant_id" : f;
+    if (seen[key]) return; seen[key] = true; out.push(key);
+  });
+  return out;
+}
+// The value shown for a field, from a whole visit record. Notes are shown in full: two edits of one note usually
+// differ at the end, and a cut would make both rows look the same (the sheet scrolls).
+function visitClashValue(f, rec){
+  rec = rec || {};
+  const v = rec[f];
+  if (f === "restaurant_id") return rec.restaurant_name || "Not set";
+  if (f === "dishes") { const n = (v || []).map(d => d && d.name).filter(Boolean); return n.length ? n.join(", ") : "No dishes"; }
+  if (f === "photos") { const n = (v || []).filter(Boolean).length; return n ? n + (n === 1 ? " photo" : " photos") : "No photos"; }
+  if (f === "companions") { const n = (v || []).map(c => c && (c.name || c.username)).filter(Boolean); return n.length ? n.join(", ") : "No one added"; }
+  if (f === "loved") return v ? "Yes" : "No";
+  if (f === "rating") return (Number(v) || 0) > 0 ? v + " of 5" : "Not rated";   // null (tonight's visit) or 0
+  if (v == null || v === "") return f === "notes" ? "No notes" : "Not set";
+  if (f === "date") { try { return new Date(v + "T12:00:00").toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }); } catch(e){ return String(v); } }
+  return String(v);
+}
+
+function VisitForm({restaurants, menus, visits, collections, locations, onSaveRestaurant, onCreateRestaurant, onOpenRestaurant, onScanMenu, onAddBranch, presetRestaurantId, existing, cfg, onClose, onSave, onDelete, onPropagateDishNutrition, onRenameMenuDish, seedFromSplit, seedVisit, onUpgrade, tonight, onLogAnother, onOpenTonight, onTonightPhoto, onTonightDish, onCheckClash}){
   const [editPlaceOpen, setEditPlaceOpen] = useState(false);   // nested edit-place editor
   const [expOpen, setExpOpen] = useState(false);               // expense sheet over this visit
   const [saving, setSaving] = useState(false);                 // save in flight
+  // 1.632.0 (#63): the same visit was saved elsewhere after this form opened, with a field changed both ways.
+  // { fields, remote, rec, pendingUploads } while the sheet asks which to keep.
+  const [clash, setClash] = useState(null);
   // Tonight's visit (#55, Media's spec 2026-12-04): the visit "I ordered this" started, opened from Rate tonight.
   // The place and date show as text, What you had comes first as short rows, and Add a dish shows the full panel.
   const tnMode = !!(tonight && existing);
@@ -30983,6 +31158,35 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
     // Saving from the form, stars or not, ends "Rate tonight" everywhere (#55). False rather than deleted, so a
     // merge on the way to storage can't bring the old true back.
     if (rec.from_table) rec.from_table = false;
+    // 1.632.0 (#63): ask before writing over a change made elsewhere to the same field. A change elsewhere to
+    // other fields needs no question: the save merges it in.
+    if (existing && onCheckClash){
+      setSaving(true); setSaveStep("");
+      let c = null;
+      try { c = await onCheckClash(rec); } catch(e){ c = null; }
+      if (c){
+        setSaving(false);
+        setClash(Object.assign({ rec: rec, pendingUploads: pendingUploads }, c));
+        return;
+      }
+    }
+    await finishSave(rec, pendingUploads);
+  }
+
+  // Keep mine: this form's values for the fields changed both ways (the save merges everything else).
+  // Use the other: those fields as saved elsewhere, this form's other changes still saved.
+  function resolveClash(keepMine){
+    const c = clash; if (!c) return;
+    setClash(null);
+    const rec = Object.assign({}, c.rec);
+    if (!keepMine) c.fields.forEach(f => {
+      if (c.remote[f] === undefined) delete rec[f]; else rec[f] = c.remote[f];
+      if (f === "notes") setNotes(c.remote.notes || "");
+    });
+    finishSave(rec, c.pendingUploads);
+  }
+
+  async function finishSave(rec, pendingUploads){
     // onSave uploads photos before it writes, so on a visit with several it
     // is genuinely slow. Hold the busy state across it and surface anything it
     // throws, rather than leaving a screen that looks like the tap missed.
@@ -32301,6 +32505,28 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
         <PhotoLightbox cfg={cfg} paths={photoLightbox.paths} index={photoLightbox.index}
           onClose={()=> setPhotoLightbox(null)} />
       )}
+      {clash ? (
+        <div className="sheet-bg" onClick={()=> setClash(null)} style={{zIndex:70}}>
+          <div className="sheet vc-sheet" onClick={e=> e.stopPropagation()} role="dialog" aria-label="Changed somewhere else">
+            <div className="grip" />
+            <div className="vc-title">Changed somewhere else too</div>
+            <div className="small muted vc-why">
+              After you opened this visit, it was saved in another tab or on another device. You both changed{" "}
+              {visitClashLabels(clash.fields).join(", ").replace(/, ([^,]*)$/, " and $1")}.</div>
+            {visitClashBoxes(clash.fields).map(f => (
+              <div key={f} className={"vc-pair" + (VC_STACKED.indexOf(f) >= 0 ? " vc-stack" : "")}>
+                <div className="vc-lbl">{VC_LABELS[f]}</div>
+                <div className="vc-row"><span className="vc-who">Yours</span><span className="vc-val">{visitClashValue(f, clash.rec)}</span></div>
+                <div className="vc-row"><span className="vc-who">Saved elsewhere</span><span className="vc-val">{visitClashValue(f, clash.remote)}</span></div>
+              </div>
+            ))}
+            <button className="btn primary vc-b" onClick={()=> resolveClash(true)}>Keep mine</button>
+            <button className="btn ghost vc-b" onClick={()=> resolveClash(false)}>Use the one saved elsewhere</button>
+            <div className="tiny faint vc-note">Everything else either of you changed is kept.</div>
+            <button className="vc-back" onClick={()=> setClash(null)}>Back to editing</button>
+          </div>
+        </div>
+      ) : null}
       {editPlaceOpen && chosenRest && (
         // Nested higher-z layer so the visit draft is preserved underneath.
         <div style={{position:"fixed", inset:0, zIndex:60}}>

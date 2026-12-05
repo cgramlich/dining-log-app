@@ -259,6 +259,12 @@ the dish is on this place's menu, tick **Also fix it on the menu** to correct a
 typo there and in your other visits too; leave it unticked for a personal note
 like "medium rare".
 
+**Edited in two places at once?** If you change a visit in one tab (or on your
+phone) while it is also open somewhere else, saving keeps both sets of changes.
+Only when the same thing was changed in both, say the notes, does the app stop
+and show you the two versions: **Keep mine**, **Use the one saved elsewhere**,
+or **Back to editing**. Everything else either of you changed is kept.
+
 **Fixing a scanned dish name.** If the scan misread a dish or two, open the menu
 and tap **Edit dishes** - each dish name becomes editable, so you can fix a
 typo in place. Visits you already logged here with that dish are corrected too. Changes save as you go, and each dish keeps its price and tags.
