@@ -558,6 +558,13 @@ has its photo.
 After the meal, the dish's card has **How was it?**: an optional comment and **Have again** or
 **Not again**. Pick one (tap it again to clear it), then **Save**. **Cancel** keeps what you had.
 
+**Rate tonight.** The visit your marks started waits for you to finish it. Until you save it, or
+until noon the next day, the place's page says **Rate tonight** with what's left, and so does a
+row at the top of Home. Once every plate has a photo, the menu's bar ends with **Rate tonight**
+too. Each opens tonight's visit with what you had first: add a photo or say how each dish was,
+rate the place, and **Save**. Picking the place in **Log a visit** opens it too. Another meal
+there the same day? **Log another visit** at the top gives you a blank one.
+
 **Have again** and **Not again** are worth the extra tap. That verdict is what
 "Help me order" and "You usually get" are both built from, so recording it at
 the table is worth far more than trying to remember it later.
