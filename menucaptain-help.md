@@ -95,10 +95,9 @@ The one you are on is highlighted.
   active group orders.
 
 **Settings** (the gear on Home) holds your account and plan, the look of the app
-(five color themes under Appearance), the update check, this user guide, app
-info, and which screen the app opens to (Startup). The color theme follows your account:
-pick one on your phone and the iPhone app, the website and the Home Screen app all switch
-to it the next time you open them or come back to them.
+(under Appearance: Light, Dark or Match my phone, and four colourways: Brass, Navy & Gold,
+Capri blue and Slate), the update check, this user guide, app info, and which screen the app
+opens to (Startup). Appearance is set on each device, so your phone and your laptop can differ.
 
 -----
 
@@ -557,7 +556,7 @@ back within a few hours and it opens on that menu, with your order showing, unti
 has its photo.
 
 After the meal, the dish's card has **How was it?**: an optional comment and **Have again** or
-**Not again**.
+**Not again**. Pick one (tap it again to clear it), then **Save**. **Cancel** keeps what you had.
 
 **Have again** and **Not again** are worth the extra tap. That verdict is what
 "Help me order" and "You usually get" are both built from, so recording it at
@@ -1152,7 +1151,8 @@ order to the group**. They can change it and save again any time until you mark 
 that their link says changes are closed, you can still edit, and reopening the order lets everyone back in. Two
 people sharing one phone? After the first order is in, **Add someone else's order on this phone** gives the second
 person their own order, and the phone remembers it so they can change it later. If the phone opens the link again,
-it first asks **Is this you, Taylor?**, and **No, add my own** starts a separate order, so nobody's order is replaced.
+it first asks **Is this you, Taylor?**, and **No, add my own** starts a separate order, so nobody's order is replaced. To enter an order for someone yourself,
+tap **Order for them** beside their name on your screen.
 
 **Not hungry? Anyone can pass.** Near the top of their page there's an **I'm not
 eating** button, so someone who isn't ordering can bow out in one tap instead of
@@ -1237,7 +1237,8 @@ group quietly hated it. Nobody needs the app or an account to vote.
 **Nobody sees the tally while it runs**, on purpose - if people could watch it,
 late voters would follow the leader and one early tick would steer dinner. The
 result appears when the vote closes, which happens on its own after the time you
-set, or when you tap to close it early.
+set, or when you tap to close it early. If two or more places tie for the most
+ticks, you can draw one at random, and everyone sees the same winner.
 
 **Fair to everyone, not convenient for you.** If you are not all starting from
 the same place, you can enter everyone's postcodes and the app will suggest
@@ -1265,7 +1266,8 @@ change your mind, and your taps are kept. The summary starts by saying which you
 There are **Tax** and **Tip** fields - each can be a dollar amount or a percent -
 and the **Total** updates as you go, or you can type your own to hard-code it. A
 scanned check keeps its printed total, and a tip you add goes on top of it, since
-most checks are printed before the tip. Not sure what to tip? Tap **Recommend a
+most checks are printed before the tip. A percent tip is of the whole check before tax, so dishes the scan missed count too.
+Entering it by hand with no dishes? Type the check's total, and the tip goes on top of it. Not sure what to tip? Tap **Recommend a
 tip** under those fields and the app suggests what to add for okay, good and great
 service, each with the total it makes. It weighs the kind of place, where it is,
 and what you had (a pricey bottle of wine does not always need the full rate), says

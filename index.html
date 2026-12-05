@@ -2675,7 +2675,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.626.2";
+const APP_VERSION   = "1.627.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -4632,7 +4632,8 @@ group quietly hated it. Nobody needs the app or an account to vote.
 **Nobody sees the tally while it runs**, on purpose - if people could watch it,
 late voters would follow the leader and one early tick would steer dinner. The
 result appears when the vote closes, which happens on its own after the time you
-set, or when you tap to close it early.
+set, or when you tap to close it early. If two or more places tie for the most
+ticks, you can draw one at random, and everyone sees the same winner.
 
 **Fair to everyone, not convenient for you.** If you are not all starting from
 the same place, you can enter everyone's postcodes and the app will suggest
@@ -34175,15 +34176,27 @@ async function voteCreate(cfg, candidates, minutes, title){
   if (!res.ok) throw new Error(data.detail || ("Could not start the vote (" + res.status + ")"));
   return data;                                        // { code, closes_at }
 }
-async function voteBallot(cfg, code, name, token, approved){
+async function voteBallot(cfg, code, name, token, approved, base){
   const headers = { "Content-Type":"application/json" };
   if (cfg) { try { Object.assign(headers, await authHeaders(cfg)); } catch(e){} }
+  // `base` (1.627.0, #89): the ballot this screen last saw ("none" if none). The server refuses with 409 when the
+  // stored ballot has moved on, e.g. sent from another tab, instead of silently replacing it.
+  const body = { guest_name:name, guest_token:token, approved:approved || [] };
+  if (base) body.base_updated_at = base;
   const res = await fetch(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + "/ballot", {
-    method:"POST", headers,
-    body: JSON.stringify({ guest_name:name, guest_token:token, approved:approved || [] }),
+    method:"POST", headers, body: JSON.stringify(body),
   });
   const data = await res.json().catch(()=> ({}));
-  if (!res.ok) throw new Error(data.detail || "Could not save your vote.");
+  if (!res.ok){ const e = new Error(data.detail || "Could not save your vote."); e.status = res.status; throw e; }
+  return data;
+}
+/* #82 (1.627.0): the host breaks a tie by a fair draw on the server; every phone then shows the same winner. */
+async function voteTiebreak(cfg, code){
+  const res = await fetch(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + "/tiebreak", {
+    method:"POST", headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
+  });
+  const data = await res.json().catch(()=> ({}));
+  if (!res.ok) throw new Error(data.detail || "Could not draw.");
   return data;
 }
 /* Records that a device belongs to a person. Only ever called from an explicit
@@ -36983,6 +36996,8 @@ function VoteStart({cfg, profile, restaurants, visits, onClose, onStarted}){
             <div className="chips">
               {[15,30,60,180].map(m => (
                 <span key={m} className={"chip pick" + (mins === m ? " on" : "")}
+                  role="button" tabIndex={0} aria-pressed={mins === m}
+                  onKeyDown={e=>{ if (e.key === "Enter" || e.key === " "){ e.preventDefault(); setMins(m); } }}
                   onClick={()=> setMins(m)}>
                   {m < 60 ? (m + " min") : (m === 60 ? "1 hour" : (m/60) + " hours")}
                 </span>
@@ -36997,7 +37012,7 @@ function VoteStart({cfg, profile, restaurants, visits, onClose, onStarted}){
             {/* Same class of field as the other free-text notes: a sentence
                 or two, not a label. A single line scrolls what you typed out
                 of sight while you are still typing it. */}
-            <textarea className="input" value={note} onChange={e=>setNote(e.target.value)}
+            <textarea className="input" value={note} onChange={e=>setNote(e.target.value)} maxLength={280}
               style={{minHeight:56, lineHeight:1.45}}
               placeholder="e.g. somewhere quick, we have the 7pm show" />
           </label>
@@ -37032,8 +37047,10 @@ function VoteHost({code, shareUrl, cfg, profile, restaurants, onClose, onOpenRes
         <button className="x" onClick={onClose} aria-label="Back"><Icon name="back" size={20} /></button>
         <h2>Where shall we eat?</h2>
       </div>
-      <div className="ovbody" style={{paddingBottom:0}}>
-        <div style={{maxWidth:560, margin:"0 auto"}}>
+      {/* #90 items 2-3 (1.627.0): the share block used to be its own ovbody, which left a big empty gap above the
+          ballot and stayed after the vote closed. It now sits inside the ballot's page, shown only while open. */}
+      <GroupVoteView code={code} cfg={cfg} profile={profile} onClose={onClose}
+        hostTop={<>
           <button className="btn primary" style={{width:"100%"}} onClick={share}>
             <span className="row" style={{gap:6, justifyContent:"center"}}>
               <Icon name="share" size={15} color="var(--on-accent)" />Send the vote to your group
@@ -37042,9 +37059,7 @@ function VoteHost({code, shareUrl, cfg, profile, restaurants, onClose, onOpenRes
           <div className="tiny faint" style={{marginTop:8, textAlign:"center"}}>
             {copied ? "Vote link copied. Paste it to the group." : "They open it in a browser. No app, no account."}
           </div>
-        </div>
-      </div>
-      <GroupVoteView code={code} cfg={cfg} profile={profile} onClose={onClose}
+        </>}
         onWinner={(w)=>{
           // Land on the place. From there it is log a visit, start a group
           // order, or open the menu - the vote does not presume which.
@@ -37062,7 +37077,7 @@ function VoteHost({code, shareUrl, cfg, profile, restaurants, onClose, onOpenRes
    that too plus gets Share and Close. The running tally is deliberately NOT
    here - see the backend note. You learn who has voted, never what they chose,
    until it closes. */
-function GroupVoteView({code, cfg, profile, onClose, onWinner}){
+function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
   const [data,setData]   = useState(null);
   const [err,setErr]     = useState("");
   const [name,setName]   = useState(()=> {
@@ -37082,6 +37097,11 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner}){
   // saved ballot back over them, so a diner who paused to talk lost their edit. While this is true the refresh still
   // updates who has voted and the countdown, but leaves the ticks alone; a successful send clears it.
   const editingRef = useRef(false);
+  // #89 (1.627.0): the saved ballot's updated_at as this screen last synced it ("none" if no ballot yet; undefined
+  // against a server too old to say). Sent with the next save so a ballot changed in another tab is not overwritten.
+  const baseRef = useRef(undefined);
+  const [drawing,setDrawing] = useState(false);
+  const [confirmClose,setConfirmClose] = useState(false);
 
   async function load(){
     try {
@@ -37104,7 +37124,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner}){
         // app the old url again.
         try { sessionStorage.removeItem("mc_open_vote"); } catch(e){}
         markVoteDead(code);
-        setErr("No vote found for this link. It may have finished and been cleared, or the link may have been cut short in the message.");
+        setErr("No vote found for this link. Check the whole link was copied, or ask whoever sent it to send it again.");
         return;
       }
       setData(d);
@@ -37113,6 +37133,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner}){
       // (before 1.626.1 that never matched, so a member's ticks vanished on reload). Older servers: `ballots`.
       const mine = d.mine || (d.ballots || []).find(b => b.guest_token === token);
       if (mine && !editingRef.current){ setApproved(mine.approved || []); setSent(true); }
+      if (!editingRef.current && ("mine" in d)) baseRef.current = d.mine ? (d.mine.updated_at || undefined) : "none";
       setErr("");
     } catch(e){
       const why = (e && e.message) || "unknown";
@@ -37138,21 +37159,34 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner}){
   async function send(){
     const nm = (name || "").trim();
     if (!nm){ setErr("Add your name so the host knows who voted."); return; }
+    if (!approved.length){ setErr("Tick at least one place that works for you."); return; }   // #90 item 6
     setBusy(true); setErr("");
     try {
       if (!cfg){ try { localStorage.setItem("dininglog_guest_name", nm); } catch(e){} }
-      await voteBallot(cfg, code, nm, token, approved);
+      await voteBallot(cfg, code, nm, token, approved, baseRef.current);
       editingRef.current = false;          // sent: the server's copy is the truth again
       setSent(true);
       await load();
-    } catch(e){ setErr(e.message || "Could not save your vote."); }
+    } catch(e){
+      // #89: changed on another screen. Show what is saved now (load first: it clears the error line), then say why.
+      if (e.status === 409){ editingRef.current = false; await load(); }
+      setErr(e.message || "Could not save your vote.");
+    }
     setBusy(false);
   }
   async function closeNow(){
+    // #82: closing with one vote or none is usually a slip, so it takes a second tap that says so.
+    if ((data && data.voted <= 1) && !confirmClose){ setConfirmClose(true); return; }
     setClosing(true);
     try { await groupClose(cfg, code); await load(); }
     catch(e){ setErr("Could not close the vote."); }
-    setClosing(false);
+    setClosing(false); setConfirmClose(false);
+  }
+  async function drawNow(){
+    setDrawing(true);
+    try { await voteTiebreak(cfg, code); await load(); }
+    catch(e){ setErr(e.message || "Could not draw."); }
+    setDrawing(false);
   }
 
   if (err && !data) return (
@@ -37178,6 +37212,8 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner}){
   return (
     <div className="ovbody">
       <div style={{maxWidth:560, margin:"0 auto"}}>
+        {/* #90 item 3: the host's Send the vote block, only while it is open. */}
+        {!isShut && hostTop ? <div style={{marginBottom:18}}>{hostTop}</div> : null}
         <div className="pub-kicker">
           {data.host_name ? data.host_name + " is asking" : "Where shall we eat?"}
         </div>
@@ -37191,7 +37227,9 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner}){
             Tick everywhere you would be happy to go - as many as you like.
             {data.closes_at ? "  " + voteTimeLeft(data.closes_at) + "." : ""}
           </div>
-        ) : null}
+        ) : (
+          <div className="tiny faint" style={{marginTop:10}}>Voting has closed.</div>
+        )}
 
         {/* ---- the ballot / the result ---- */}
         <div style={{marginTop:14}}>
@@ -37255,7 +37293,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner}){
             under the voter list because that is where an unfamiliar name is
             read, and the question is about a name you just saw. Dismissed for
             this view once answered or skipped, so it never nags. */}
-        {!idDone && data.guest_identity && (data.guest_identity.unknown || []).length ? (
+        {!isShut && !idDone && data.guest_identity && (data.guest_identity.unknown || []).length ? (
           <GuestIdentityPrompt cfg={cfg}
             unknown={data.guest_identity.unknown}
             onDone={()=> setIdDone(true)} />
@@ -37292,10 +37330,29 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner}){
             </div>
           </div>
         ) : null}
+        {isShut && data.winner && data.winner.by_draw ? (
+          <div className="tiny faint" style={{marginTop:10, textAlign:"center"}}>
+            It was a tie between {(data.tied || []).join(" and ")}. {data.winner.name} was drawn at random.
+          </div>
+        ) : null}
         {isShut && !data.winner && (data.tied || []).length ? (
           <div className="card" style={{marginTop:16, padding:"12px 14px"}}>
             <div className="small" style={{fontWeight:600, marginBottom:4}}>It is a tie</div>
-            <div className="tiny faint">{(data.tied || []).join("  ·  ")} - somebody will have to call it.</div>
+            <div className="tiny faint">{(data.tied || []).join("  ·  ")}</div>
+            {cfg && onClose ? (
+              <button className="btn primary" style={{width:"100%", marginTop:10}} disabled={drawing} onClick={drawNow}>
+                {drawing ? <span className="spin" /> : "Draw one at random"}
+              </button>
+            ) : (
+              <div className="tiny faint" style={{marginTop:6}}>The host can draw one at random.</div>
+            )}
+            {err ? <div className="small" style={{color:"var(--danger)", marginTop:8}}>{err}</div> : null}
+          </div>
+        ) : null}
+        {isShut && most === 0 ? (
+          <div className="card" style={{marginTop:16, padding:"12px 14px"}}>
+            <div className="small" style={{fontWeight:600, marginBottom:4}}>No winner</div>
+            <div className="tiny faint">{data.voted === 0 ? "Nobody voted before it closed." : "Nobody ticked a place before it closed."}</div>
           </div>
         ) : null}
 
@@ -37305,7 +37362,9 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner}){
             {!isShut ? (
               <button className="btn" style={{width:"100%", marginBottom:8}}
                 disabled={closing} onClick={closeNow}>
-                {closing ? <span className="spin" /> : "Close voting now"}
+                {closing ? <span className="spin" /> : (confirmClose
+                  ? (data.voted === 0 ? "Nobody has voted yet. Close anyway?" : "Only 1 person has voted. Close anyway?")
+                  : "Close voting now")}
               </button>
             ) : null}
             <button className="btn ghost" style={{width:"100%"}} onClick={onClose}>Done</button>
