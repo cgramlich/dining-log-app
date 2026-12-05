@@ -1101,14 +1101,14 @@ it can open that menu page.
 
 Stuck on where to eat? From Home, tap **Looking for somewhere to eat?** and
 choose **Can't decide?** Pick
-up to eight places for the wheel - your favorites are ticked to start, and you
-can search to add or remove any others - then tap **Spin**. The wheel is a
+up to eight places for the wheel. Your favorites are ticked to start, and you
+can search to add or remove any others. Then tap **Spin**. The wheel is a
 ship's helm: tap **Spin** to set it turning, then tap **Stop** whenever you're
 ready and it coasts to rest on one of your places, dimming the rest. You get its
-name with quick buttons to open the place, get directions, or spin again. Pick
-fewer than eight and some spokes become "Spin again" - land on one and just spin
-once more. Nothing is saved - it is just a fun way to settle the
-"I don't care, you pick" stalemate.
+name with quick buttons to open the place, get directions, spin again, or put the
+wheel's places to a vote. Pick fewer than eight and some spokes become "Spin
+again": land on one and just spin once more. Nothing is saved. It's just a fun
+way to settle the "I don't care, you pick" stalemate.
 
 -----
 
@@ -1229,8 +1229,13 @@ from menu prices (before tax), and you can switch to an even split any time.
 
 The other half of eating together: deciding. Open **Find a place** (from the
 **+** button, or **Looking for somewhere to eat?** on Home) and tap **Eating with
-people?**. Pick two to five of your places, and send the link to whoever is
-coming.
+people?**. Pick two to five places, and send the link to whoever is
+coming. They don't have to be places you've saved: type a name and tap **Search
+Google for** it to put any restaurant on the ballot.
+
+You can also start a vote from somewhere you're already looking. In **Near me**,
+open a place and tap **Put it to a vote**. After a spin on **Can't decide?**, tap
+**Put these to a vote** to send the wheel's places to the group instead.
 
 It is an **approval vote**, not a poll. Everyone ticks *every* place they would
 be happy to go to, not just their favourite, so the winner is the place most
