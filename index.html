@@ -2677,7 +2677,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.628.1";
+const APP_VERSION   = "1.629.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -4550,6 +4550,9 @@ people sharing one phone? After the first order is in, **Add someone else's orde
 person their own order, and the phone remembers it so they can change it later. If the phone opens the link again,
 it first asks **Is this you, Taylor?**, and **No, add my own** starts a separate order, so nobody's order is replaced. To enter an order for someone yourself,
 tap **Order for them** beside their name on your screen.
+
+**Ordering for yourself too?** Tap **Add my own order** on your screen. Marked dishes ordered tonight? They're
+ticked for you in your own order. Untick any that were for someone else.
 
 **Not hungry? Anyone can pass.** Near the top of their page there's an **I'm not
 eating** button, so someone who isn't ordering can bow out in one tap instead of
@@ -13528,6 +13531,7 @@ function App({openShare}){
   const [newsTick, setNewsTick] = useState(0);   // both issue cards on Home ask again after a send
   const [a2hsDismissed, setA2hsDismissed] = useState(()=>{ try { return localStorage.getItem("mc_a2hs_dismissed") === "1"; } catch(e){ return false; } });
   const [overlay, setOverlay] = useState(null);            // {type, ...}
+  MC_MARKS.visits = visits; MC_MARKS.restaurants = restaurants;   // #55 part 2: tonight's marks for group orders
   // 1.628.0 (#86, audit: "Host has no way back to a running or past vote"): the Home banner opens a vote you host.
   useEffect(()=>{
     const on = (e)=> { const c = e && e.detail && e.detail.code; if (c) setOverlay({ type:"voteHost", code:c }); };
@@ -34780,6 +34784,49 @@ function markGroupDead(code){
 }
 
 function groupNorm(s){ return (s || "").trim().toLowerCase(); }
+// 1.629.0 (#55 part 2, MC-UX-033; Chris by card in the Media session, "B. Ticked for you"): your own order in a group
+// you host opens with the dishes you marked "I ordered this" tonight already ticked. Nothing goes into the group by
+// itself: one tap on Add my order sends them. The App keeps today's visits here, because the group screens open from
+// many places (a menu, the banner, the Active list) and none of them is handed your visits.
+// The road not taken (Chris saw it): A, the dishes go in by themselves when the group starts. It puts picks in front
+// of the group without a tap, and a dish marked for a friend would show under your name.
+const MC_MARKS = { visits: [], restaurants: [] };
+// The marks that count: dishes on a visit TODAY at this place (by the place's name, as the group stores it), or last
+// evening's before 4 am (marks are saved under the calendar date, so an 11 pm mark is "yesterday" at 12:30 am).
+// Only dishes on THIS group's menu, matched by trimmed, lowercased name in any section, first match only. One each,
+// no note. A dish typed in, off the menu, or on another menu at the place is left out.
+function tonightTicks(menu, restaurantName){
+  const secs = (menu && Array.isArray(menu.sections) && !menu.quick_options) ? menu.sections : [];
+  if (!secs.length) return [];
+  const days = [todayISO(), tonightDay()];
+  const rn = groupNorm(restaurantName);
+  const ids = rn ? (MC_MARKS.restaurants || []).filter(r => r && groupNorm(r.name) === rn).map(r => r.id) : null;
+  const marked = {};
+  (MC_MARKS.visits || []).forEach(v => {
+    if (!v || days.indexOf(v.date) === -1 || (ids && ids.indexOf(v.restaurant_id) === -1)) return;
+    (v.dishes || []).forEach(d => { const k = groupNorm(d && d.name); if (k) marked[k] = true; });
+  });
+  const out = [], seen = {};
+  secs.forEach((sec, si) => ((sec && sec.items) || []).forEach((it, ii) => {
+    const k = groupNorm(it && it.name);
+    if (k && marked[k] && !seen[k]){ seen[k] = true; out.push({ key: si + ":" + ii, si: si, item: String(it.name).trim(), section: (sec && sec.name) || "" }); }
+  }));
+  return out;
+}
+// Ticked once per group on this phone: after that, what you did (an order in, a draft, unticking) wins for good.
+function tonightTickDone(code){ try { return localStorage.getItem("mc_go_tonight_" + code) === "1"; } catch(e){ return false; } }
+function tonightTickMark(code){ try { localStorage.setItem("mc_go_tonight_" + code, "1"); } catch(e){} }
+// The host view's dim line. Names spelled out up to three, then "and N more" (Media's table).
+function tonightNames(names){
+  const n = names.length;
+  return n === 1 ? names[0] : n === 2 ? names[0] + " and " + names[1]
+       : n === 3 ? names[0] + ", " + names[1] + " and " + names[2] : names[0] + ", " + names[1] + " and " + (n - 2) + " more";
+}
+function tonightTickLine(names){
+  const n = names.length, tw = tonightWord();
+  if (!n) return "";
+  return tonightNames(names) + (n === 1 ? " is ticked for you: you marked it ordered " : " are ticked for you: you marked them ordered ") + tw + ".";
+}
 /* Might these two names be one person? Used ONLY to raise the question.
 
    The roster holds whatever the host typed ("Baker") and a guest submits
@@ -36267,6 +36314,17 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
     || (cfg && cfg.userId && g.guest_token === "u:" + cfg.userId))) || null;
   const passedNames = passedGuests.map(g => g.guest_name).filter(Boolean);
   const passedExtras = passedGuests.filter(g => !rosterSet.has(groupNorm(g.guest_name)));
+  // #55 part 2: the dishes your form will tick. Once the form has ticked them, it is what's still ticked in this
+  // tab's draft (unticked ones are dropped; a closed tab's draft is gone, so the line goes too).
+  const hostTonight = (function(){
+    if (!data || closed || myPick) return [];
+    const t = tonightTicks(orderMenu, (data && data.restaurant_name) || restaurantName);
+    if (!t.length || !tonightTickDone(code)) return t.map(x => x.item);
+    let draft = null;
+    try { draft = JSON.parse(sessionStorage.getItem("mc_go_draft_" + code + ":" + myToken) || "null"); } catch(e){}
+    const dp = (draft && draft.picks) || {};
+    return t.filter(x => dp[x.key]).map(x => x.item);
+  })();
 
   return (
     <div className="go-overlay">
@@ -36630,10 +36688,18 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
               <button className="btn ghost sm" style={{width:"100%", marginBottom:10}}
                 onClick={()=> setMyOrder(true)}>
                 <span className="row" style={{gap:6, justifyContent:"center"}}>
-                  <Icon name="plus" size={15} />
+                  {!myPick && <Icon name="plus" size={15} />}{/* Media: the plus fits Add, not Change */}
                   {myPick ? "Change my order" : "Add my own order"}
                 </span>
               </button>
+            ) : null}
+            {/* #55 part 2 (1.629.0): while your own order isn't in, say which of tonight's dishes the form will tick.
+                Dim on purpose: the button stays the thing to tap, and nothing is in the group until you do. */}
+            {!closed && !myPick && hostTonight.length ? (
+              <div className="tiny faint row" style={{gap:6, alignItems:"flex-start", margin:"-4px 2px 12px"}}>
+                <Icon name="check" size={13} />
+                <span style={{flex:1, minWidth:0}}>{tonightTickLine(hostTonight)}</span>
+              </div>
             ) : null}
             {/* Adding somebody is an ONGOING action, not setup - but the roster
                 lives inside the "Sharing and guests" fold, which collapses as
@@ -37726,7 +37792,23 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
       if ((draft.name || "").trim()) setName(draft.name);
       return;
     }
-    if (!data.mine) return;
+    if (!data.mine){
+      // #55 part 2 (1.629.0): your own form in a group you host opens with tonight's dishes ticked, once per group.
+      // Never for a guest, someone else on this phone (forOther, returned above) or the host's Order for them.
+      // Your order already in counts however the server reports it: `mine`, or your account's row in the list (the
+      // host view's own check, 1.609.0).
+      const inAlready = (data.picks || []).some(g => g && g.guest_token && (g.guest_token === token
+        || (cfg && cfg.userId && g.guest_token === "u:" + cfg.userId)));
+      if (hostSelf && !asName && !inAlready && !tonightTickDone(code)){
+        const t = tonightTicks(menu, data.restaurant_name);
+        if (t.length){
+          const np = {};
+          t.forEach(x => { np[x.key] = { item: x.item, section: x.section, qty: 1, note: "" }; });
+          setPicks(np); tonightTickMark(code); fold.open(t[0].si);
+        }
+      }
+      return;
+    }
     if (cfg || asToken || hostSelf) applyMine(data.mine); else setPendingMine(data.mine);
     // eslint-disable-next-line
   }, [data]);
@@ -38108,6 +38190,26 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
               </>
             )}
           </div>
+          {(function(){
+            // #55 part 2: why some dishes are already ticked. Goes once none of tonight's dishes is ticked any more.
+            if (!hostSelf || asName || sent || (data && data.mine)
+                || ((data && data.picks) || []).some(g => g && (g.guest_token === token || (cfg && cfg.userId && g.guest_token === "u:" + cfg.userId)))) return null;
+            // Media (1.629.0 check): name the dishes. At phone width the ticked ones are often below the fold or in a
+            // closed course, so "Ticked because..." alone claimed ticks the person could not see.
+            const still = tonightTicks(menu, data && data.restaurant_name).filter(x => picks[x.key]);
+            if (!still.length) return null;
+            const one = still.length === 1, tw = tonightWord();
+            const names = tonightNames(still.map(x => x.item));
+            return (
+              <div className="row small" style={{gap:8, alignItems:"flex-start", margin:"0 0 12px"}}>
+                <Icon name="check" size={15} />
+                <span style={{flex:1, minWidth:0}}>
+                  {names + (one ? " is ticked because you marked it ordered " : " are ticked because you marked them ordered ") + tw + ". "}
+                  <span className="faint">{one ? "Untick it if it was for someone else." : "Untick any that were for someone else."}</span>
+                </span>
+              </div>
+            );
+          })()}
           {!passed && !lockedPlaced ? (
             <div className="row" style={{gap:10, margin:"0 0 12px", alignItems:"center"}}>
               <div className="tiny faint" style={{flex:1, minWidth:0}}>

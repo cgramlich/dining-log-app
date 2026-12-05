@@ -1154,6 +1154,9 @@ person their own order, and the phone remembers it so they can change it later. 
 it first asks **Is this you, Taylor?**, and **No, add my own** starts a separate order, so nobody's order is replaced. To enter an order for someone yourself,
 tap **Order for them** beside their name on your screen.
 
+**Ordering for yourself too?** Tap **Add my own order** on your screen. Marked dishes ordered tonight? They're
+ticked for you in your own order. Untick any that were for someone else.
+
 **Not hungry? Anyone can pass.** Near the top of their page there's an **I'm not
 eating** button, so someone who isn't ordering can bow out in one tap instead of
 leaving you wondering. They add their name so you know who it is,
