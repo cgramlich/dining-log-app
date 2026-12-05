@@ -2675,7 +2675,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.626.1";
+const APP_VERSION   = "1.626.2";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -37078,6 +37078,10 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner}){
   const [tick,setTick]   = useState(0);
   const [idDone,setIdDone] = useState(false);   // guest-identity prompt answered or skipped
   const token = guestToken();
+  // MC-UX-048 (#77, 1.626.2): ticks changed since the last send, not yet sent. The 30-second refresh used to put the
+  // saved ballot back over them, so a diner who paused to talk lost their edit. While this is true the refresh still
+  // updates who has voted and the countdown, but leaves the ticks alone; a successful send clears it.
+  const editingRef = useRef(false);
 
   async function load(){
     try {
@@ -37108,7 +37112,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner}){
       // `mine` also restores a signed-in voter's ballot, whose server id is their account, not this device's id
       // (before 1.626.1 that never matched, so a member's ticks vanished on reload). Older servers: `ballots`.
       const mine = d.mine || (d.ballots || []).find(b => b.guest_token === token);
-      if (mine){ setApproved(mine.approved || []); setSent(true); }
+      if (mine && !editingRef.current){ setApproved(mine.approved || []); setSent(true); }
       setErr("");
     } catch(e){
       const why = (e && e.message) || "unknown";
@@ -37128,6 +37132,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner}){
 
   function toggle(id){
     if (isShut) return;
+    editingRef.current = true;
     setApproved(a => a.indexOf(id) !== -1 ? a.filter(x => x !== id) : a.concat([id]));
   }
   async function send(){
@@ -37137,6 +37142,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner}){
     try {
       if (!cfg){ try { localStorage.setItem("dininglog_guest_name", nm); } catch(e){} }
       await voteBallot(cfg, code, nm, token, approved);
+      editingRef.current = false;          // sent: the server's copy is the truth again
       setSent(true);
       await load();
     } catch(e){ setErr(e.message || "Could not save your vote."); }
