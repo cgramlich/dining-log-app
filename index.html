@@ -1227,6 +1227,15 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .vs-cap{ display:block; font-size:12px; margin-top:4px; color:var(--text-dim); line-height:1.3; }
     .vs-cap b{ display:block; font-weight:500; color:var(--text); }
     .vs-cap i{ display:block; font-style:normal; color:var(--text-dim); }
+    .menu-size{ margin:0 2px 8px; }
+    /* On a shared page the menu sits in a flex column with an 18px gap, which left this line nearer the Save
+       button above it than the menu it counts. Push it down and pull the pills up under it (Media, 1.636.0). */
+    .pub-menu > .menu-size{ margin:22px 2px -14px; }
+    /* 1.636.0 (#92): a collection's tiles are captioned with place names, which can be long; one line each keeps
+       the row of photos level (a two-line caption lifted its photo out of line). */
+    .col-photos .vs-tiles{ align-items:flex-start; }
+    .vs-link-p{ text-wrap:pretty; }   /* Media, 1.636.0: no last word alone on its own line */
+    .col-photos .vs-cap{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .vs-none{ display:flex; align-items:center; gap:9px; font-size:14px; padding:12px 2px;
       border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
     :root[data-look="new"] .vs-link-h .t{ font-size:22px; }
@@ -2148,6 +2157,10 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       background:var(--surface-2); border:1px solid var(--line);
       color:var(--text); padding:11px 17px; border-radius:11px; font-size:14px;
       box-shadow:var(--shadow); max-width:90%; animation:slideup 0.18s ease;
+      /* WHY max-content (Media, 1.636.0): a box placed with left:50% and translateX(-50%) can only grow across the
+         right half of the screen, so it wrapped at half the width and max-width:90% was never reached. Sizing it
+         to its text lets it widen, and max-width (with the safe-area cap below) still stops it at 90%. */
+      width:max-content;
     }
     .logbox{
       background:#100d0b; border:1px solid var(--line); border-radius:10px;
@@ -2758,7 +2771,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.635.0";
+const APP_VERSION   = "1.636.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -4405,7 +4418,8 @@ and the conversation stays under Replies. Photos in anything you share stay view
 for as long as you keep them; delete one and it goes from the shared page too.
 
 **What a visit link shows.** When you share a visit as a link, **On the link** shows every photo the link will
-show, right above the button that makes it; tap one to leave it out. If the visit has no photos, the place's photo
+show, right above the button that makes it; tap one to leave it out, and leave out any photo that shows the check.
+If the visit has no photos, the place's photo
 stands in at the top, and you can leave that out too.
 
 **If someone is a problem.** Every person and every shared item has a &#8942;
@@ -4873,8 +4887,9 @@ dates or a cover later, from the collection itself.
 every issue of our newsletter: what's new, what we fixed, and places new at the
 Table.
 
-**The collection page** opens on a cover photo (tap it to choose another from
-the collection's own pictures), then your favorite places and the dishes you
+**The collection page** opens on a cover photo (picked from your meal photos,
+never a plate photo you took at the table unless you choose it; tap it to choose
+another from the collection's own pictures), then your favorite places and the dishes you
 loved, then every meal day by day with its photos. **Map** shows every place in
 it. Tap a meal to open it.
 
@@ -4884,9 +4899,11 @@ ones it is in; tap one to add the meal or leave it out. On the collection page,
 never removes it from History, and deleting a collection never deletes a meal.
 
 **Share it.** **Share** sends the whole collection to friends in the app: each
-meal's place, date, your stars, what you had and, unless you untick the box, the
-photos (up to three a meal). Never your notes, who you were with, or what you
-spent. They can reply, just as with a shared visit.
+meal's place, date, your stars and what you had, with the photos you leave ticked
+(up to three a meal). The sheet shows every photo it will send: tap one to leave
+it out, and leave out any photo that shows the check. Never your notes or who you
+were with, and what you spent is never sent. They can reply, just as with a
+shared visit.
 
 Collections are private until you share one, sync to every device you sign in
 on, and still open on this phone with a weak signal.
@@ -11450,7 +11467,7 @@ function WineForMeSheet({ cfg, restaurant, list, book, onSaveProfile, onHaving, 
     try {
       const r = restaurant || {};
       setRes(await wineForMe(cfg, { list: list, book: bookNow || book, eating: eating,
-        place: { name: r.name, cuisine: r.cuisine, city: r.city || r.address,
+        place: { name: r.name, cuisine: r.cuisine, city: placeCityOf(r) || r.address,
                  priceLevel: priceLevelToDollars(r.g_price_level) || "" } }));
     } catch(e){ setErr(e.message || "Couldn't pick wines. Try again."); }
     finally { setBusy(false); }
@@ -14997,6 +15014,28 @@ function App({openShare}){
     try { await ghPutFile(config, "data/splits.json", next, null); logMsg("SPLITS","Saved " + next.length + " splits"); }
     catch(e){ logMsg("ERROR","splits save failed: " + e.message); flash("Could not save the split"); }
   }
+  // 1.636.0 (#93): a save that failed while the phone was ONLINE (the server or the network in between didn't answer)
+  // said "when you're back online" and then waited for an "online" event that never comes, because the phone never
+  // went offline: the change sat on the phone until the next edit or launch. Now the message says which it is, and
+  // an online failure is tried again after 15 s, 1 min and 4 min (and whenever the app comes back to the front).
+  // Road not taken: a shorter timeout on every save, which would fail big visit saves on a slow connection.
+  function keptOnPhoneLine(){
+    return (typeof navigator !== "undefined" && navigator.onLine === false)
+      ? "Saved on this phone. It will sync when you're back online."
+      : "Saved on this phone. The server didn't answer, so it will try again shortly.";
+  }
+  const keptRetry = useRef({});
+  function retryKept(key, resend){
+    const st = keptRetry.current[key] || (keptRetry.current[key] = { n: 0, t: null });
+    if (st.t) return;
+    const waits = [15000, 60000, 240000];
+    if (st.n >= waits.length) return;
+    st.t = setTimeout(()=>{ st.t = null; st.n += 1; resend(); }, waits[st.n]);
+  }
+  function keptSettled(key){
+    const st = keptRetry.current[key];
+    if (st){ if (st.t) clearTimeout(st.t); keptRetry.current[key] = { n: 0, t: null }; }
+  }
   // Collections (1.527.0). Saved like lists, plus this phone's copy; a save that
   // cannot reach the server is kept here and sent when the connection returns.
   async function saveCollections(next){
@@ -15006,11 +15045,14 @@ function App({openShare}){
     try {
       await ghPutFile(config, "data/collections.json", next, null);
       clearCollectionsDirty();
+      keptSettled("collections");
       logMsg("COLLECTIONS", "Saved " + next.length + " collection(s)");
     } catch(e){
       setCollectionsDirty(config.userId);
       logMsg("WARN", "collections save failed, kept on this phone: " + e.message);
-      flash("Saved on this phone. It will sync when you're back online.");
+      const quiet = !!(keptRetry.current.collections && keptRetry.current.collections.n);
+      if (!quiet) flash(keptOnPhoneLine());
+      retryKept("collections", ()=> { if (collectionsDirtyFor(config.userId)) saveCollections(collectionsRef.current || []); });
     }
   }
   function upsertCollection(c){
@@ -15044,14 +15086,16 @@ function App({openShare}){
     saveCollections(next);
     if (made.length) logMsg("COLLECTIONS", "Started " + made.length + " collection(s) from a visit");
   }
-  // Back online with changes still on this phone: send them.
+  // Back online, or back in front (1.636.0, #93), with changes still on this phone: send them.
   useEffect(()=>{
     function onOnline(){
       if (!configComplete(config) || !collectionsDirtyFor(config.userId)) return;
       saveCollections(collectionsRef.current || []);
     }
+    function onFront(){ if (document.visibilityState === "visible") onOnline(); }
     window.addEventListener("online", onOnline);
-    return ()=> window.removeEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onFront);
+    return ()=>{ window.removeEventListener("online", onOnline); document.removeEventListener("visibilitychange", onFront); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config && config.userId]);
   // Wine profile (1.584.0), saved like collections. Saves run one after
@@ -15067,11 +15111,14 @@ function App({openShare}){
       try {
         await ghPutFile(config, "data/wines.json", wineRef.current, null);
         clearWineDirty();
+        keptSettled("wines");
         logMsg("WINES", "Saved " + ((wineRef.current.wines || []).length) + " wine(s)");
       } catch(e){
         setWineDirty(uidNow);
         logMsg("WARN", "wines save failed, kept on this phone: " + e.message);
-        flash("Saved on this phone. It will sync when you're back online.");
+        const quiet = !!(keptRetry.current.wines && keptRetry.current.wines.n);
+        if (!quiet) flash(keptOnPhoneLine());
+        retryKept("wines", ()=> { if (wineDirtyFor(uidNow)) saveWineBook(wineRef.current || {}); });
       }
     });
   }
@@ -17340,7 +17387,8 @@ function App({openShare}){
             onChange={(nc)=> upsertCollection(nc)}
             onDelete={(dc)=>{ deleteCollection(dc); setOverlay(overlay.returnTo || null); }}
             onOpenVisit={(v)=> setOverlay({ type:"editVisit", visit:v, returnTo:{ type:"collection", id:c.id } })}
-            onShowMap={(ids)=> setOverlay({ type:"map", only:ids, title:c.name, returnTo:{ type:"collection", id:c.id } })} />
+            onShowMap={(ids)=> setOverlay({ type:"map", only:ids, title:c.name, returnTo:{ type:"collection", id:c.id } })}
+            onSent={(line)=> flash(line)} />
         );
       })()}
       {overlay && overlay.type === "wines" && (
@@ -17928,7 +17976,7 @@ function DiscoverView({ restaurants, visits, menus, lists, meta, splits, cfg,
         ) : (
           splits.slice().sort((a,b)=> (b.updated_at||0) - (a.updated_at||0)).map(s => {
             const money = n => "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits:2, maximumFractionDigits:2 });
-            const grand = s.summary ? s.summary.grand : null;
+            const grand = savedSplitGrand(s);   // 1.636.0 (#95): the same total the split opens with
             const np = (s.summary && Array.isArray(s.summary.people)) ? s.summary.people.length : 0;
             const sub = [grand != null ? money(grand) : null,
                          np ? (np + (np === 1 ? " person" : " people")) : null]
@@ -18155,10 +18203,28 @@ function colAllPhotos(members){
   (members || []).forEach(v => (v.photos || []).filter(Boolean).forEach(p => { if (out.indexOf(p) === -1) out.push(p); }));
   return out;
 }
+// 1.636.0 (#92): the automatic cover skips a photo that is also on a dish, the Home picture's rule (#50, 1.635.0),
+// since that is how a check shot through the plate camera got in; with none left it takes the first photo, as
+// before. A cover you chose always stands. It does not spot a receipt added as an ordinary photo: the app can't
+// tell one from a meal (Chris by card, 2026-12-06: "Show and choose"), which is why the share sheet shows each photo.
 function colCoverPath(c, members){
   const all = colAllPhotos(members);
   if (c && c.cover && all.indexOf(c.cover) !== -1) return c.cover;
+  for (const v of (members || [])){ const own = homeOwnPhotos(v); if (own.length) return own[0]; }
   return all[0] || null;
+}
+// The photos a collection share can carry, in the order the payload takes them: the cover, then up to 3 a meal,
+// 36 in all. The share sheet shows exactly these, so what is ticked is what goes.
+function colSharePhotos(c, members, restaurantById){
+  const cover = colCoverPath(c, members), out = [], seen = {};
+  const add = (p, label) => { if (p && !seen[p] && out.length < 36){ seen[p] = 1; out.push({ path: p, label: label }); } };
+  if (cover) add(cover, "Cover");
+  (members || []).slice(0, 60).forEach(v => {
+    const r = restaurantById ? restaurantById(v.restaurant_id) : null;
+    const nm = (r && r.name) || v.restaurant_name || "A meal";
+    (v.photos || []).filter(Boolean).slice(0, 3).forEach(p => add(p, nm));
+  });
+  return out;
 }
 function colLovedDishes(members){
   const out = [], seen = {};
@@ -18200,7 +18266,8 @@ async function signPhotoMap(cfg, paths){
   }
   return out;
 }
-async function buildCollectionPayload(cfg, c, members, restaurantById, withPhotos, note){
+async function buildCollectionPayload(cfg, c, members, restaurantById, withPhotos, note, omit){
+  const left = omit || {};   // 1.636.0 (#92): photos the sender left out on the share sheet
   const o = { k:"c", v:1, cid: c.id, n: String(c.name || "A collection").slice(0, 80) };
   if (c.start) o.s = c.start;
   if (c.end) o.e = c.end;
@@ -18212,7 +18279,7 @@ async function buildCollectionPayload(cfg, c, members, restaurantById, withPhoto
   if (withPhotos){
     if (cover) want.push(cover);
     list.forEach(v => (v.photos || []).filter(Boolean).slice(0, 3).forEach(p => { if (want.indexOf(p) === -1) want.push(p); }));
-    want = want.slice(0, 36);
+    want = want.slice(0, 36).filter(p => !left[p]);
   }
   const urls = want.length ? await signPhotoMap(cfg, want) : {};
   o.m = list.map(v => {
@@ -18230,12 +18297,14 @@ async function buildCollectionPayload(cfg, c, members, restaurantById, withPhoto
     });
     if (plate.length) x.ate = plate;
     if (withPhotos){
-      const ph = (v.photos || []).filter(Boolean).slice(0, 3).map(p => urls[p]).filter(Boolean);
+      const ph = (v.photos || []).filter(Boolean).slice(0, 3).filter(p => !left[p]).map(p => urls[p]).filter(Boolean);
       if (ph.length) x.ph = ph;
     }
     return x;
   });
-  if (withPhotos && cover && urls[cover]) o.cov = urls[cover];
+  // 1.636.0 (Media): the cover is the first photo still ticked, so leaving the cover out passes it to the next one
+  // instead of sending the collection with no top picture.
+  if (withPhotos && want.length && urls[want[0]]) o.cov = urls[want[0]];
   return o;
 }
 
@@ -18406,17 +18475,24 @@ function CollectionEditor({ initial, onSave, onDelete, onClose }){
 }
 
 // Send a whole collection to friends in the app (1.527.0).
-function CollectionShareSheet({ cfg, collection, members, restaurantById, onClose }){
+function CollectionShareSheet({ cfg, collection, members, restaurantById, onClose, onSent }){
   const [conns, setConns] = useState(null);
   const [pick, setPick]   = useState({});
   const [note, setNote]   = useState("");
-  const [withPhotos, setWithPhotos] = useState(true);
+  // 1.636.0 (#92, Chris by card 2026-12-06: "Show and choose"): one "Include the photos" box sent up to 36 photos the
+  // sender never saw, a receipt among them. Now each photo shows, all ticked, and a tap leaves one out, as the
+  // visit link has done since 1.609.0 (MC-SEC-003).
+  const [omit, setOmit]   = useState({});
   const [busy, setBusy]   = useState(false);
   const [msg, setMsg]     = useState("");
   const [msgErr, setMsgErr] = useState(false);
   const [loadFail, setLoadFail] = useState(false);
   const favSet = loadConnFavs();
-  const nPhotos = Math.min(36, (members || []).reduce((n, v) => n + Math.min(3, (v.photos || []).filter(Boolean).length), 0));
+  const tiles = colSharePhotos(collection, members, restaurantById);
+  const nPhotos = tiles.length;
+  const kept = tiles.filter(x => !omit[x.path]).length;
+  const coverPath = (tiles.find(x => !omit[x.path]) || {}).path;   // the first ticked photo is the cover
+  const withPhotos = kept > 0;
   useEffect(()=>{
     getConnections(cfg).then(d => setConns(d.connections || [])).catch(()=>{ setConns([]); setLoadFail(true); });
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -18426,14 +18502,20 @@ function CollectionShareSheet({ cfg, collection, members, restaurantById, onClos
     if (!ids.length) return;
     setBusy(true); setMsg("");
     try {
-      const payload = await buildCollectionPayload(cfg, collection, members, restaurantById, withPhotos, note);
+      const payload = await buildCollectionPayload(cfg, collection, members, restaurantById, withPhotos, note, omit);
       const me = await myShareIdentity(cfg);
       if (me.u) payload.by = me.u;
       if (me.n) payload.byn = me.n;
       const r = await sendShare(cfg, ids, "collection", collection.name, payload);
-      setMsg("Sent to " + (r.sent || 0)); setMsgErr(false); setPick({});
+      // 1.636.0 (#93): the sheet's own "Sent to 1" lasted 0.9 s before it closed, so the tester saw no confirmation.
+      // Said on the screen behind it, where it stays.
+      const who = (conns || []).filter(c => pick[c.user_id]).map(c => connLabel(c).primary).filter(Boolean);
+      const sentLine = "Sent \u201c" + collection.name + "\u201d to " +
+        (who.length === 1 ? who[0] : ((r.sent || ids.length) + " friends"));
+      setPick({});
       logMsg("SHARE", "collection sent to " + (r.sent || 0));
-      setTimeout(onClose, 900);
+      if (onSent){ onSent(sentLine); onClose(); }
+      else { setMsg(sentLine); setMsgErr(false); setTimeout(onClose, 900); }
     } catch(e){ setMsg((e && e.message) || "Could not send."); setMsgErr(true); }
     finally { setBusy(false); }
   }
@@ -18450,12 +18532,26 @@ function CollectionShareSheet({ cfg, collection, members, restaurantById, onClos
           <span className="tiny faint">Optional. Sits at the top of what they see.</span>
         </label>
         {nPhotos ? (
-          <label className="row" style={{gap:9, alignItems:"flex-start", marginBottom:12, cursor:"pointer"}}>
-            <input type="checkbox" checked={withPhotos} style={{marginTop:3}} onChange={e=> setWithPhotos(e.target.checked)} />
-            <span className="small">Include the photos
-              <span className="tiny faint" style={{display:"block", marginTop:2}}>
-                {"Up to 3 a meal, " + nPhotos + " in all"}</span></span>
-          </label>
+          <div className="vs-link col-photos">
+            <div className="vs-link-h"><span className="t">Photos</span>
+              <span className="c">{kept === nPhotos ? (nPhotos + (nPhotos === 1 ? " photo" : " photos"))
+                : (kept + " of " + nPhotos)}</span></div>
+            <div className="vs-link-p">They see these photos, up to 3 a meal. Tap one to leave it out, and leave out any photo that shows the check.</div>
+            <div className="vs-tiles">
+              {tiles.map(x => {
+                const off = !!omit[x.path];
+                return (
+                  <button type="button" key={x.path} className={"vs-tile" + (off ? " off" : "")} aria-pressed={!off}
+                    onClick={()=> setOmit(o => Object.assign({}, o, { [x.path]: !o[x.path] }))}>
+                    <span className="vs-img"><PhotoImg cfg={cfg} path={x.path} alt="" /></span>
+                    <span className={"vs-tick" + (off ? "" : " on")}>{off ? null : <Icon name="check" size={12} color="#fff" />}</span>
+                    <span className="vs-cap">{off ? <b>Left out</b> : x.path === coverPath ? <b>Cover</b> : x.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {!kept ? <div className="vs-none"><Icon name="image" size={16} />No photos will be sent.</div> : null}
+          </div>
         ) : null}
         <PickAllRow conns={conns} pick={pick} setPick={setPick} />
         {conns === null ? (
@@ -18476,8 +18572,9 @@ function CollectionShareSheet({ cfg, collection, members, restaurantById, onClos
           );
         })}
         <div className="tiny faint" style={{margin:"10px 0 0", lineHeight:1.5}}>
-          They see each meal: the place, the date, your stars, what you had{withPhotos && nPhotos ? " and the photos" : ""}.
-          Never your notes, who you were with, or what you spent.
+          {/* Media, 1.636.0: the visit link's words (star rating, private notes); the check advice is already in Photos. */}
+          They see each meal: the place, the date, your star rating and what you had{withPhotos ? ", with the photos ticked above" : ""}.
+          Never your private notes, who you were with or what you spent.
         </div>
         <div className="row" style={{gap:9, marginTop:14}}>
           <button className="btn ghost" onClick={onClose}>Close</button>
@@ -18491,7 +18588,7 @@ function CollectionShareSheet({ cfg, collection, members, restaurantById, onClos
 }
 
 function CollectionView({ cfg, collection, visits, restaurantById, onBack, onHome, onChange, onDelete,
-                          onOpenVisit, onShowMap }){
+                          onOpenVisit, onShowMap, onSent }){
   const c = collection;
   const members = colVisits(c, visits);
   const st = colStats(members, restaurantById);
@@ -18623,7 +18720,7 @@ function CollectionView({ cfg, collection, visits, restaurantById, onBack, onHom
       ) : null}
       {sheet === "share" ? (
         <CollectionShareSheet cfg={cfg} collection={c} members={members} restaurantById={restaurantById}
-          onClose={()=> setSheet("")} />
+          onClose={()=> setSheet("")} onSent={onSent} />
       ) : null}
       {sheet === "cover" ? (
         <div className="sheet-bg" onClick={()=> setSheet("")}>
@@ -25603,9 +25700,9 @@ function RestaurantPicker({restaurants, onClose, onPick, title, onPickOther, oth
         ) : list.map(r => (
           <div key={r.id} className="pick-row" onClick={()=> onPick(r.id)}>
             <div className="pick-row-name">{r.name}</div>
-            {(r.cuisine || r.city) ? (
+            {(r.cuisine || placeCityOf(r)) ? (
               <div className="tiny faint" style={{marginTop:2}}>
-                {[r.cuisine, r.city].filter(Boolean).join("  \u00b7  ")}
+                {[r.cuisine, placeCityOf(r)].filter(Boolean).join("  \u00b7  ")}
               </div>
             ) : null}
           </div>
@@ -25681,6 +25778,94 @@ function venmoChargeUrl(handle, amountDollars, note){
 //           lineSubtotalCents, overageCents }.
 // 1.613.0 (MC-UX-024): Evenly. Everyone pays the same share of the whole check; the odd pennies go to the first
 // names (Media's line). Items are shown split evenly too, so "items + tax and tip" still adds up per person.
+// 1.636.0 (#95): "Your splits" showed the total saved with the split ($303.29), and opening it worked the check out
+// again by today's rules ($349.37: 1.632.0 figures a percent tip on the check's subtotal). Both now come from the
+// same two functions. splitRestore turns saved inputs into the calculator's state (including the 1.612.0 move of an
+// old service charge out of the tip); splitTotals is the calculator's arithmetic, moved here unchanged from
+// CheckSplitter so the list row cannot drift from the screen again. Road not taken: rewriting the stored summary
+// whenever the rules change, which only fixes splits someone happens to open.
+function splitRestore(r){
+  const legacySvc = (r && r.fee == null && r.svcCents > 0 && (r.tipMode || "$") === "$") ? r.svcCents : 0;
+  return {
+    lines: ((r && r.lines) || []).map(l => ({ id: l.id || uid("spl"), name: l.name || "",
+      price: (l.price != null && l.price !== "") ? String(l.price) : "", qty: l.qty || 1 })),
+    rtotal: (r && r.rtotal != null) ? String(r.rtotal) : "",
+    scanAnchor: (r && r.scanAnchor)
+      ? (legacySvc ? Object.assign({}, r.scanAnchor, { tipCents: Math.max(0, (r.scanAnchor.tipCents || 0) - legacySvc) })
+                   : r.scanAnchor)
+      : null,
+    tip: (r && r.tip != null)
+      ? (legacySvc ? (Math.max(0, Math.round((Number(r.tip) || 0) * 100) - legacySvc) / 100).toFixed(2) : String(r.tip))
+      : "",
+    tipMode: (r && r.tipMode) || "$",
+    tax: (r && r.tax != null) ? String(r.tax) : "",
+    taxMode: (r && r.taxMode) || "$",
+    disc: (r && r.disc) ? String(r.disc) : "",
+    fee: (r && r.fee != null) ? String(r.fee) : (legacySvc ? (legacySvc / 100).toFixed(2) : ""),
+    scanSub: (r && r.scanSub) || 0,
+    totalsOnly: !!(r && r.totalsOnly),
+  };
+}
+function splitTotals(st){
+  const lines = st.lines || [], disc = st.disc, tax = st.tax, taxMode = st.taxMode, fee = st.fee;
+  const rtotal = st.rtotal, scanSub = st.scanSub, scanAnchor = st.scanAnchor, totalsOnly = st.totalsOnly;
+  const tip = st.tip, tipMode = st.tipMode;
+  const subtotalCents = lines.reduce((a,l)=> a + Math.max(0, Math.round((Number(l.price)||0)*100)), 0);
+  // 1.608.0 (MC-TECH-002): a comp or discount comes off before tax (restaurants tax the discounted bill).
+  const discCents = Math.max(0, Math.min(subtotalCents, Math.round((Number(disc)||0)*100)));
+  const netSubCents = subtotalCents - discCents;
+  // Tax and tip each in $ or %. Tax percent is of the items after any discount; the tip's base is below.
+  const taxCents = Math.max(0, taxMode === "%"
+    ? Math.round(netSubCents * (Number(tax)||0) / 100)
+    : Math.round((Number(tax)||0)*100));
+  const feeCents = Math.max(0, Math.round((Number(fee)||0)*100));
+  // rtotal is the hard-coded override; blank means "use the calculated total".
+  const printedCents = Math.round((Number(rtotal)||0)*100);
+  // 1.612.0 (MC-TECH-008): the printed subtotal is more than the dishes read, so some dishes were missed.
+  // 1.613.1 (MC-TECH-008 retest, Gloria's: the subtotal wasn't read, so no note, and the card offered "Use $59.47
+  // instead" against a $294.89 check). With no printed subtotal, the scanned total less the tip it holds, tax and fees,
+  // less the dishes after the comp, is what the dishes left out. Road not taken: trusting the items over the total.
+  const missingBySub = scanSub > 0;
+  const shownSoFarCents = netSubCents + taxCents + feeCents + ((scanAnchor && scanAnchor.tipCents) || 0);
+  const missingCents = totalsOnly ? 0
+    : missingBySub ? scanSub - subtotalCents
+    : (scanAnchor && printedCents > 0 && rtotal !== "") ? printedCents - shownSoFarCents : 0;
+  // 1.622.0 (MC-TECH-013): entered by hand with no dish prices, the figure in Total is the check before the tip, and
+  // the tip goes on top of it. Before, a 20% tip was 20% of $0 and the summary called the whole check "Tax and tip".
+  const handTotal = !scanAnchor && !totalsOnly && subtotalCents === 0 && rtotal !== "" && printedCents > 0;
+  // 1.622.0 (MC-TECH-011, Gloria's): a percent tip is of the whole check before tax. Dishes the scan missed count
+  // (the gap the note above shows), and with no dishes the hand-typed check is the base. Road not taken: the dishes
+  // read alone, which made 20% of a $272.42 check $8.40.
+  // A hand-typed check usually has the tax in it: with Tax filled in, the tip is of the check less the tax ($ as typed;
+  // a percent is taken back out of the check, 8.25% of a $108.25 check is $8.25). Media's check, 1.622.0.
+  const handTaxCents = !handTotal ? 0 : taxMode === "%"
+    ? Math.max(0, Math.round(printedCents - printedCents / (1 + (Number(tax)||0) / 100)))
+    : Math.max(0, Math.min(printedCents, Math.round((Number(tax)||0)*100)));
+  // 1.632.0 (MC-TECH-011 retest): a printed subtotal is the tip's base whatever the gap, even when it is too small to
+  // show the missed-dishes note ($100 printed, $99 read: 20% is $20.00, not $19.80). The $1 floor stays only for a gap
+  // worked out from the total, where tax rounding alone can leave a few cents. Road not taken: one floor for both.
+  const tipGapCents = missingBySub ? Math.max(0, missingCents) : (missingCents > 100 ? missingCents : 0);
+  const tipBaseCents = handTotal ? printedCents - handTaxCents : subtotalCents + tipGapCents;
+  const tipCents = Math.max(0, tipMode === "%"
+    ? Math.round(tipBaseCents * (Number(tip)||0) / 100)
+    : Math.round((Number(tip)||0)*100));
+  const computedGrandCents = netSubCents + taxCents + feeCents + tipCents;
+  // A scanned total moves with the tip: printed total, plus whatever the tip now is beyond the tip the check
+  // already held (see scanAnchor). A hand-typed check with no dishes takes the whole tip on top.
+  const tipOnTopCents = (scanAnchor && printedCents > 0) ? (tipCents - (scanAnchor.tipCents || 0))
+    : handTotal ? tipCents : 0;
+  const overrideCents = printedCents + tipOnTopCents;
+  const overriding = rtotal !== "" && overrideCents > 0;
+  const grandPreview = overriding ? Math.max(netSubCents, overrideCents) : computedGrandCents;
+  return { subtotalCents, discCents, netSubCents, taxCents, feeCents, printedCents, missingBySub, missingCents,
+           shownSoFarCents, handTotal, handTaxCents, tipBaseCents, tipCents, computedGrandCents, tipOnTopCents, overrideCents,
+           overriding, grandPreview };
+}
+// What a saved split comes to today, in dollars: worked out from its inputs, else the total saved with it.
+function savedSplitGrand(s){
+  if (s && s.inputs) return splitTotals(splitRestore(s.inputs)).grandPreview / 100;
+  return (s && s.summary && s.summary.grand != null) ? s.summary.grand : null;
+}
 function computeEvenSplit(people, grandCents, lineSubtotalCents){
   const names = (people || []).filter(n => (n || "").trim());
   const n = names.length || 1;
@@ -26309,6 +26494,9 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   // Its stored inputs seed every field so the calculator returns exactly as
   // it was saved, fully editable.
   const reopened = (initialSplit && initialSplit.inputs) ? initialSplit.inputs : null;
+  const restoredRef = useRef(null);       // 1.636.0 (#95): the same restore the "Your splits" list uses
+  if (reopened && !restoredRef.current) restoredRef.current = splitRestore(reopened);
+  const rs = restoredRef.current;
   // Opened from a real logged visit (vs. the standalone "+ menu" splitter)?
   // From a visit, saving attaches the split back to THAT visit and never makes
   // a separate card. presetVisitId is "new" only for the standalone splitter.
@@ -26326,13 +26514,12 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   const [processing, setProcessing] = useState(null); // {done,total} | null
   const [errMsg, setErrMsg]   = useState("");
   const [lines, setLines]     = useState(() => reopened
-    ? (reopened.lines || []).map(l => ({ id: l.id || uid("spl"), name: l.name || "",
-        price: (l.price != null && l.price !== "") ? String(l.price) : "", qty: l.qty || 1 }))
+    ? rs.lines
     : preloaded
       ? initialLines.map(l => ({ id: uid("spl"), name: l.name || "",
           price: (l.price != null && l.price !== "") ? String(l.price) : "", qty: l.qty || 1 }))
       : []);                                          // [{id,name,price,qty}]
-  const [rtotal, setRtotal]   = useState(reopened && reopened.rtotal != null ? String(reopened.rtotal) : "");
+  const [rtotal, setRtotal]   = useState(reopened ? rs.rtotal : "");
   // When the Total came from a scanned check: the tip that check already held,
   // in cents. Most itemized checks are printed BEFORE the tip, so a tip typed
   // afterwards belongs on top of the printed total, not inside it (2026-10-17,
@@ -26342,12 +26529,8 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   // keeps the same rule; splits saved before this have none and stay hard-coded.
   // 1.612.0 (MC-TECH-009): a service charge used to ride in the Tip field. A split saved before that has its
   // charge inside the tip; move it to the new "Service charge and fees" line so the total doesn't change.
-  const legacySvc = (reopened && reopened.fee == null && reopened.svcCents > 0 && (reopened.tipMode || "$") === "$")
-    ? reopened.svcCents : 0;
-  const [scanAnchor, setScanAnchor] = useState(reopened && reopened.scanAnchor
-    ? (legacySvc ? Object.assign({}, reopened.scanAnchor, { tipCents: Math.max(0, (reopened.scanAnchor.tipCents || 0) - legacySvc) })
-                 : reopened.scanAnchor)
-    : null);
+  // (splitRestore makes that move.)
+  const [scanAnchor, setScanAnchor] = useState(reopened ? rs.scanAnchor : null);
   const [people, setPeople]   = useState(reopened && Array.isArray(reopened.people) ? reopened.people.slice()
     : (fallbackPeople.length ? fallbackPeople.slice() : []));
   const [nameDraft, setNameDraft] = useState("");
@@ -26364,33 +26547,30 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [assign, setAssign]   = useState(reopened && reopened.assign ? reopened.assign : {});  // {lineId:[name]}
-  const [tip, setTip]         = useState(reopened && reopened.tip != null
-    ? (legacySvc ? (Math.max(0, Math.round((Number(reopened.tip) || 0) * 100) - legacySvc) / 100).toFixed(2) : String(reopened.tip))
-    : "");
-  const [tipMode, setTipMode] = useState(reopened && reopened.tipMode ? reopened.tipMode : "$");
+  const [tip, setTip]         = useState(reopened ? rs.tip : "");
+  const [tipMode, setTipMode] = useState(reopened ? rs.tipMode : "$");
   const [tax, setTax]         = useState(() => {
-    if (reopened) return reopened.tax != null ? String(reopened.tax) : "";
+    if (reopened) return rs.tax;
     if (initialTotal == null) return "";
     const sub = (initialLines||[]).reduce((a,l)=> a + (Number(l.price)||0), 0);
     const extra = Number(initialTotal) - sub;            // tax/extra baked into the printed total
     return extra > 0.005 ? extra.toFixed(2) : "";
   });         // amount string ($ or %)
-  const [taxMode, setTaxMode] = useState(reopened && reopened.taxMode ? reopened.taxMode : "$");
+  const [taxMode, setTaxMode] = useState(reopened ? rs.taxMode : "$");
   // Recommend a tip (1.583.0). svcCents keeps a scanned service charge apart:
   // the scan folds it into Tip, and the advice has to know it is already paid.
   const [svcCents, setSvcCents]     = useState(reopened && reopened.svcCents ? reopened.svcCents : 0);
   // 1.608.0 (MC-TECH-002): a discount or comp on the check (dollars), from the scan or typed.
-  const [disc, setDisc]             = useState(reopened && reopened.disc ? String(reopened.disc) : "");
+  const [disc, setDisc]             = useState(reopened ? rs.disc : "");
   const [discOpen, setDiscOpen]     = useState(false);
   // 1.612.0 (MC-TECH-009, Gennaro's: a 3% card surcharge and a $90 tip read as one $101.73 tip): a service charge
   // or fee printed on the check is its own line, shared like tax; the Tip field is the tip alone.
-  const [fee, setFee]               = useState(reopened && reopened.fee != null ? String(reopened.fee)
-    : (legacySvc ? (legacySvc / 100).toFixed(2) : ""));
+  const [fee, setFee]               = useState(reopened ? rs.fee : "");
   const [feeOpen, setFeeOpen]       = useState(false);
   // 1.612.0 (MC-TECH-008, Gloria's: 4 dishes read from a $272.42 subtotal): the check's printed subtotal, so dishes
   // the scan missed can be shown and added. (MC-TECH-006) a totals-only slip, split evenly.
-  const [scanSub, setScanSub]       = useState(reopened && reopened.scanSub ? reopened.scanSub : 0);
-  const [totalsOnly, setTotalsOnly] = useState(!!(reopened && reopened.totalsOnly));
+  const [scanSub, setScanSub]       = useState(reopened ? rs.scanSub : 0);
+  const [totalsOnly, setTotalsOnly] = useState(reopened ? rs.totalsOnly : false);
   // 1.613.0 (MC-UX-024, the four-bot tester: "no clear choice between an itemized split and an even split"; Media's
   // version A, Chris by card): asked once the people are in. A split saved before this was by item. A totals-only
   // slip starts on Evenly (Media): there are no dishes to tap.
@@ -26598,57 +26778,15 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   function shareEverything(){ setAssign({}); flash && flash("Everyone shares everything"); }
 
   // ---- compute ----
-  const subtotalCents = lines.reduce((a,l)=> a + Math.max(0, Math.round((Number(l.price)||0)*100)), 0);
-  // 1.608.0 (MC-TECH-002): a comp or discount comes off before tax (restaurants tax the discounted bill).
-  const discCents = Math.max(0, Math.min(subtotalCents, Math.round((Number(disc)||0)*100)));
-  const netSubCents = subtotalCents - discCents;
-  // Tax and tip each in $ or %. Tax percent is of the items after any discount; the tip's base is below.
-  const taxCents = Math.max(0, taxMode === "%"
-    ? Math.round(netSubCents * (Number(tax)||0) / 100)
-    : Math.round((Number(tax)||0)*100));
-  const feeCents = Math.max(0, Math.round((Number(fee)||0)*100));
-  // rtotal is the hard-coded override; blank means "use the calculated total".
-  const printedCents = Math.round((Number(rtotal)||0)*100);
-  // 1.612.0 (MC-TECH-008): the printed subtotal is more than the dishes read, so some dishes were missed.
-  // 1.613.1 (MC-TECH-008 retest, Gloria's: the subtotal wasn't read, so no note, and the card offered "Use $59.47
-  // instead" against a $294.89 check). With no printed subtotal, the scanned total less the tip it holds, tax and fees,
-  // less the dishes after the comp, is what the dishes left out. Road not taken: trusting the items over the total.
-  const missingBySub = scanSub > 0;
-  const shownSoFarCents = netSubCents + taxCents + feeCents + ((scanAnchor && scanAnchor.tipCents) || 0);
-  const missingCents = totalsOnly ? 0
-    : missingBySub ? scanSub - subtotalCents
-    : (scanAnchor && printedCents > 0 && rtotal !== "") ? printedCents - shownSoFarCents : 0;
-  // 1.622.0 (MC-TECH-013): entered by hand with no dish prices, the figure in Total is the check before the tip, and
-  // the tip goes on top of it. Before, a 20% tip was 20% of $0 and the summary called the whole check "Tax and tip".
-  const handTotal = !scanAnchor && !totalsOnly && subtotalCents === 0 && rtotal !== "" && printedCents > 0;
-  // 1.622.0 (MC-TECH-011, Gloria's): a percent tip is of the whole check before tax. Dishes the scan missed count
-  // (the gap the note above shows), and with no dishes the hand-typed check is the base. Road not taken: the dishes
-  // read alone, which made 20% of a $272.42 check $8.40.
-  // A hand-typed check usually has the tax in it: with Tax filled in, the tip is of the check less the tax ($ as typed;
-  // a percent is taken back out of the check, 8.25% of a $108.25 check is $8.25). Media's check, 1.622.0.
-  const handTaxCents = !handTotal ? 0 : taxMode === "%"
-    ? Math.max(0, Math.round(printedCents - printedCents / (1 + (Number(tax)||0) / 100)))
-    : Math.max(0, Math.min(printedCents, Math.round((Number(tax)||0)*100)));
-  // 1.632.0 (MC-TECH-011 retest): a printed subtotal is the tip's base whatever the gap, even when it is too small to
-  // show the missed-dishes note ($100 printed, $99 read: 20% is $20.00, not $19.80). The $1 floor stays only for a gap
-  // worked out from the total, where tax rounding alone can leave a few cents. Road not taken: one floor for both.
-  const tipGapCents = missingBySub ? Math.max(0, missingCents) : (missingCents > 100 ? missingCents : 0);
-  const tipBaseCents = handTotal ? printedCents - handTaxCents : subtotalCents + tipGapCents;
+  // 1.636.0 (#95): the arithmetic lives in splitTotals (above), shared with the "Your splits" list.
+  const { subtotalCents, discCents, netSubCents, taxCents, feeCents, printedCents, missingBySub, missingCents,
+          shownSoFarCents, handTotal, handTaxCents, tipBaseCents, tipCents, computedGrandCents, tipOnTopCents, overrideCents,
+          overriding, grandPreview } = splitTotals({ lines, disc, tax, taxMode, fee, rtotal, scanSub, scanAnchor,
+                                                     totalsOnly, tip, tipMode });
   // What the tip hint says it's "on": the check's subtotal, the dishes with the gap, or the hand-typed check.
   const tipBaseWord = handTotal ? (handTaxCents > 0 ? money(tipBaseCents) + " before tax" : "the " + money(tipBaseCents) + " check")
     : missingBySub ? "the " + money(tipBaseCents) + " subtotal" : money(tipBaseCents) + " of dishes";
-  const tipCents = Math.max(0, tipMode === "%"
-    ? Math.round(tipBaseCents * (Number(tip)||0) / 100)
-    : Math.round((Number(tip)||0)*100));
-  const computedGrandCents = netSubCents + taxCents + feeCents + tipCents;
   const computedGrandStr = (computedGrandCents/100).toFixed(2);
-  // A scanned total moves with the tip: printed total, plus whatever the tip now is beyond the tip the check
-  // already held (see scanAnchor). A hand-typed check with no dishes takes the whole tip on top.
-  const tipOnTopCents = (scanAnchor && printedCents > 0) ? (tipCents - (scanAnchor.tipCents || 0))
-    : handTotal ? tipCents : 0;
-  const overrideCents = printedCents + tipOnTopCents;
-  const overriding = rtotal !== "" && overrideCents > 0;
-  const grandPreview = overriding ? Math.max(netSubCents, overrideCents) : computedGrandCents;
   const canSplit = people.length >= 2 && grandPreview > 0 && !!mode;
   // The question shows once there are two people and nothing is chosen yet; everything below waits for it.
   const needChoice = !mode && people.length >= 2;
@@ -26678,7 +26816,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   // The model judges the range; everything on screen is computed here.
   function placeForTip(){
     const r = (restaurants || []).find(x => x.id === (presetRestId || saveRest));
-    if (r) return { name: r.name, cuisine: r.cuisine, city: r.city, address: r.address,
+    if (r) return { name: r.name, cuisine: r.cuisine, city: placeCityOf(r), address: r.address,
                     priceLevel: priceLevelToDollars(r.g_price_level) || "" };
     return { name: scannedMerchant || "" };
   }
@@ -34981,7 +35119,8 @@ function PublishedVisit({data, onSaved, onLogVisit, replySlot, senderId}){
       {sections.length > 0 && (
         <div style={{marginTop:18}}>
           <div className="tiny faint" style={{marginBottom:7}}>The menu</div>
-          <MenuFoldBar fold={fold} count={sections.length} />
+          <MenuFoldBar fold={fold} count={sections.length}
+            items={sections.reduce((n, s) => n + ((s && s.i) || []).length, 0)} />
           {true ? (
             <div className="pub-menu" style={{marginTop:10}}>
               {sections.map((s,si)=>{
@@ -35228,7 +35367,7 @@ async function guestIdentify(cfg, body){
    makes no guess from the typed name: two Marks is ordinary, and a wrong link
    files somebody's dinner under the wrong person permanently with nothing on
    screen to say it happened. Saying nothing is always better than guessing. */
-function GuestIdentityPrompt({cfg, unknown, onDone}){
+function GuestIdentityPrompt({cfg, unknown, onDone, voteCode}){
   const [i, setI]       = useState(0);
   const [who, setWho]   = useState("");
   const [busy, setBusy] = useState(false);
@@ -35273,7 +35412,9 @@ function GuestIdentityPrompt({cfg, unknown, onDone}){
     setBusy(true); setErr("");
     try {
       await guestIdentify(cfg, Object.assign(
-        { guest_token: cur.guest_token, seen_as: cur.seen_as || "", stable: true }, body));
+        { guest_token: cur.guest_token, seen_as: cur.seen_as || "", stable: true },
+        // 1.636.0 (#78): a vote names guests by reference (vref:), which the server resolves within this vote.
+        voteCode ? { code: voteCode } : {}, body));
       next();
     } catch(e){ setErr(e.message || "Could not save who that is."); }
     setBusy(false);
@@ -36042,18 +36183,29 @@ function menuCountWords(n, secName){
   const noun = drinks ? (n === 1 ? "drink" : "drinks") : (n === 1 ? "dish" : "dishes");
   return (n >= 0 && n <= 20 ? MENU_NUM_WORDS[n] : String(n)) + " " + noun;
 }
-function MenuFoldBar({fold, count}){
-  if (!fold || (count || 0) < 2) return null;
+// 1.636.0 (#94): a shared menu opens folded, so the first thing a friend read was the first section's own count
+// ("Menu 74") and took it for the whole menu (the share held all 137). `items`, on the shared views, puts the
+// whole menu's size above the pills.
+function menuSizeLine(items, sections){
+  if (!items) return "";
+  return items + (items === 1 ? " dish" : " dishes") + (sections > 1 ? " in " + sections + " sections" : "");
+}
+function MenuFoldBar({fold, count, items}){
+  const size = menuSizeLine(items, count || 0);
+  if (!fold || (count || 0) < 2) return size ? <div className="tiny faint menu-size">{size}</div> : null;
   const pill = (label, on, go) => (
     <button type="button" onClick={go} aria-pressed={on}
       className={"fold-pill" + (on ? " on" : "")}>{label}</button>
   );
   return (
+    <>
+    {size ? <div className="tiny faint menu-size">{size}</div> : null}
     <div className="fold-bar">
       {pill("One at a time", fold.mode === "one", fold.oneAtATime)}
       {pill("Expand all", fold.mode === "open", fold.expandAll)}
       {pill("Collapse all", false, fold.collapseAll)}
     </div>
+    </>
   );
 }
 
@@ -38504,7 +38656,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
             read, and the question is about a name you just saw. Dismissed for
             this view once answered or skipped, so it never nags. */}
         {!isShut && !idDone && data.guest_identity && (data.guest_identity.unknown || []).length ? (
-          <GuestIdentityPrompt cfg={cfg}
+          <GuestIdentityPrompt cfg={cfg} voteCode={data.code}
             unknown={data.guest_identity.unknown}
             onDone={()=> setIdDone(true)} />
         ) : null}
@@ -39870,7 +40022,7 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
       )}
       <div className="pub-hint">
         {isPlace
-          ? "Somewhere worth a visit - here's the menu, and a few dishes worth ordering."
+          ? "Somewhere worth a visit. Here's the menu, and a few dishes worth ordering."
           : (onSendPicks
               ? "Tap + beside the dishes you'd like, then send your picks to " + (sendToName || "your friend") + "."
               : "Tap + beside the dishes you'd like, then send your picks back.")}
@@ -40007,7 +40159,8 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
       {replySlot ? <div style={{marginBottom:14}}>{replySlot}</div> : null}
 
       <div className="pub-menu">
-        <MenuFoldBar fold={fold} count={(data.s || []).length} />
+        <MenuFoldBar fold={fold} count={(data.s || []).length}
+          items={(data.s || []).reduce((n, s) => n + ((s && s.i) || []).length, 0)} />
         {data.s.map((s,si)=>(
           <React.Fragment key={si}>
           {/* After the first section, and only when there is more menu below -
@@ -40924,6 +41077,11 @@ function csvCell(v){
 // Build the dish-level CSV. One row per dish; a visit with a whole-plate
 // estimate gets an extra "(whole plate)" row; a visit with nothing itemized
 // still gets one row so it never vanishes. Newest first. BOM + CRLF for Excel.
+// 1.636.0 (#96): a place's city is stored as `location` (what Places, Year in Food and collections read). The CSV
+// and the printable history read `city`, which almost no place has, so the City column came out empty. One reader
+// for every place's city; `city` stays as a fallback for the few older records that carry it.
+function placeCityOf(r){ return (r && (r.location || r.city)) || ""; }
+
 function buildHistoryCsv(visits, restById){
   const COLS = ["Date","Restaurant","City","Cuisine","Place rating",
                 "Dish","Verdict","Price","Calories","Protein (g)",
@@ -40937,7 +41095,7 @@ function buildHistoryCsv(visits, restById){
   rows.forEach(v => {
     const r = restById ? restById(v.restaurant_id) : null;
     const restName = (r && r.name) || v.restaurant_name || "";
-    const city     = (r && r.city) || "";
+    const city     = placeCityOf(r);
     const cuisine  = (r && r.cuisine) || "";
     const myr      = placeRating(r, (visits || []).filter(x => x && x.restaurant_id === v.restaurant_id));
     const rating   = myr > 0 ? myr : "";
@@ -41048,7 +41206,7 @@ function PrintableHistory({visits, restById, onClose}){
         {rows.map((v,vi) => {
           const r = restById ? restById(v.restaurant_id) : null;
           const name = (r && r.name) || v.restaurant_name || "A visit";
-          const city = (r && r.city) || "";
+          const city = placeCityOf(r);
           const dishes = Array.isArray(v.dishes) ? v.dishes.filter(d => d && d.name) : [];
           const vn = v.nutrition || null;
           const macros = vn ? ((vn.protein_g || 0) + (vn.carbs_g || 0) + (vn.fat_g || 0)) : 0;
@@ -43431,7 +43589,7 @@ function VisitShareSheet({cfg, visit, restaurant, menuList, onClose, onLinkShare
           {tiles.length ? (
             <>
               <div className="vs-link-p">
-                Anyone with the link can see these photos. Tap one to leave it out.
+                Anyone with the link can see these photos. Tap one to leave it out, and leave out any photo that shows the check.
                 {placePhoto ? " The place's photo shows at the top because this visit has none of its own." : ""}
               </div>
               <div className="vs-tiles">

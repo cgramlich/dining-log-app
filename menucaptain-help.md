@@ -900,8 +900,8 @@ earned before badges arrived simply shows as already earned, without a fuss.
 MenuCaptain has a light social layer built around your **@handle** (set it in
 Settings, under Your profile). Open **Friends** - at the top of the
 **You** tab, or from the **+** button - to find friends by their handle
-and send or accept requests. **Remove** on a friend asks first, and you would need to send a new request to
-connect again. Once connected you can send a place, a menu, or a
+and send or accept requests. **Remove** on a friend asks first. They aren't told, you both leave each other's
+friends, and either of you can send a new request to connect again. Once connected you can send a place, a menu, or a
 visit straight to a friend from any Share sheet, and anything they send you
 appears in **Sharing**, under **Shared with you**, with a banner on Home so you
 never miss it. **Sharing** is on the **You** tab and under the **+** button; it
@@ -911,7 +911,8 @@ and the conversation stays under Replies. Photos in anything you share stay view
 for as long as you keep them; delete one and it goes from the shared page too.
 
 **What a visit link shows.** When you share a visit as a link, **On the link** shows every photo the link will
-show, right above the button that makes it; tap one to leave it out. If the visit has no photos, the place's photo
+show, right above the button that makes it; tap one to leave it out, and leave out any photo that shows the check.
+If the visit has no photos, the place's photo
 stands in at the top, and you can leave that out too.
 
 **If someone is a problem.** Every person and every shared item has a &#8942;
@@ -1379,8 +1380,9 @@ dates or a cover later, from the collection itself.
 every issue of our newsletter: what's new, what we fixed, and places new at the
 Table.
 
-**The collection page** opens on a cover photo (tap it to choose another from
-the collection's own pictures), then your favorite places and the dishes you
+**The collection page** opens on a cover photo (picked from your meal photos,
+never a plate photo you took at the table unless you choose it; tap it to choose
+another from the collection's own pictures), then your favorite places and the dishes you
 loved, then every meal day by day with its photos. **Map** shows every place in
 it. Tap a meal to open it.
 
@@ -1390,9 +1392,11 @@ ones it is in; tap one to add the meal or leave it out. On the collection page,
 never removes it from History, and deleting a collection never deletes a meal.
 
 **Share it.** **Share** sends the whole collection to friends in the app: each
-meal's place, date, your stars, what you had and, unless you untick the box, the
-photos (up to three a meal). Never your notes, who you were with, or what you
-spent. They can reply, just as with a shared visit.
+meal's place, date, your stars and what you had, with the photos you leave ticked
+(up to three a meal). The sheet shows every photo it will send: tap one to leave
+it out, and leave out any photo that shows the check. Never your notes or who you
+were with, and what you spent is never sent. They can reply, just as with a
+shared visit.
 
 Collections are private until you share one, sync to every device you sign in
 on, and still open on this phone with a weak signal.
