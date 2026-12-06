@@ -51,12 +51,17 @@ The one you are on is highlighted.
   cities**; tap it for **Where I am**, **All cities** or any city, with how many places you have in
   each. Searching still looks through every city. Your location stays on your phone:
   it is only compared with the places you have saved, and the app never asks for it
-  until you tap **See places near me** or **Where I am**. If a place has no menu yet, it walks you into
+  until you tap **See places near me** or **Where I am**. If your phone is still asking, the page says
+  **Allow location to see places near you**; if location is off for MenuCaptain it tells you how to turn it
+  on and offers **Retry**. Searching a name with **Find on Google** never waits for location: it uses where you
+  are only if you have already allowed it, and when nothing matches it says so and suggests adding the city or
+  street. If a place has no menu yet, it walks you into
   getting one. If you have none but other
   diners have already added one, it offers theirs first - with how old each is -
   and **Get a fresh menu instead** right underneath if it looks out of date. That same step also lets you
   **log a visit** right away, to save the memory of the meal. Behind that first door sits one of your own visit
-  photos: from a visit you loved, or a place you score highly. Tap the small picture button at its top right to
+  photos: from a visit you loved, or a place you score highly. A photo of a plate that you took at the table
+  never becomes it on its own. Tap the small picture button at its top right to
   choose any of your photos instead, or **Choose for me** to let the app pick again; your choice follows your
   account to your other devices. The second door,
   **Looking for somewhere to eat?**, opens a find-a-place page: **Find a place by
@@ -170,8 +175,9 @@ the bottom of the map tells you how many are not mapped.
 
 **Near me** helps you discover restaurants, cafes, bars, and bakeries close to
 wherever you are, and add the good ones to your places in a tap. Everyone gets a
-handful of free searches to try it; beyond that it is a **Pro** feature - open it
-from the **+** button and choose **Find places near me**.
+handful of free searches to try it, and **Near me** and **Find on Google** (searching
+a place by name) share those same free searches. Beyond that it is a **Pro**
+feature - open it from the **+** button and choose **Find places near me**.
 
 The first time, your phone asks to share your location; allow it and the app
 finds what is nearby. Set how far to look (from half a mile up to 25 miles),
@@ -894,7 +900,8 @@ earned before badges arrived simply shows as already earned, without a fuss.
 MenuCaptain has a light social layer built around your **@handle** (set it in
 Settings, under Your profile). Open **Friends** - at the top of the
 **You** tab, or from the **+** button - to find friends by their handle
-and send or accept requests. Once connected you can send a place, a menu, or a
+and send or accept requests. **Remove** on a friend asks first, and you would need to send a new request to
+connect again. Once connected you can send a place, a menu, or a
 visit straight to a friend from any Share sheet, and anything they send you
 appears in **Sharing**, under **Shared with you**, with a banner on Home so you
 never miss it. **Sharing** is on the **You** tab and under the **+** button; it

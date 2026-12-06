@@ -2758,7 +2758,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.634.0";
+const APP_VERSION   = "1.635.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -2787,15 +2787,28 @@ function possessive(name){ const n = String(name || "").trim(); return n ? n + (
 function pctWhole(part, whole){ return whole > 0 ? String(Math.round(part / whole * 1000) / 10) : "0"; }
 function pctOf(part, whole){ return whole > 0 ? String(Math.round(part / whole * 10000) / 100) : "0"; }
 function usernameNudgeKey(cfg){ return "dininglog_username_nudge:" + ((cfg && cfg.userId) || ""); }
+// 1.635.0 (#60, MC-UX-037): the free pool is shared by Near me AND Find on Google, so a name search that hits the
+// cap must not say "Near me" only. The server's own 402 text was shown on the web and named only Near me. For a
+// Free account the client now words it itself. The cap and tier are remembered from /api/usage (Settings loads it);
+// until then the number is left out rather than guessed. Road not taken: hardcoding 15 (Chris can change the cap).
+let _usageTier = null, _usagePlacesCap = null;
+/* 1.635.0 (Media): under a title that already says "You've used your free Google searches", the line that adds
+   only what's new. "the 15" once the cap is known, "them" before. */
+function placesShareLine(){
+  return "Near me and Find on Google share " + (_usagePlacesCap ? "the " + _usagePlacesCap : "them") + ". Go Pro to keep searching.";
+}
 function limit402Message(detail, kind){
   if (IS_NATIVE){
     return kind === "ai"
       ? "You've used the AI help that comes with your account. Everything else keeps working: your places, menus, visits and photos."
       : "You've used the place searches that come with your account. You can still add places by name and use everything else.";
   }
+  if (kind === "places" && _usageTier !== "pro"){
+    return "You've used your " + (_usagePlacesCap ? _usagePlacesCap + " " : "") + "free Google searches (Near me and Find on Google share them). Go Pro to keep searching.";
+  }
   return (detail || "") || (kind === "ai"
     ? "You've used the AI help that comes free. Upgrade to MenuCaptain Pro for plenty more."
-    : "You've used your free 'near me' searches. Upgrade to MenuCaptain Pro for plenty more.");
+    : "You've used your free Google searches (Near me and Find on Google share them). Go Pro to keep searching.");
 }
 const VISION_MODEL  = "claude-sonnet-4-6";          // current Claude vision model
 const ASK_MODEL     = "claude-sonnet-4-6";          // text model for "help me order"
@@ -3032,7 +3045,10 @@ async function fetchUsage(cfg){
   const headers = await authHeaders(cfg);
   const res = await fetch(apiBase(cfg) + "/api/usage", { headers });
   if (!res.ok) throw new Error("usage " + res.status);
-  return res.json();   // { tier, ai:{used,cap,remaining,window}, places:{...} }
+  const u = await res.json();   // { tier, ai:{used,cap,remaining,window}, places:{...} }
+  // 1.635.0 (#60): remembered for limit402Message (the shared Near me / Google cap wording).
+  _usageTier = (u && u.tier) || null; _usagePlacesCap = (u && u.places && u.places.cap) || null;
+  return u;
 }
 async function fetchBillingStatus(cfg){
   const headers = await authHeaders(cfg);
@@ -3529,12 +3545,17 @@ The one you are on is highlighted.
   cities**; tap it for **Where I am**, **All cities** or any city, with how many places you have in
   each. Searching still looks through every city. Your location stays on your phone:
   it is only compared with the places you have saved, and the app never asks for it
-  until you tap **See places near me** or **Where I am**. If a place has no menu yet, it walks you into
+  until you tap **See places near me** or **Where I am**. If your phone is still asking, the page says
+  **Allow location to see places near you**; if location is off for MenuCaptain it tells you how to turn it
+  on and offers **Retry**. Searching a name with **Find on Google** never waits for location: it uses where you
+  are only if you have already allowed it, and when nothing matches it says so and suggests adding the city or
+  street. If a place has no menu yet, it walks you into
   getting one. If you have none but other
   diners have already added one, it offers theirs first - with how old each is -
   and **Get a fresh menu instead** right underneath if it looks out of date. That same step also lets you
   **log a visit** right away, to save the memory of the meal. Behind that first door sits one of your own visit
-  photos: from a visit you loved, or a place you score highly. Tap the small picture button at its top right to
+  photos: from a visit you loved, or a place you score highly. A photo of a plate that you took at the table
+  never becomes it on its own. Tap the small picture button at its top right to
   choose any of your photos instead, or **Choose for me** to let the app pick again; your choice follows your
   account to your other devices. The second door,
   **Looking for somewhere to eat?**, opens a find-a-place page: **Find a place by
@@ -3648,8 +3669,9 @@ the bottom of the map tells you how many are not mapped.
 
 **Near me** helps you discover restaurants, cafes, bars, and bakeries close to
 wherever you are, and add the good ones to your places in a tap. Everyone gets a
-handful of free searches to try it; beyond that it is a **Pro** feature - open it
-from the **+** button and choose **Find places near me**.
+handful of free searches to try it, and **Near me** and **Find on Google** (searching
+a place by name) share those same free searches. Beyond that it is a **Pro**
+feature - open it from the **+** button and choose **Find places near me**.
 
 The first time, your phone asks to share your location; allow it and the app
 finds what is nearby. Set how far to look (from half a mile up to 25 miles),
@@ -4372,7 +4394,8 @@ earned before badges arrived simply shows as already earned, without a fuss.
 MenuCaptain has a light social layer built around your **@handle** (set it in
 Settings, under Your profile). Open **Friends** - at the top of the
 **You** tab, or from the **+** button - to find friends by their handle
-and send or accept requests. Once connected you can send a place, a menu, or a
+and send or accept requests. **Remove** on a friend asks first. They aren't told, you both leave each other's
+friends, and either of you can send a new request to connect again. Once connected you can send a place, a menu, or a
 visit straight to a friend from any Share sheet, and anything they send you
 appears in **Sharing**, under **Shared with you**, with a banner on Home so you
 never miss it. **Sharing** is on the **You** tab and under the **+** button; it
@@ -5903,6 +5926,62 @@ async function positionIfAllowed(){
   return loc;
 }
 
+/* "See places near me" needs to know WHY there is no position (1.635.0, #53 MC-UX-031). Before, a prompt still
+   open on screen and a "no" both ended as "Location unavailable" after the timeout, with no way to retry.
+   geoPermState: "granted" | "prompt" | "denied" | "unknown". Native uses the plugin's own answer; the browser
+   uses the Permissions API, which iOS Safari only partly has ("unknown": we then tell a refusal from a timeout
+   by the error code alone). Never asks by itself. */
+async function geoPermState(){
+  try {
+    const G = capPlugins().Geolocation;
+    if (G){
+      const p = await G.checkPermissions();
+      if (p && (p.location === "granted" || p.coarseLocation === "granted")) return "granted";
+      const v = p && (p.location || p.coarseLocation);
+      if (v === "denied") return "denied";
+      if (typeof v === "string" && v.indexOf("prompt") === 0) return "prompt";
+      return "unknown";
+    }
+    if (navigator.permissions && navigator.permissions.query){
+      const st = await navigator.permissions.query({ name:"geolocation" });
+      if (st && (st.state === "granted" || st.state === "denied" || st.state === "prompt")) return st.state;
+    }
+  } catch(e){}
+  return "unknown";
+}
+/* One try at a fix, and the reason when there is none (the browser's error code: 1 = refused, 3 = timed out).
+   The native plugin asks with the system prompt inside getCurrentPosition, so that path reuses nativePosition. */
+function geoTryOnce(){
+  if (capPlugins().Geolocation) return nativePosition().then(l => l ? { loc:l } : { code:3 });
+  return new Promise((resolve)=>{
+    if (!navigator.geolocation){ resolve({ code:2 }); return; }
+    navigator.geolocation.getCurrentPosition(
+      p => resolve({ loc:{ lat:p.coords.latitude, lng:p.coords.longitude } }),
+      e => resolve({ code: (e && e.code) || 3 }),
+      { enableHighAccuracy:false, timeout:8000, maximumAge:300000 });
+  });
+}
+/* RULE (1.635.0, #53): a timeout while the permission is still "prompt" means the question is on screen and
+   unanswered, so keep waiting (up to 2 minutes) and say so through onPending; only a real timeout gives up.
+   Returns { loc } or { loc:null, why:"denied"|"timeout" }. stop() lets a newer tap end an older wait.
+   Road not taken: one fixed 20 s timer, which ended while the person was still reading the prompt. */
+async function locateForNearMe(opts){
+  const t0 = Date.now();
+  for (;;){
+    if (opts.stop && opts.stop()) return { loc:null, why:"timeout" };
+    const st = await geoPermState();
+    if (st === "denied") return { loc:null, why:"denied" };
+    if (st === "prompt" && opts.onPending) opts.onPending();
+    const r = await geoTryOnce();
+    if (r.loc) return { loc:r.loc };
+    if (r.code === 1) return { loc:null, why:"denied" };
+    const after = await geoPermState();
+    if (after === "denied") return { loc:null, why:"denied" };
+    if (after === "prompt" && (Date.now() - t0) < 120000) continue;
+    return { loc:null, why:"timeout" };
+  }
+}
+
 /* Sharing. The native sheet is the same one the OS shows everywhere else, and
    on Android it is the only one - that WebView has no Web Share API, so before
    this every share silently became a clipboard copy.
@@ -6305,10 +6384,26 @@ function homePickValid(visits, picked){
   const v = (visits || []).find(x => x && x.id === picked.visit);
   return !!(v && (v.photos || []).indexOf(picked.path) !== -1);
 }
+// 1.635.0 (#50, MC-UX-030): "Choose for me" must not change because a photo was taken at the table. A plate photo
+// ("Which plate is this?", or the camera after "I ordered this") is saved in the visit's photos AND on its dish,
+// so a dish's own photo (d.photo, d.photos) is a plate photo. That is also how a receipt shot through the plate
+// camera got behind "Already at the restaurant?". RULE: the automatic pick only uses photos that are on the visit
+// and on no dish. A photo YOU choose in the Home photo sheet is still any visit photo, plate photos included.
+// Roads not taken: (1) only "Change photo" ever sets it, which would end "best photo" for everyone with no
+// action of theirs; (2) guessing which photos are receipts, which a model would have to do and can get wrong.
+function homeOwnPhotos(v){
+  const onDish = new Set();
+  ((v && v.dishes) || []).forEach(d => {
+    if (!d) return;
+    if (d.photo) onDish.add(d.photo);
+    (Array.isArray(d.photos) ? d.photos : []).forEach(p => { if (p) onDish.add(p); });
+  });
+  return ((v && v.photos) || []).filter(p => p && !onDish.has(p));
+}
 function homeDoorPhotoPath(visits, picked){
   if (homePickValid(visits, picked)) return picked.path;
-  const vs = homeVisitsNewest(visits).filter(v => (v.photos || []).some(Boolean));
-  const cover = v => (v.photos || []).filter(Boolean)[0] || "";
+  const vs = homeVisitsNewest(visits).filter(v => homeOwnPhotos(v).length);
+  const cover = v => homeOwnPhotos(v)[0] || "";
   const loved = vs.find(v => v.loved);
   if (loved) return cover(loved);
   const sum = {};
@@ -13333,6 +13428,15 @@ function HomeView({ profile, notices, restaurants, visits, menus, cfg, onOpenRes
           <div className="nl-tdoor-h">Already at the restaurant?</div>
           <div className="nl-tdoor-p">Get the menu, order smarter, save the memory.</div>
           <span className="nl-btn">Let's go {nlArrow}</span>
+          {/* 1.635.0 (#50, Media): since the automatic pick skips plate photos, someone whose only photos are plate
+              photos gets this door with no picture. Change photo lives on the photo door only, so without this
+              link they could never pick one from Home. Shown only when there is something to choose. */}
+          {onSetHomePhoto && homePhotoChoices(visits, restaurants).length ? (
+            <div style={{marginTop:14}}>
+              <button type="button" className="nl-link nl-tdoor-photo"
+                onClick={(e)=>{ e.stopPropagation(); setPickN(30); setPhotoPick(true); }}>Choose a Home photo {nlArrow}</button>
+            </div>
+          ) : null}
         </div>
       )) : null}
       {photoPick && onSetHomePhoto ? (()=>{
@@ -16137,6 +16241,7 @@ function App({openShare}){
       )}
       {overlay && overlay.type === "atPlace" && (
         <AtRestaurantPicker
+          onUpgrade={IS_NATIVE ? null : ()=>{ setOverlay(null); setTab("settings"); }}
           cfg={config} restaurants={restaurants} visits={visits} mode={overlay.mode || "saved"} initialFilter={overlay.filter}
           onSetPlaceFlag={(id, patch)=>{
             commit({ restaurants: restaurants.map(r => r.id===id ? Object.assign({}, r, patch) : r) }, ["restaurants"]);
@@ -16179,6 +16284,7 @@ function App({openShare}){
       )}
       {overlay && overlay.type === "groupFindPlace" && (
         <AtRestaurantPicker
+          onUpgrade={IS_NATIVE ? null : ()=>{ setOverlay(null); setTab("settings"); }}
           cfg={config} restaurants={restaurants} mode="new"
           title="Find the place to order from"
           onOpenRestaurant={(id)=> setOverlay({ type:"groupStartMenu", id:id })}
@@ -16200,6 +16306,7 @@ function App({openShare}){
           saved), then route to step 2 (grab the menu) instead of the place page. */}
       {overlay && overlay.type === "atRestaurant" && (
         <AtRestaurantPicker
+          onUpgrade={IS_NATIVE ? null : ()=>{ setOverlay(null); setTab("settings"); }}
           cfg={config} restaurants={restaurants} visits={visits} menus={menus} mode="new" atTable
           title="First, where are you?"
           intro="Pull up the spot you're at. We'll save it to your places (if it's not already) and grab its menu."
@@ -20401,8 +20508,9 @@ function RestaurantDetail({restaurant, menus, visits, cfg, onClose, onLogVisit,
       onStampMeta && onStampMeta(meta);
       onEnrich && onEnrich(enrich);
     } catch(e){
-      setEnrichErr((e && e.detail) ? e.detail
-        : (e && e.status === 402) ? "You've used your free Google lookups. Upgrade to Pro for plenty more."
+      // 1.635.0 (#60): a 402 is checked FIRST so the shared-pool wording wins over the server's text.
+      setEnrichErr((e && e.status === 402) ? limit402Message(e.detail, "places")
+        : (e && e.detail) ? e.detail
         : "Couldn't reach Google. Try again.");
     } finally { setEnrichBusy(false); }
   }
@@ -20422,8 +20530,8 @@ function RestaurantDetail({restaurant, menus, visits, cfg, onClose, onLogVisit,
       const data = await placesSearchText(cfg, body);
       setCandidates((data && data.places) || []);
     } catch(e){
-      setLinkErr((e && e.detail) ? e.detail
-        : (e && e.status === 402) ? "You've used your free Google lookups. Upgrade to Pro for plenty more."
+      setLinkErr((e && e.status === 402) ? limit402Message(e.detail, "places")   // 1.635.0 (#60): 402 first
+        : (e && e.detail) ? e.detail
         : "Couldn't search Google. Try again.");
     } finally { setLinkBusy(false); }
   }
@@ -24861,7 +24969,7 @@ function arShortAddr(addr){
   if (parts.length > 1 && /^\d{5}(-\d{4})?$/.test(parts[parts.length - 1])) parts.pop();
   return parts.slice(-2).join(", ");
 }
-function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, initialFilter, onSetPlaceFlag, onOpenRestaurant, onCreateRestaurant, onAddManual, onClose, title, intro }){
+function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, initialFilter, onSetPlaceFlag, onOpenRestaurant, onCreateRestaurant, onAddManual, onClose, title, intro, onUpgrade }){
   const isNew = mode === "new";   // "Somewhere new" (find / near me) vs "I'm back" (saved)
   // At the table (1.589.0, see AT_PLACE_M): where you are, read only if location is already
   // allowed, so your saved places nearby can lead the page before you tap anything.
@@ -24888,44 +24996,69 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
   const [cityPick, setCityPick]   = useState(null);
   const [citySheet, setCitySheet] = useState(false);
   const [cityAsking, setCityAsking] = useState(false);
-  function getGeoOnce(){
-    return new Promise((resolve)=>{
-      if (!navigator.geolocation){ resolve(null); return; }
-      navigator.geolocation.getCurrentPosition(
-        p => resolve({ lat:p.coords.latitude, lng:p.coords.longitude }),
-        ()=> resolve(null), { enableHighAccuracy:false, timeout:8000, maximumAge:300000 });
-    });
-  }
+  // 1.635.0 (#53): why "See places near me" has no position yet: "" | "pending" | "denied" | "timeout".
+  // geoRun numbers the taps, so an older wait that is still open cannot write over a newer one.
+  const [geoHelp, setGeoHelp] = useState("");
+  const geoRun = useRef(0);
+  // 1.635.0 (Media): a free member at the search cap gets See Pro after "Go Pro to keep searching."
+  const [gCap, setGCap] = useState(false);
+  useEffect(()=>{ if (!gErr) setGCap(false); }, [gErr]);
   function gMapErr(err){
-    if (err && err.status === 402) return limit402Message(err.detail, "places");
+    if (err && err.status === 402){ setGCap(!IS_NATIVE && _usageTier !== "pro"); return limit402Message(err.detail, "places"); }
+    setGCap(false);
     return (err && (err.detail || err.message)) || "Couldn't reach Google. Try again.";
   }
   async function runGoogleSearch(){
     const term = q.trim(); if (!term){ setGErr("Type the place name first."); return; }
+    geoRun.current++; setGeoHelp("");   // a name search ends any near-me wait still open
     setGBusy(true); setGErr(""); setGMode("search");
     try {
-      let loc=null; try { loc = await getGeoOnce(); } catch(_e){}
+      // 1.635.0 (#54, MC-UX-032): the search used to wait for a location (8 s, and the browser's clock does not
+      // start until the prompt is answered), so with location not granted it could spin and show nothing.
+      // RULE: a name search never waits for, or asks for, location. It uses where you are only when location is
+      // ALREADY allowed (the position this screen already read, else positionIfAllowed, capped at 2.5 s), and
+      // otherwise sends the typed words alone, the same plain text search "Find a place" runs with a city typed.
+      // Road not taken: keep asking, then fall back after a timer; the answer is the same and the wait is not.
+      let loc = here;
+      if (!loc){
+        try { loc = await Promise.race([positionIfAllowed(), new Promise(r => setTimeout(()=> r(null), 2500))]); } catch(_e){}
+      }
       const body = { query:term, max_results:12 };
       if (loc){ body.lat=loc.lat; body.lng=loc.lng; }
       const data = await placesSearchText(cfg, body);
       const list = ((data && data.places) || []).filter(p => p.business_status !== "CLOSED_PERMANENTLY");
       setGResults(list);
-      if (!list.length) setGErr("No matches. Add the city or street and try again.");
+      if (!list.length) setGErr("No matches for \u201c" + term + "\u201d. Add the city or street to the name and try again, or add it by hand below.");
     } catch(err){ setGResults([]); setGErr(gMapErr(err)); }
     finally { setGBusy(false); }
   }
   async function runNearMe(){
-    setGBusy(true); setGErr(""); setGMode("nearby");
+    // 1.635.0 (#53, MC-UX-031): was a flat "Location unavailable" after ~20 s even while the permission prompt
+    // was still open. Now: pending keeps waiting and says "Allow location..."; denied explains how to turn it
+    // on; a real timeout says so. The last two offer Retry (under the buttons). Native path unchanged inside
+    // geoTryOnce (nativePosition). A newer tap or a name search ends an older wait (geoRun).
+    const mine = ++geoRun.current; const live = ()=> geoRun.current === mine;
+    setGBusy(true); setGErr(""); setGeoHelp(""); setGMode("nearby");
     try {
-      const loc = here || await getGeoOnce();
-      if (!loc){ setGErr("Location unavailable. Type the name to search instead."); setGBusy(false); return; }
+      let loc = here;
+      if (!loc){
+        const g = await locateForNearMe({
+          // While the prompt is open the button stops spinning, so "Find on Google" stays usable.
+          onPending: ()=>{ if (live()){ setGeoHelp("pending"); setGBusy(false); } },
+          stop: ()=> !live() });
+        if (!live()) return;
+        if (!g.loc){ setGeoHelp(g.why || "timeout"); setGBusy(false); return; }
+        loc = g.loc;
+      }
+      setGeoHelp(""); setGBusy(true);
       const data = await placesNearby(cfg, { lat:loc.lat, lng:loc.lng, radius_m:1500, open_now:false,
         included_types:["restaurant","cafe","bar","bakery","meal_takeaway"], max_results:15, rank:"DISTANCE" });
+      if (!live()) return;
       const list = ((data && data.places) || []).filter(p => p.business_status !== "CLOSED_PERMANENTLY");
       setGResults(list);
       if (!list.length) setGErr("Nothing found nearby.");
-    } catch(err){ setGResults([]); setGErr(gMapErr(err)); }
-    finally { setGBusy(false); }
+    } catch(err){ if (live()){ setGResults([]); setGErr(gMapErr(err)); } }
+    finally { if (live()) setGBusy(false); }
   }
   function pickGoogle(c){
     const m = findExistingPlace(restaurants, c);
@@ -24942,7 +25075,8 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
     }, googleMetaFrom(c));
     onCreateRestaurant(newRest);
   }
-  useEffect(()=>{ setGResults(null); setGErr(""); }, [q]);
+  useEffect(()=>{ setGResults(null); setGErr(""); if (geoHelp !== "pending") setGeoHelp(""); }, [q]);   // eslint-disable-line
+  useEffect(()=> ()=>{ geoRun.current++; }, []);   // leaving the screen ends any wait
   const ql = q.trim().toLowerCase();
   const matchQ = (r)=> !ql || ((r.name||"")+" "+(r.cuisine||"")+" "+(r.location||"")).toLowerCase().indexOf(ql) !== -1;
 
@@ -25301,7 +25435,24 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
                       <Icon name="locate" size={15} color="var(--accent)" />Find &ldquo;{q.trim()}&rdquo; on Google</span>}
               </button>
             ) : null}
-            {gErr ? <div className="tiny faint" style={{marginTop:6}}>{gErr}</div> : null}
+            {gErr ? <div className="tiny faint" style={{marginTop:6}}>{gErr}
+              {gCap && onUpgrade ? (<>{" "}<button type="button" className="tiny ar-seepro" style={{color:"var(--accent)", fontWeight:600,
+                background:"none", border:"none", cursor:"pointer", padding:0, textDecoration:"underline"}} onClick={onUpgrade}>See Pro</button></>) : null}
+            </div> : null}
+            {geoHelp ? (
+              <div className="tiny faint" style={{marginTop:6}}>
+                {geoHelp === "pending"
+                  ? "Allow location to see places near you. Tap Allow on the message your phone is showing."
+                  : geoHelp === "denied"
+                    ? "Location is turned off for MenuCaptain. Turn it on in your phone or browser settings, then tap Retry. Or type the name to search instead."
+                    : "Couldn't get your location in time. Tap Retry, or type the name to search instead."}
+                {geoHelp !== "pending" ? (
+                  <div style={{marginTop:6}}>
+                    <button type="button" className="btn ghost sm" disabled={gBusy} onClick={runNearMe}>Retry</button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             {gListNew || gList}
             {(!atTable && dedupMatches.length > 0) ? (
               <div className="card" style={{marginTop:8, padding:"4px 0"}}>
@@ -28200,14 +28351,14 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
             <div className="big" style={{marginBottom:6}}>
               {proCap ? "You've hit this month's discovery limit"
                : IS_NATIVE ? "You've used your included Near me searches"
-               : "You've used your free Near me searches"}
+               : "You've used your free Google searches"}   {/* 1.635.0 (#60): Near me and Find on Google share the pool */}
             </div>
             <div style={{color:"var(--text-dim)", lineHeight:1.5, marginBottom:18}}>
               {proCap
                 ? "Near me searches reset at the start of next month. Your saved places, menus, and visits all stay available."
                 : IS_NATIVE
                   ? "Your saved places, menus, and visits all stay available."
-                  : (limitMsg || "Upgrade to MenuCaptain Pro for plenty more discovery - find restaurants, cafes, and bars around you and add them with one tap.")}
+                  : placesShareLine()}
             </div>
             {!proCap && !IS_NATIVE && onUpgrade && (
               <button className="btn primary" style={{width:"100%"}} onClick={onUpgrade}>
@@ -42069,6 +42220,12 @@ function ConnectionsScreen({config, profile, onClose, onHome, onReqsChanged}){
   const [addErr, setAddErr]   = useState("");
   const [busyId, setBusyId]   = useState(null);
   const [favs, setFavs]       = useState(loadConnFavs);
+  // 1.635.0 (#61, MC-UX-038): Remove on a friend asks first. The row held while the sheet is open, or null.
+  // Why: one tap ended the friendship with no undo, and getting back needs a fresh request they must accept.
+  // Only a FRIEND's Remove asks. Decline and Cancel (a pending request) stay one tap: nothing is lost, you
+  // can ask again at once. Road not taken: an undo toast. The other person sees nothing change until
+  // the server answers, so an undo would have to re-send a request.
+  const [removeAsk, setRemoveAsk] = useState(null);
   const [, setNameTick]       = useState(0);   // bump to re-render after a rename
   function toggleFav(uid){
     setFavs(prev => {
@@ -42196,7 +42353,7 @@ function ConnectionsScreen({config, profile, onClose, onHome, onReqsChanged}){
                   venmoName={connLabel(c).primary}
                   onRenamed={()=> setNameTick(t => t + 1)}
                   fav={favs.has(c.user_id)} onToggleFav={()=> toggleFav(c.user_id)}
-                  secondaryBtn="Remove" onSecondary={()=> act(removeConnection, c.id)} />
+                  secondaryBtn="Remove" onSecondary={()=> setRemoveAsk(c)} />
               ))}
             </div>
 
@@ -42217,6 +42374,17 @@ function ConnectionsScreen({config, profile, onClose, onHome, onReqsChanged}){
           </>
         )}
       </div>
+      {removeAsk ? (
+        <div className="sheet-bg" onClick={()=> setRemoveAsk(null)} style={{zIndex:70}}>
+          <div className="sheet vc-sheet" onClick={e=> e.stopPropagation()} role="dialog" aria-label={"Remove " + connLabel(removeAsk).primary + "?"}>
+            <div className="grip" />
+            <div className="vc-title">Remove {connLabel(removeAsk).primary}?</div>
+            <div className="small muted vc-why">They aren't told, and you both leave each other's friends. To connect again, one of you sends a new request.</div>
+            <button className="btn danger vc-b" onClick={()=>{ const id = removeAsk.id; setRemoveAsk(null); act(removeConnection, id); }}>Remove</button>
+            <button className="btn ghost vc-b" onClick={()=> setRemoveAsk(null)}>Cancel</button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
