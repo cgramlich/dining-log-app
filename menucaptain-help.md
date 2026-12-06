@@ -67,7 +67,7 @@ The one you are on is highlighted.
   **Looking for somewhere to eat?**, opens a find-a-place page: **Find a place by
   name** (search your own places or anywhere on Google) at the top - it's ready to
   type the moment it opens - and under **Not sure where to go?** the discovery
-  helpers: **Near me** (what's around you), **Still to try** (saved places you
+  helpers: **Near me** (what's around you), **Not visited yet** (saved places you
   haven't been to - mark one **Want to try** to pin it, or **Dismiss** it to
   clear it off the list), and **Can't decide?** (a pick from your saved places). Back on
   Home, any live group order leads in a brass banner at the very top, and below the two cards is a look at what
@@ -156,7 +156,7 @@ date of the visit it came from, and **Open this visit** takes you there.
 ## Map
 
 Tap **Map** at the top of Places to see your restaurants as pins on a map.
-Favorites show in the accent color, everything else in a softer tone. Tap a
+Places you love show as solid pins, the rest as hollow rings. Tap a
 pin to see the name and a button to open that restaurant.
 
 The first time you open the map, any place that has an address but no pin yet
@@ -204,7 +204,7 @@ place is already in your list it is marked **In your places**, and tapping it
 opens the one you already have.
 
 Switch between **List** and **Map** any time - the map shows the results as
-orange pins with a blue dot for where you are; tap a pin to open that place. The
+solid pins with a blue dot for where you are; tap a pin to open that place. The
 list is sorted nearest-first, and the List/Map toggle is instant. Changing the
 distance or type starts a fresh search (tap **Search** again).
 

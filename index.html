@@ -454,6 +454,11 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
        In the new look the wrapper takes the full width instead, and the row inside keeps its padding. */
     :root[data-look="new"] .content .swipe-wrap{ margin-left:-20px; margin-right:-20px; }
     :root[data-look="new"] .content .swipe-wrap .card{ margin-left:0 !important; margin-right:0 !important; }
+    /* Batch B (1.636.0 review): the -20px above assumes the swipe row sits straight in the page. "Your splits"
+       puts its rows inside a .card that is already full width with 20px padding, so the extra -20px ran each
+       row 20px past the badges below it. RULE: a swipe row inside a card keeps to the card (as .card .card does).
+       Road not taken: dropping the card around the splits (its hairline and the empty state would move too). */
+    :root[data-look="new"] .content .card .swipe-wrap{ margin-left:0; margin-right:0; }
     :root[data-look="new"] .content .card .card{ margin-left:0 !important; margin-right:0 !important;
       padding-left:0 !important; padding-right:0 !important; }
     :root[data-look="new"] .content :is(.nl-tdoor, .nl-door, .status-tabs){ margin-left:-20px !important; margin-right:-20px !important;
@@ -1686,6 +1691,10 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .star{font-size:17px; color:var(--line);}
     .star.lit{color:var(--amber);}
     .star.big{font-size:30px;}
+    /* 1.638.0 (Media, Batch B): each star's SVG is a block, so every star box is exactly the icon's size.
+       Inline, the SVG sat on the 17px text line's baseline while the half star's lit overlay (absolute,
+       top:0) sat at the top, so a .5 rating drew its filled half about 4pt above its outline. */
+    .stars .star svg{display:block;}
     .stars-num{margin-left:5px; font-size:13px; color:var(--text-dim); font-weight:600;}
 
     .fav{color:var(--text-faint); font-size:21px; line-height:1;}
@@ -2502,7 +2511,10 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .ab-foot{ color:var(--text-faint); font-size:13px; margin-top:13px; line-height:1.6; }
     /* ---- group order (host overlay + guest screen) ---- */
     .go-overlay{ position:fixed; inset:0; z-index:130; background:var(--bg); overflow:auto;
-      -webkit-overflow-scrolling:touch; --scroll-pad-top:0px; }
+      -webkit-overflow-scrolling:touch; --scroll-pad-top:0px;
+      /* #56.5 (audit, 2026-12): the app's column, as .overlay has it. It ran the whole browser width on a computer,
+         its bar's Leave open and Close order at the two far edges. Phones are narrower than this: no change. */
+      max-width:540px; margin:0 auto; }
     .go-bar{ position:sticky; top:0; z-index:1; display:flex; align-items:center;
       justify-content:space-between; gap:10px;
       padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
@@ -2775,7 +2787,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.637.0";
+const APP_VERSION   = "1.638.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -2799,7 +2811,16 @@ function shareBase(){ return IS_NATIVE ? PUBLIC_SITE : (location.origin + locati
 /* 1.608.0 (MC-UX-002): "Pick a username" was remembered per DEVICE, so the second account made on a phone
    never got the prompt. Remembered per account now. */
 /* 1.609.0 (MC-UX-014): "Apps's order" -> "Apps' order". One rule for every possessive the app builds. */
-function possessive(name){ const n = String(name || "").trim(); return n ? n + (/s$/i.test(n) ? "'" : "'s") : n; }
+// One rule for every "Name's" in the app (1.638.0, #97.17): a name ending in s takes the apostrophe alone
+// ("James' rating"), a name that already ends in an apostrophe or 's is left as it is (never "Mike's's"),
+// anything else takes 's. The straight apostrophe group orders have always printed. Road not taken: "James's",
+// which the share pages printed and testers flagged as awkward.
+function possessive(name){
+  const n = String(name || "").trim();
+  if (!n) return n;
+  if (/['\u2019]s?$/i.test(n)) return n;
+  return n + (/s$/i.test(n) ? "'" : "'s");
+}
 /* 1.609.0 (MC-UX-021): 8.25% showed as "8.3%". Two decimals, trailing zeros dropped. */
 function pctWhole(part, whole){ return whole > 0 ? String(Math.round(part / whole * 1000) / 10) : "0"; }
 function pctOf(part, whole){ return whole > 0 ? String(Math.round(part / whole * 10000) / 100) : "0"; }
@@ -3584,7 +3605,7 @@ The one you are on is highlighted.
   **Looking for somewhere to eat?**, opens a find-a-place page: **Find a place by
   name** (search your own places or anywhere on Google) at the top - it's ready to
   type the moment it opens - and under **Not sure where to go?** the discovery
-  helpers: **Near me** (what's around you), **Still to try** (saved places you
+  helpers: **Near me** (what's around you), **Not visited yet** (saved places you
   haven't been to - mark one **Want to try** to pin it, or **Dismiss** it to
   clear it off the list), and **Can't decide?** (a pick from your saved places). Back on
   Home, any live group order leads in a brass banner at the very top, and below the two cards is a look at what
@@ -3673,7 +3694,7 @@ date of the visit it came from, and **Open this visit** takes you there.
 ## Map
 
 Tap **Map** at the top of Places to see your restaurants as pins on a map.
-Favorites show in the accent color, everything else in a softer tone. Tap a
+Places you love show as solid pins, the rest as hollow rings. Tap a
 pin to see the name and a button to open that restaurant.
 
 The first time you open the map, any place that has an address but no pin yet
@@ -3721,7 +3742,7 @@ place is already in your list it is marked **In your places**, and tapping it
 opens the one you already have.
 
 Switch between **List** and **Map** any time - the map shows the results as
-orange pins with a blue dot for where you are; tap a pin to open that place. The
+solid pins with a blue dot for where you are; tap a pin to open that place. The
 list is sorted nearest-first, and the List/Map toggle is instant. Changing the
 distance or type starts a fresh search (tap **Search** again).
 
@@ -5520,17 +5541,31 @@ function computeYearStats(visits, restaurants, period, menus){
 // per-dish photos) into a newest-first list for the Food passport gallery.
 function buildPassportItems(visits, restaurantById){
   const items = [];
+  const seen = new Set();   // #97.11: photo paths already given a tile
   (visits || []).forEach(v => {
     if (!v || !v.date) return;
     const r = restaurantById ? restaurantById(v.restaurant_id) : null;
     const restName = (r && r.name) || v.restaurant_name || "A visit";
     const base = { date:v.date, logged_at:v.logged_at || 0, restName:restName, visitId:v.id };
-    (Array.isArray(v.photos) ? v.photos : []).filter(Boolean).forEach(p => {
-      items.push(Object.assign({}, base, { path:p, dish:null }));
-    });
+    // #97.11 (audit, 2026-12): two visits made three tiles, one photo twice. A plate photo is saved in the visit's
+    // photos AND on its dish (see homeOwnPhotos), and this listed both lists. RULE: one tile per photo path, with
+    // the dish's name as its caption when the photo is on a dish; the visit's own order first. Receipts stay out:
+    // the scanned ones (v.receipt, under photos/receipts/) never belonged here. Not caught: a receipt shot with
+    // the plate camera is saved as a plate photo, and nothing marks it as a receipt (guessing would need a model).
+    const rc = v.receipt || {};
+    const isReceipt = p => p === rc.photo || p === rc.final_photo || /(^|\/)receipts\//.test(p);
+    const dishOf = {};
     (Array.isArray(v.dishes) ? v.dishes : []).forEach(d => {
-      if (d && d.photo) items.push(Object.assign({}, base, { path:d.photo, dish:d.name || null }));
+      if (!d || !d.name) return;
+      [d.photo].concat(Array.isArray(d.photos) ? d.photos : []).forEach(p => { if (p && !dishOf[p]) dishOf[p] = d.name; });
     });
+    const add = (p, dish) => {
+      if (!p || seen.has(p) || isReceipt(p)) return;
+      seen.add(p);
+      items.push(Object.assign({}, base, { path:p, dish: dish || null }));
+    };
+    (Array.isArray(v.photos) ? v.photos : []).forEach(p => add(p, dishOf[p]));
+    (Array.isArray(v.dishes) ? v.dishes : []).forEach(d => { if (d && d.photo) add(d.photo, d.name); });
   });
   items.sort((a,b)=> (b.date || "").localeCompare(a.date || "") || (b.logged_at - a.logged_at));
   return items;
@@ -6176,6 +6211,11 @@ function sharerFirst(data){
   const f = firstNameOf(data.byn);
   return f || (data.by ? "@" + data.by : "");
 }
+// 1.638.0 (#97.8): the sender of a shared page named the way the rest of the app names a friend: your own name
+// for them, else the name their share carried (in full), else their @handle. senderId is empty on a public link.
+function sharerLabel(data, senderId){
+  return getConnName(senderId) || sharerName(data);
+}
 // Who shared a place you saved (2026-10-15), kept on the place as shared_by:
 // their handle and name as the share carried them, plus their account id when
 // it was opened inside the app. Nothing more: it only has to say "From Owen".
@@ -6452,14 +6492,31 @@ function homePhotoChoices(visits, restaurants){
   }));
   return out;
 }
-function placeVisitPhotoPaths(visits, max){
+// 1.638.0 (#97.17): a scanned check is kept apart as v.receipt (under photos/receipts/) and never belongs in a
+// place's pictures. An older record could still hold such a path in v.photos, so it is skipped by path too.
+// A check photographed as an ordinary photo can't be told from a meal: the place send sheet shows every photo
+// for that reason (ShareToConnectionButton), as the collection sheet and the visit link do.
+function isReceiptPhotoPath(p, v){
+  if (!p) return false;
+  if (/^photos\/receipts\//.test(String(p))) return true;
+  const rc = (v && v.receipt) || null;
+  return !!(rc && (p === rc.photo || p === rc.final_photo));
+}
+// The newest photos from these visits, each with the day of its visit (the place send sheet's captions).
+function placeVisitPhotoTiles(visits, max){
   const vs = (visits || []).filter(Boolean).slice().sort((a, b) =>
     (b.date || "").localeCompare(a.date || "") || ((b.logged_at || 0) - (a.logged_at || 0)));
-  const out = [];
+  const out = [], seen = {};
   vs.forEach(v => (v.photos || []).forEach(ph => {
-    if (ph && out.length < max && out.indexOf(ph) === -1) out.push(ph);
+    if (ph && out.length < max && !seen[ph] && !isReceiptPhotoPath(ph, v)){
+      seen[ph] = 1;
+      out.push({ path: ph, label: v.date ? fmtDayShort(v.date) : "Your photo" });
+    }
   }));
   return out;
+}
+function placeVisitPhotoPaths(visits, max){
+  return placeVisitPhotoTiles(visits, max).map(x => x.path);
 }
 
 // Pure: what a place carries when it is SENT TO A FRIEND inside the app
@@ -11241,6 +11298,9 @@ function WineProfileView({ book, cfg, onSaveProfile, onOpenWine, onNewWine, onBa
               <div className="row" style={{gap:6, flexWrap:"wrap"}}>
                 {wineProfileChips(book.profile).map((c, i) => <span key={i} className="chip">{c}</span>)}
               </div>
+              {/* #97.12 (audit, 2026-12): "Anything else you like" was saved and shown on Edit, never here. Its own
+                  line, like Not for you: free text, so not a chip. */}
+              {book.profile.likesMore ? <div className="tiny faint" style={{marginTop:8}}>You also like: {book.profile.likesMore}</div> : null}
               {book.profile.dislikes ? <div className="tiny faint" style={{marginTop:8}}>Not for you: {book.profile.dislikes}</div> : null}
             </div>
             <button className="btn primary" style={{width:"100%", marginBottom:16}} onClick={onNewWine}>
@@ -12410,6 +12470,23 @@ function Stars({value, size, showNum}){
   );
 }
 
+/* #56.4 (audit, 2026-12): a visit's own stars. History cards, the place page's visit rows and Home's Recent
+   visits showed a date and no rating, though the visit form saves one (v.rating, the weighted Food/Service/
+   Atmosphere number at save time). RULE: the VISIT's rating, not the place's: the place's score is latest wins
+   and would paint today's opinion on an old meal. 0 or missing is "not rated" (1.631.0) and shows nothing.
+   Road not taken: the three parts per visit. They are not stored on the visit (the save lifts them onto the
+   place), so only the overall exists to show. */
+function VisitRating({ visit, style }){
+  const v = visit && typeof visit.rating === "number" ? visit.rating : 0;
+  if (!(v > 0)) return null;
+  return (
+    <span className="visit-rating" role="img" aria-label={"Rated " + plScore(v) + " out of 5"}
+      style={Object.assign({ display:"inline-flex", alignItems:"center" }, style || {})}>
+      <Stars value={v} showNum />
+    </span>
+  );
+}
+
 /* NutriLine - compact one-line nutrition summary for visit cards.
    Neutral and non-judgmental: a number for memory, never a verdict. */
 // 1.621.0 (M5): the dish card's calories heading in the new look: "~780 cal" (estimates carry "~", as in
@@ -12678,6 +12755,18 @@ function GooglePhoto({cfg, name, attribution, thumb}){
 // at 12 on its own (signVisitPhotos, buildVisitPayload); both now follow this
 // number, signing in batches of 12, the server's cap per request.
 const MAX_VISIT_PHOTOS = 15;
+
+// #70.7 (audit, 2026-12): a picked file that is not a picture used to vanish without a word (the quick Add photo
+// dropped it; the dish card sent it to the calorie reader first, an AI call spent on a PDF). RULE: anything whose
+// type is not image/* is refused with this one sentence, before any upload or AI call. The pickers already ask for
+// image/*, so this only bites on a computer, where "All files" is one click away. Road not taken: naming formats we
+// cannot promise (HEIC decodes on an iPhone, not in every desktop browser), so the copy says "such as".
+const NOT_A_PHOTO_MSG = "That file isn't a photo. Choose a picture, such as a JPG or PNG.";
+function isPhotoFile(f){ return !!(f && typeof f.type === "string" && f.type.indexOf("image/") === 0); }
+function skippedFilesNote(n){
+  return !n ? "" : n === 1 ? " One file wasn't a photo, so it was left out."
+    : " " + n + " files weren't photos, so they were left out.";
+}
 
 // Full-screen photo viewer. Tap a visit photo anywhere to open it big; swipe or
 // tap the arrows to move between that visit's photos; tap the backdrop, the X,
@@ -13339,7 +13428,12 @@ function FindPlaceView({ cfg, restaurants, visits, onOpenRestaurant, onCreateRes
             onClick={onBrowseUnvisited}>
             <Icon name="compass" size={20} color="var(--accent)" />
             <div style={{flex:1, minWidth:0}}>
-              <div className="small" style={{fontWeight:600}}>Still to try</div>
+              {/* #97.13 (Batch B): this list is every saved place you haven't been to (Want to try ones and
+                  the rest), while Places > Want to try is only the ones you marked. "Still to try" read as the
+                  same list, so Places said "Nothing to try yet" beside this card counting three. Named for
+                  what it holds, the words its own filter chip ("Not visited") and a place page use. Road not
+                  taken: counting every unvisited place as Want to try (a product change; see NOTES). */}
+              <div className="small" style={{fontWeight:600}}>Not visited yet</div>
               <div className="tiny faint">You've saved {unvisited.length} place{unvisited.length===1?"":"s"} you haven't been to yet.</div>
             </div>
             <span className="tiny" style={{color:"var(--accent)", fontWeight:600, flex:"none"}}>Browse ›</span>
@@ -13705,7 +13799,11 @@ function HomeView({ profile, notices, restaurants, visits, menus, cfg, onOpenRes
                   onClick={()=> { if (r) onOpenRestaurant(r.id); }}>
                   <div style={{flex:1, minWidth:0}}>
                     <div className="small nl-row-n" style={{fontWeight:600}}>{nm}</div>
-                    {sub ? <div className="tiny faint">{sub}</div> : null}
+                    {sub ? (
+                      <div className="tiny faint row" style={{gap:8, alignItems:"center", flexWrap:"wrap"}}>
+                        <span>{sub}</span><VisitRating visit={v} />
+                      </div>
+                    ) : null}
                   </div>
                   {r ? <Icon name="chev" size={15} color="var(--text-faint)" /> : null}
                 </div>
@@ -13848,6 +13946,9 @@ function App({openShare}){
   const [collections, setCollections] = useState(()=> readCollectionsCache((loadConfig() || {}).userId));
   const collectionsRef = useRef(collections);
   useEffect(()=> { collectionsRef.current = collections; }, [collections]);
+  // 1.638.0 (#97.19): true once this phone holds the server's list of collections (or has sent the server its
+  // own), so the Sent list can tell a deleted collection from one that simply has not loaded yet.
+  const [colsKnown, setColsKnown] = useState(false);
   // Wine profile (1.584.0): saved like collections, with this phone's copy.
   const [wineBook, setWineBook] = useState(()=> readWineCache((loadConfig() || {}).userId));
   const wineRef = useRef(wineBook);
@@ -14270,6 +14371,18 @@ function App({openShare}){
   useEffect(()=>{
     if (!ready || needSetup || tonightChecked) return;
     setTonightChecked(true);
+    // #70.11 (audit, 2026-12): a reload is not a fresh open. The landing (AT THE TABLE) brought the menu and its
+    // "Your order" bar back on every load, so refreshing anywhere in the app dropped you on the menu, the bar where
+    // the tab bar sits. RULE: land on a real open (a cold start, the Home Screen icon, an update, which arrives
+    // as a new address with ?_upd=), not on a refresh of this tab. Nothing else persists the bar or its tray:
+    // the tray is component state and closes on any load. Road not taken: landing once per order, which would
+    // also stop the second reopen at the table when the plates come (the case the landing was built for).
+    let reloaded = false;
+    try {
+      const nv = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+      reloaded = nv ? nv.type === "reload" : !!(performance.navigation && performance.navigation.type === 1);
+    } catch(e){}
+    if (reloaded) return;
     const L = tonightLoad().land;
     if (!L || !L.rid || Date.now() - (L.at || 0) > TONIGHT_LAND_MS) return;
     const v = (visits || []).find(x => x && x.restaurant_id === L.rid && x.date === todayISO());
@@ -14295,13 +14408,26 @@ function App({openShare}){
       .then(d => setPendingReqs(((d && d.incoming) || []).length))
       .catch(()=>{});
   }
+  // 1.638.0 (#97.16): the Home banner's number and the inbox's list are one thing, counted one way: every row
+  // under "Shared with you" (places, menus, visits, lists, collections, and the "joined your visit" notices).
+  // Replies have their own banner and are never in this number. The banner said 2 while the inbox listed 3
+  // because the number was fetched only at launch and on coming back to the app, so a share that arrived while
+  // the app stayed open went uncounted. Now the inbox hands up its count every time it loads (onCount below),
+  // and opening Home asks again once the last count is over a minute old. Road not taken: polling on a timer.
+  const sharesAt = useRef(0);
   function refreshShares(){
     if (!configComplete(config)) return;
+    sharesAt.current = Date.now();
     getShares(config)
       .then(d => setSharesCount(((d && d.shares) || []).length))
       .catch(()=>{});
     refreshReplies();   // replies live in the same inbox, so they refresh with it
   }
+  useEffect(()=>{
+    if (tab !== "home" || !ready || needSetup) return;
+    if (Date.now() - sharesAt.current > 60000) refreshShares();
+  // eslint-disable-next-line
+  }, [tab]);
   // Saving a friend's share leaves a door behind so a conversation about it can
   // still be started later. One per person per subject; rides on meta like
   // friend names do, so it follows the account to another phone.
@@ -14325,6 +14451,11 @@ function App({openShare}){
     .reduce((n, t) => n + (t.unread || 0), 0);
   // Friends' replies about shared things, without help chats (2026-10-16).
   const friendUnread = Math.max(0, (replies.unread || 0) - supportUnread);
+  // 1.638.0 (#97.5): whether meal counts can be trusted yet. Right after signing in on a fresh phone the
+  // collections arrive before the meals, so every collection counted 0 until the sync finished. Known = some
+  // meals are here, or the first sync has finished (then 0 really is 0). A failed sync with nothing cached
+  // stays unknown, so it shows no count rather than a wrong one.
+  const mealsKnown = visits.length > 0 || sync.status === "ok";
   const [supportSeen, setSupportSeen] = useState(0);   // help-chat unread count the banner was closed at
   function openChat(){
     if (supportOwner && supportOwner === config.userId) setOverlay({ type:"helpChats" });
@@ -14612,11 +14743,13 @@ function App({openShare}){
           const local = readCollectionsCache(cfg.userId);
           await ghPutFile(cfg, "data/collections.json", local, null);
           clearCollectionsDirty();
+          setColsKnown(true);
           logMsg("COLLECTIONS", "Sent " + local.length + " collection(s) saved while offline");
         } else {
           const cr = await ghGetFile(cfg, "data/collections.json");
           const arr = Array.isArray(cr.data) ? cr.data : [];
           setCollections(arr);
+          setColsKnown(true);
           writeCollectionsCache(cfg.userId, arr);
         }
       } catch(e){ logMsg("WARN","collections load failed: " + e.message); }
@@ -15109,6 +15242,7 @@ function App({openShare}){
     try {
       await ghPutFile(config, "data/collections.json", next, null);
       clearCollectionsDirty();
+      setColsKnown(true);
       keptSettled("collections");
       logMsg("COLLECTIONS", "Saved " + next.length + " collection(s)");
     } catch(e){
@@ -15578,9 +15712,11 @@ function App({openShare}){
   // Resizes, uploads, appends the new paths to the visit's photos, commits.
   async function addPhotosToVisit(visit, fileList){
     if (!visit) return;
-    const files = Array.from(fileList || [])
-      .filter(f => f && f.type && f.type.indexOf("image/") === 0);
-    if (!files.length) return;
+    // #70.7: say so when a picked file is not a picture (it used to return without a word).
+    const picked = Array.from(fileList || []).filter(Boolean);
+    const files = picked.filter(isPhotoFile);
+    const skipped = picked.length - files.length;
+    if (!files.length){ if (picked.length) flash(NOT_A_PHOTO_MSG); return; }
     const cur = Array.isArray(visit.photos) ? visit.photos.filter(Boolean) : [];
     const room = Math.max(0, MAX_VISIT_PHOTOS - cur.length);
     if (!room){ flash("That visit already has " + MAX_VISIT_PHOTOS + " photos"); return; }
@@ -15598,7 +15734,8 @@ function App({openShare}){
       const next = visits.map(v => v.id === visit.id
         ? Object.assign({}, v, { photos: nextPhotos }) : v);
       commit({ visits: next }, ["visits"]);
-      flash(take.length > 1 ? (take.length + " photos added") : "Photo added");
+      const done = take.length > 1 ? (take.length + " photos added") : "Photo added";
+      flash(skipped ? done + "." + skippedFilesNote(skipped) : done);
     } catch(err){
       logMsg("ERROR","Add photos to visit failed: " + err.message);
       flash("Photo upload failed - " + err.message);
@@ -15931,7 +16068,7 @@ function App({openShare}){
               <div style={{fontWeight:600}}>
                 {sharesCount} thing{sharesCount > 1 ? "s" : ""} shared with you
               </div>
-              <div className="tiny" style={{opacity:0.82}}>A friend sent you a place, menu, or visit</div>
+              <div className="tiny" style={{opacity:0.82}}>A friend sent you a place, menu, visit, list or collection</div>
             </div>
             <button className="req-banner-x" aria-label="Dismiss"
               onClick={(e)=>{ e.stopPropagation(); setSharesSeen(sharesCount); }}>
@@ -16490,6 +16627,8 @@ function App({openShare}){
       )}
       {overlay && overlay.type === "shares" && (
         <ShareInbox config={config} onKeepDoor={keepReplyDoor}
+          onCount={(n)=>{ setSharesCount(n); setSharesSeen(n); }}
+          collectionIds={colsKnown ? (collections || []).map(x => x.id) : null}
           onOpenVisit={(sid)=> { refreshShares(); openSharedVisit(sid, { type:"shares" }); }}
           onClose={()=> { setOverlay(null); refreshShares(); }}
           onHome={()=> { setOverlay(null); refreshShares(); }}
@@ -17183,9 +17322,28 @@ function App({openShare}){
             setOverlay(overlay.returnTo || null);
           }}
           onDelete={overlay.type==="editVisit" ? ()=>{
-            const next = visits.filter(v => v.id !== overlay.visit.id);
-            commit({ visits:next }, ["visits"]);
-            setOverlay(overlay.returnTo || null); flash("Visit removed");
+            const gone = visits.find(v => v.id === overlay.visit.id) || overlay.visit;
+            const next = visits.filter(v => v.id !== gone.id);
+            // #70.3 (audit, 2026-12): the place's score lives on the PLACE (latest wins), stamped there by each
+            // visit save, so deleting the only visit left "Not visited yet" beside a score. RULE: when the LAST
+            // visit at a place goes and the place's score is still the one that visit gave it, the score goes too.
+            // A score set later on the place page (a different number) is the place's own and stays. Roads not
+            // taken: hiding the score whenever there are no visits (a place rated on its page before a visit,
+            // which the app allows, would look unrated); recomputing from other visits (they carry only the
+            // overall, not the three parts).
+            const rid = gone && gone.restaurant_id;
+            const place = (rid && !next.some(v => v && v.restaurant_id === rid)) ? restaurants.find(r => r.id === rid) : null;
+            const was = place ? placeRating(place, []) : 0;
+            if (was > 0 && typeof gone.rating === "number" && Math.abs(gone.rating - was) < 0.05){
+              const clear = { my_rating: 0 };
+              RATING_PARTS.forEach(p => { clear[p.key] = 0; });
+              commit({ visits:next, restaurants: restaurants.map(r => r.id === rid ? Object.assign({}, r, clear) : r) },
+                ["visits","restaurants"]);
+              setOverlay(overlay.returnTo || null); flash("Visit removed. Its rating went with it.");
+            } else {
+              commit({ visits:next }, ["visits"]);
+              setOverlay(overlay.returnTo || null); flash("Visit removed");
+            }
           } : null}
           onRenameMenuDish={(match, nm)=> match && renameMenuDish(match.restId, match.menuId, match.si, match.ii, nm)}
           onPropagateDishNutrition={async (match, est, photoPath, blob)=>{
@@ -17433,13 +17591,14 @@ function App({openShare}){
         </div>
       )}
       {overlay && overlay.type === "collections" && (
-        <CollectionsListView collections={collections} visits={visits} cfg={config}
+        <CollectionsListView collections={collections} visits={visits} cfg={config} mealsKnown={mealsKnown}
           onOpen={(c)=> setOverlay({ type:"collection", id:c.id, returnTo:{ type:"collections" } })}
           onNew={()=> setOverlay({ type:"collectionNew", returnTo:{ type:"collections" } })}
           onBack={()=> setOverlay(null)} onHome={()=> setOverlay(null)} />
       )}
       {overlay && overlay.type === "collectionNew" && (
-        <CollectionEditor onClose={()=> setOverlay(overlay.returnTo || null)}
+        <CollectionEditor takenNames={(collections || []).map(x => x.name)}
+          onClose={()=> setOverlay(overlay.returnTo || null)}
           onSave={(f)=>{ const c = createCollection(f); setOverlay({ type:"collection", id:c.id, returnTo: overlay.returnTo || null }); }} />
       )}
       {overlay && overlay.type === "collection" && (()=>{
@@ -17447,6 +17606,7 @@ function App({openShare}){
         if (!c) return null;
         return (
           <CollectionView cfg={config} collection={c} visits={visits} restaurantById={restaurantById}
+            mealsKnown={mealsKnown} takenNames={(collections || []).filter(x => x.id !== c.id).map(x => x.name)}
             onBack={()=> setOverlay(overlay.returnTo || null)} onHome={()=> setOverlay(null)}
             onChange={(nc)=> upsertCollection(nc)}
             onDelete={(dc)=>{ deleteCollection(dc); setOverlay(overlay.returnTo || null); }}
@@ -18442,7 +18602,7 @@ function NewsArchiveView({ onBack, onHome, url }){
 // Every collection on one page, opened from You (2026-10-18, Chris: it
 // "seemed a little obfuscated in my app history tab"; he chose a You row plus
 // Start a collection in the + menu). History keeps its strip as well.
-function CollectionsListView({ collections, visits, cfg, onOpen, onNew, onBack, onHome }){
+function CollectionsListView({ collections, visits, cfg, onOpen, onNew, onBack, onHome, mealsKnown }){
   const list = (collections || []).slice().sort((a, b) =>
     (b.start || "").localeCompare(a.start || "") || ((b.updated_at || 0) - (a.updated_at || 0)));
   return (
@@ -18471,7 +18631,11 @@ function CollectionsListView({ collections, visits, cfg, onOpen, onNew, onBack, 
               <span className="yif-entry-tx">
                 <span className="yif-entry-t">{c.name}</span>
                 <span className="yif-entry-s">
-                  {(colDateLine(c) ? colDateLine(c) + " \u00b7 " : "") + mem.length + (mem.length === 1 ? " meal" : " meals")}
+                  {/* 1.638.0 (#97.5): no count until the meals are in (it said "0 meals", then "2 meals"): the
+                      dates alone, or a quiet line for a collection without dates. */}
+                  {mealsKnown === false
+                    ? (colDateLine(c) || "Loading your meals")
+                    : (colDateLine(c) ? colDateLine(c) + " \u00b7 " : "") + mem.length + (mem.length === 1 ? " meal" : " meals")}
                 </span>
               </span>
               <span style={{display:"inline-flex",transform:"rotate(180deg)",flex:"none"}}>
@@ -18485,13 +18649,24 @@ function CollectionsListView({ collections, visits, cfg, onOpen, onNew, onBack, 
   );
 }
 
-function CollectionEditor({ initial, onSave, onDelete, onClose }){
+// 1.638.0 (#97.4): the same name twice is allowed, after a word. Two trips to one city ("Paris", one each year)
+// are real and their dates tell them apart, so the name is not blocked: the editor says the name is taken and
+// the button reads "Create anyway" or "Save anyway". The match is the Log visit form's (trim, single spaces,
+// any case), where typing a name you have ticks that collection instead of making a twin.
+function colNameKey(s){ return String(s || "").trim().replace(/\s+/g, " ").toLowerCase(); }
+function colNameTaken(name, names){
+  const k = colNameKey(name);
+  if (!k) return "";
+  return (names || []).find(n => colNameKey(n) === k) || "";
+}
+function CollectionEditor({ initial, onSave, onDelete, onClose, takenNames }){
   const [name, setName]   = useState(initial ? (initial.name || "") : "");
   const [dated, setDated] = useState(initial ? !!initial.start : true);
   const [start, setStart] = useState((initial && initial.start) || todayISO());
   const [end, setEnd]     = useState((initial && initial.end) || "");
   const err = (dated && end && start && end < start) ? "The trip ends before it starts." : "";
   const ok = !!name.trim() && !err && (!dated || !!start);
+  const twin = colNameTaken(name, takenNames);
   function save(){
     if (!ok) return;
     onSave({ name: name.trim().slice(0, 80), start: dated ? start : null, end: dated ? (end || null) : null });
@@ -18505,6 +18680,11 @@ function CollectionEditor({ initial, onSave, onDelete, onClose }){
         <label className="fld"><span className="lbl">Name</span>
           <ClearInput value={name} onChange={e=> setName(e.target.value)} placeholder="Our honeymoon" maxLength={80} />
         </label>
+        {twin ? (
+          <div className="tiny col-twin" role="status" style={{margin:"-4px 0 12px", lineHeight:1.45, color:"var(--text-dim)"}}>
+            {"You already have a collection called \u201c" + twin + "\u201d. You can keep this name, or choose another so the two are easy to tell apart."}
+          </div>
+        ) : null}
         <label className="row" style={{gap:9, alignItems:"flex-start", margin:"2px 0 12px", cursor:"pointer"}}>
           <input type="checkbox" checked={dated} onChange={e=> setDated(e.target.checked)} style={{marginTop:3}} />
           <span className="small">It's a trip, with dates
@@ -18526,7 +18706,7 @@ function CollectionEditor({ initial, onSave, onDelete, onClose }){
         ) : null}
         {err ? <div className="tiny" style={{color:"var(--danger)", marginBottom:8}}>{err}</div> : null}
         <button className="btn primary" style={{width:"100%", marginTop:4}} disabled={!ok} onClick={save}>
-          {initial ? "Save" : "Create collection"}</button>
+          {twin ? (initial ? "Save anyway" : "Create anyway") : (initial ? "Save" : "Create collection")}</button>
         {initial && onDelete ? (
           <button className="btn ghost" style={{width:"100%", marginTop:8, color:"var(--danger)"}}
             onClick={()=>{ if (window.confirm("Delete \u201c" + initial.name + "\u201d? Your meals stay in History.")) onDelete(); }}>
@@ -18652,7 +18832,7 @@ function CollectionShareSheet({ cfg, collection, members, restaurantById, onClos
 }
 
 function CollectionView({ cfg, collection, visits, restaurantById, onBack, onHome, onChange, onDelete,
-                          onOpenVisit, onShowMap, onSent }){
+                          onOpenVisit, onShowMap, onSent, mealsKnown, takenNames }){
   const c = collection;
   const members = colVisits(c, visits);
   const st = colStats(members, restaurantById);
@@ -18700,7 +18880,9 @@ function CollectionView({ cfg, collection, visits, restaurantById, onBack, onHom
           <button className="btn ghost sm" onClick={()=>{ setAddPick({}); setSheet("add"); }}>
             <Icon name="plus" size={15} color="var(--accent)" />Add meals</button>
         </div>
-        {!members.length ? (
+        {!members.length && mealsKnown === false ? (
+          <div className="empty" style={{padding:"18px 10px"}}><span className="spin" /></div>
+        ) : !members.length ? (
           <div className="empty" style={{padding:"18px 10px"}}>
             <div>{c.start
               ? "Every meal you log " + (c.end ? "between these dates" : "from " + colFmt(c.start, { month:"long", day:"numeric" }) + " on") + " appears here by itself."
@@ -18778,7 +18960,7 @@ function CollectionView({ cfg, collection, visits, restaurantById, onBack, onHom
       </div>
 
       {sheet === "edit" ? (
-        <CollectionEditor initial={c} onClose={()=> setSheet("")}
+        <CollectionEditor initial={c} takenNames={takenNames} onClose={()=> setSheet("")}
           onSave={(f)=>{ onChange(Object.assign({}, c, f, { updated_at: Date.now() })); setSheet(""); }}
           onDelete={()=>{ setSheet(""); onDelete(c); }} />
       ) : null}
@@ -19144,6 +19326,7 @@ function HistoryView({visits, restaurantById, cfg, syncing, onOpen, onOpenYearIn
             <div className="meta-line" style={{marginTop:4}}>
               {fmtDate(v.date)} &nbsp;&middot;&nbsp; {relDays(v.date)}
             </div>
+            <VisitRating visit={v} style={{marginTop:5}} />
             {v.dishes && v.dishes.length > 0 && (
               <div className="chips">
                 {v.dishes.map((d,i)=> (
@@ -19207,6 +19390,25 @@ function HistoryView({visits, restaurantById, cfg, syncing, onOpen, onOpenYearIn
 //  - Persists new coords back up via onSaveCoords (one batched commit), and
 //    also flushes on unmount so partial progress is never lost.
 // Leaflet (global L) renders; if it failed to load we degrade gracefully.
+// #97.10 (Batch B, the part we own): pins were pale on the map. The tiles are the same light OpenStreetMap drawing
+// in every look and mode, but the pins took the PAGE's colour: in the new look --accent is the ink, which is
+// near-white in Dark (white dots on a white map), and on Places a place you haven't loved was soft beige
+// (#c9b8a8 at 85%) in every mode. RULE: a pin's colour never follows Light/Dark. Solid pins are fully opaque:
+// new look, near-black ink with a white ring (the ring also shows on the dark ground while tiles load); today's
+// look, the theme's accent (what members know) with a dark ring, so even Navy's gold edges cleanly on the
+// tiles. "hollow" (white with a thick dark ring) is a place on Places you haven't loved, the way the heart is
+// filled or not. "you" is the usual blue dot with a white ring.
+// Road not taken: Leaflet's default marker images (an extra file per pin, off the app's palette); a CSS
+// drop-shadow on the pin paths (CSS filters on SVG shapes aren't reliable in older iOS Safari); dark tiles
+// in Dark (the tile provider's drawing; slow tiles are set aside too).
+function mapPinStyle(kind){
+  const nl = isNewLook();
+  const ink = nl ? "#111111" : "#1b1714";
+  if (kind === "you") return { radius:8, weight:3, color:"#ffffff", fillColor:"#1a73e8", fillOpacity:1 };
+  if (kind === "hollow") return { radius:7, weight:3, color:ink, fillColor:"#ffffff", fillOpacity:1 };
+  return nl ? { radius:8, weight:2.5, color:"#ffffff", fillColor:ink, fillOpacity:1 }
+            : { radius:8, weight:2, color:ink, fillColor:accentHex(), fillOpacity:1 };
+}
 function MapView({ restaurants, cityFilter, cfg, onOpen, onClose, onSaveCoords, onHome, title }){
   const divRef   = useRef(null);
   const mapRef   = useRef(null);
@@ -19255,12 +19457,7 @@ function MapView({ restaurants, cityFilter, cfg, onOpen, onClose, onSaveCoords, 
     const pts = [];
     filtered.forEach(function(r){
       if (r.lat == null || r.lng == null) return;
-      const m = L.circleMarker([r.lat, r.lng], {
-        radius:8, weight:2,
-        color:     r.favorite ? accentHex() : "#9b8b78",
-        fillColor: r.favorite ? accentHex() : "#c9b8a8",
-        fillOpacity:0.85
-      });
+      const m = L.circleMarker([r.lat, r.lng], mapPinStyle(r.favorite ? "solid" : "hollow"));   // #97.10
       const el = document.createElement("div");
       el.className = "mappop";
       el.innerHTML =
@@ -19555,6 +19752,10 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
   ) : visible;
   // "Want to try" = flagged wishlist & not yet visited. "Been" = has a visit.
   const wantCount = restaurants.filter(r => r.wishlist && countVisits(r.id) === 0).length;
+  // #97.13 (Batch B): saved places you haven't been to and haven't marked (nor dismissed). Find a place lists them
+  // under "Not visited yet"; this tab holds only marked ones. When the tab is empty but these exist, its empty
+  // state says so and how to mark one, rather than "Nothing to try yet".
+  const unmarkedCount = restaurants.filter(r => !r.wishlist && !r.try_dismissed && countVisits(r.id) === 0).length;
   const searched = statusFilter === "try"
       ? searchedRaw.filter(r => r.wishlist && countVisits(r.id) === 0)
     : statusFilter === "been"
@@ -19660,9 +19861,15 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
               ) : null}
             </div>
           </div>
+          {/* Batch B (Media): a loved place shows the heart, the mark every other "loved" thing uses (the
+              "Loved first" sort, the Loved heading, the place page button, "Tap the heart" in the empty line).
+              It was a star, and the star a few pixels left in the same row is Google's rating. --accent is the
+              ink in the new look (red is for errors and delete only). RULE: filled when loved, an outline when
+              not, in both looks, so loved never depends on colour alone (today's look only coloured the star).
+              Road not taken: the app's red --heart here (red is kept for errors and delete). */}
           <span className={"fav" + (r.favorite ? " on" : "")}>
-            <Icon name="star" size={20} color={r.favorite ? "var(--accent)" : "var(--icon-dim)"}
-              fill={r.favorite && isNewLook() ? "var(--accent)" : undefined} />
+            <Icon name="heart" size={20} color={r.favorite ? "var(--accent)" : "var(--icon-dim)"}
+              fill={r.favorite ? "var(--accent)" : undefined} />
           </span>
         </div>
       </div>
@@ -19875,7 +20082,7 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
         return (
         <div className="empty" style={{padding:"30px 20px"}}>
           <div className="big">{q ? (hidden ? "Hidden by your filters" : "No matches")
-            : statusFilter === "try" ? "Nothing to try yet"
+            : statusFilter === "try" ? (unmarkedCount ? "No places marked Want to try" : "Nothing to try yet")
             : statusFilter === "been" ? "No visits yet"
             : "Nothing in " + filter}</div>
           <div>{q
@@ -19883,7 +20090,9 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
                 ? (hidden === 1 ? "One of your places matches, but the filters above hide it."
                                 : hidden + " of your places match, but the filters above hide them.")
                 : "Not in your places yet. Use “Find on Google” above to add it.")
-            : statusFilter === "try" ? "Add a place and mark it “Want to try,” or tap the book icon on any place."
+            : statusFilter === "try" ? (unmarkedCount
+                ? "You've saved " + countLabel(unmarkedCount, "place") + " you haven't been to. Open one and tap the book icon to add it here."
+                : "Add a place and mark it “Want to try,” or tap the book icon on any place.")
             : statusFilter === "been" ? "Log a visit to a place and it shows up here."
             : "Add a restaurant in this location, or pick a different filter."}</div>
           {hidden ? (
@@ -21291,22 +21500,31 @@ function RestaurantDetail({restaurant, menus, visits, cfg, onClose, onLogVisit,
                   onClick={()=> copyText(r.address, "Address")}><Icon name="copy" size={16} color="var(--accent)" /></button>
               </div>
             )}
+            {/* #70.10 (audit, 2026-12): the website link was easy to open by accident. It was flex:1, so the empty
+                space to the right of the address was link too, right up to a 28px Copy button. RULE: only the
+                words are the link (underlined, so it reads as one); a gap, then a Copy button 44px wide that takes
+                a near miss. The phone row had the same shape (a stray tap offered a call) and gets the same.
+                The address shows without https:// and a trailing slash, so more of the name fits. Road not taken:
+                a "Visit website" button, one more large target on a page that has several. */}
             {r.phone && (
               <div className="row" style={{marginBottom:r.website?10:0}}>
                 <Icon name="phone" size={17} color="var(--ic-warm)" />
-                <a className="small" style={{flex:1, minWidth:0}} href={"tel:" + r.phone.replace(/[^0-9+]/g,"")}>{r.phone}</a>
-                <button aria-label="Copy phone" className="tiny" style={{marginLeft:"auto", flex:"none", background:"none", border:"none", cursor:"pointer", padding:"2px 6px", lineHeight:0}}
+                <a className="small" style={{flex:"0 1 auto", minWidth:0}} href={"tel:" + r.phone.replace(/[^0-9+]/g,"")}>{r.phone}</a>
+                <span style={{flex:1, minWidth:16}} aria-hidden="true" />
+                <button aria-label="Copy phone" className="tiny" style={{flex:"none", background:"none", border:"none", cursor:"pointer", padding:0, minWidth:44, minHeight:40, margin:"-8px -8px -8px 0", display:"grid", placeItems:"center", lineHeight:0}}
                   onClick={()=> copyText(r.phone, "Phone")}><Icon name="copy" size={16} color="var(--accent)" /></button>
               </div>
             )}
             {r.website && (
               <div className="row">
                 <Icon name="link" size={17} color="var(--ic-warm)" />
-                <a className="small" style={{flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}} target="_blank" rel="noreferrer"
+                <a className="small" style={{flex:"0 1 auto", minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textDecoration:"underline", textUnderlineOffset:3}} target="_blank" rel="noreferrer"
+                   aria-label={"Open the website, " + r.website.replace(/^https?:\/\//i, "").replace(/\/$/, "")}
                    href={(r.website.indexOf("http")===0 ? r.website : "https://" + r.website)}>
-                  {r.website}
+                  {r.website.replace(/^https?:\/\//i, "").replace(/\/$/, "")}
                 </a>
-                <button aria-label="Copy website" className="tiny" style={{marginLeft:"auto", flex:"none", background:"none", border:"none", cursor:"pointer", padding:"2px 6px", lineHeight:0}}
+                <span style={{flex:1, minWidth:16}} aria-hidden="true" />
+                <button aria-label="Copy website" className="tiny" style={{flex:"none", background:"none", border:"none", cursor:"pointer", padding:0, minWidth:44, minHeight:40, margin:"-8px -8px -8px 0", display:"grid", placeItems:"center", lineHeight:0}}
                   onClick={()=> copyText((r.website.indexOf("http")===0 ? r.website : "https://" + r.website), "Website")}><Icon name="copy" size={16} color="var(--accent)" /></button>
               </div>
             )}
@@ -21819,7 +22037,10 @@ function RestaurantDetail({restaurant, menus, visits, cfg, onClose, onLogVisit,
                 </div>
               )}
               <div className="between">
-                <div className="small muted">{fmtDate(v.date)}</div>
+                <div className="row" style={{gap:10, alignItems:"center", flexWrap:"wrap", minWidth:0}}>
+                  <div className="small muted">{fmtDate(v.date)}</div>
+                  <VisitRating visit={v} />
+                </div>
                 {onToggleVisitLoved ? (
                   <button className={"fav" + (v.loved ? " on" : "")}
                     title={v.loved ? "Loved - tap to remove" : "Mark this visit loved"}
@@ -21902,7 +22123,10 @@ function RestaurantDetail({restaurant, menus, visits, cfg, onClose, onLogVisit,
         <input ref={addPhotoRef} type="file" accept="image/*" multiple
           style={{display:"none"}}
           onChange={(e)=>{
-            const fs = e.target.files; const v = addPhotoFor;
+            // 1.638.0 (found by the Batch B test): input.files is a LIVE list, so clearing value emptied it before
+            // addPhotosToVisit read it, and Add photo on a visit card did nothing for any file. Copy it first.
+            // (The single-photo input elsewhere reads files[0] before clearing, so it was never hit.)
+            const fs = Array.from(e.target.files || []); const v = addPhotoFor;
             e.target.value = "";
             if (v && onAddPhotos) onAddPhotos(v, fs);
             setAddPhotoFor(null);
@@ -22479,6 +22703,7 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
     const file = e.target.files && e.target.files[0];
     if (e.target) e.target.value = "";
     if (!file) return;
+    if (!isPhotoFile(file)){ pendingShotFor.current = ""; toast(NOT_A_PHOTO_MSG); return; }   // #70.7
     const named = pendingShotFor.current; pendingShotFor.current = "";
     if (named){ tSavePhoto(named, file); return; }
     const missing = tOrdered.filter(d => !d.photo);
@@ -22498,6 +22723,21 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
   }, []);
   const tBarOn = !!(tRid && onHadThis && (tOrdered.length || tMaybes.length)) && !tTyping && !tEditing;
   const tAllShot = !!(tOrdered.length && tOrdered.every(d => d.photo));
+  // #56.3 (audit, 2026-12): Escape closes the at-the-table sheets, as it closes the dish card and the photo viewer
+  // (there is no shared sheet handler: each sheet listens for itself). The topmost goes first: "What did you
+  // order?", then "Which plate is this?" (not while its photo is saving, same as a tap outside), then the tray.
+  // The dim backdrop stays modal on purpose: a tap on it (over the menu's Back or Home) closes the sheet first.
+  useEffect(()=>{
+    if (!tTray && !tShot && tElse == null) return;
+    const onKey = e => {
+      if (e.key !== "Escape") return;
+      if (tElse != null) setTElse(null);
+      else if (tShot){ if (!tShotBusy) setTShot(null); }
+      else setTTray(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return ()=> document.removeEventListener("keydown", onKey);
+  }, [tTray, tShot, tElse, tShotBusy]);
   const tElseRows = (function(){
     if (tElse == null) return [];
     const k = offMenuKey(tElse);
@@ -24301,6 +24541,7 @@ function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, di
     if (e.target) e.target.value = "";
     if (!file || !target) return;
     const key = target.si + ":" + target.ii;
+    if (!isPhotoFile(file)){ setItemErr(x => Object.assign({}, x, { [key]: NOT_A_PHOTO_MSG })); return; }   // #70.7
     if (!configComplete(cfg)){ setItemErr(x => Object.assign({}, x, { [key]:"Set up your account in Settings." })); return; }
     setItemErr(x => Object.assign({}, x, { [key]:null }));
     setItemBusy(b => Object.assign({}, b, { [key]:true }));
@@ -25313,7 +25554,8 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
         onClick={()=> onOpenRestaurant(r.id)}>
         <div style={{flex:1, minWidth:0}}>
           <div className="small" style={{fontWeight:600}}>
-            {r.favorite ? <span style={{color:"var(--accent)"}}>{"★ "}</span> : null}{r.name}
+            {/* Batch B: loved is the heart everywhere (it was a star, which means a rating elsewhere). */}
+            {r.favorite ? <span style={{color:"var(--accent)"}}>{"\u2665 "}</span> : null}{r.name}
           </div>
           {(r.cuisine || r.location) ? <div className="tiny faint">{[r.cuisine, r.location].filter(Boolean).join("  ·  ")}</div> : null}
         </div>
@@ -25407,7 +25649,7 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
         Nothing near you is called &ldquo;{q.trim()}&rdquo;.
       </div>
       <div className="tiny faint">
-        Nearby only lists what is close by - it does not search. Use
+        Nearby only lists what is close by. It does not search. Use
         <strong> Find &ldquo;{q.trim()}&rdquo; on Google</strong> above to look it up by name.
       </div>
     </div>
@@ -25564,7 +25806,7 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
       ) : null}
       <div className="ovbody">
         <div className={nlPick ? "ar-intro" : "small muted"} style={{marginBottom:10}}>
-          {intro || (isNew ? "Find a new place - one you haven't saved yet."
+          {intro || (isNew ? "Find a new place you haven't saved yet."
                  : "Pull up a place you've been, or one you've saved.")}
         </div>
         {(nearSaved.length && nlPick) ? (
@@ -27290,7 +27532,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
                 onFocus={()=> setNameOpen(true)}
                 onBlur={()=> setTimeout(()=> setNameOpen(false), 150)}
                 onKeyDown={e=> { if (e.key === "Enter"){ e.preventDefault(); addPerson(); } }} />
-              <button className="btn" style={{width:"auto",padding:"0 16px"}} onClick={()=> addPerson()}>Add</button>
+              <button className="btn" style={{width:"auto",padding:"0 16px"}} onClick={()=> addPerson()}>Add person</button>
               {nameOpen && nameSuggestions().length ? (
                 <div className="card pop-drop" style={{position:"absolute", top:"100%", left:0, right:0, zIndex:6,
                      marginTop:4, maxHeight:200, overflowY:"auto", padding:"4px 0"}}>
@@ -28168,18 +28410,14 @@ function NearbyMap({ user, results, onOpen, searchCenter, onSearchArea }){
     layer.clearLayers();
     const pts = [];
     if (user){
-      const um = L.circleMarker([user.lat, user.lng], {
-        radius:7, weight:3, color:"#4a90e0", fillColor:"#4a90e0", fillOpacity:0.55
-      });
+      const um = L.circleMarker([user.lat, user.lng], mapPinStyle("you"));   // #97.10
       um.bindPopup("<div class='mappop'><div class='mappop-name'>You are here</div></div>");
       um.addTo(layer);
       pts.push([user.lat, user.lng]);
     }
     results.forEach(function(p){
       if (p.lat == null || p.lng == null) return;
-      const m = L.circleMarker([p.lat, p.lng], {
-        radius:8, weight:2, color:accentHex(), fillColor:accentHex(), fillOpacity:0.85
-      });
+      const m = L.circleMarker([p.lat, p.lng], mapPinStyle("solid"));   // #97.10: solid, ring, never the page's ink
       const el = document.createElement("div");
       el.className = "mappop";
       el.innerHTML =
@@ -28631,7 +28869,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
         <Icon name="locate" size={22} color="var(--accent)" />
         <div style={{fontWeight:700, lineHeight:1.3}}>
           {proCap ? "You've reached this month's Google search limit"
-           : IS_NATIVE ? "You've used your included Near me searches"
+           : IS_NATIVE ? "You've used your included Google searches"   /* Batch B: Settings' name for the shared pool; no upsell in the store build */
            : "You've used your free Google searches"}   {/* 1.635.0 (#60): Near me and Find on Google share the pool */}
         </div>
       </div>
@@ -28773,7 +29011,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
             <span className="faint" style={{fontSize:12}}>
               {loading ? "Searching..."
                 : (shown.length
-                    ? (searchMode ? "Name matches" : (shown.length + " place" + (shown.length===1?"":"s"))) + " - as of " + hhmm(fetchedAt)
+                    ? (searchMode ? "Name matches" : (shown.length + " place" + (shown.length===1?"":"s"))) + " \u00b7 as of " + hhmm(fetchedAt)
                     : "")}
             </span>
             <div className="row" style={{gap:6}}>
@@ -28787,7 +29025,11 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
         {geoState === "ok" && stale && (
           <div className="tiny nm-stale" role="status" style={{margin:"0 14px 8px", padding:"8px 12px", borderRadius:10,
                lineHeight:1.45, background:"var(--surface-2, rgba(127,127,127,0.10))"}}>
-            This list is from your last search. Tap Update results to see places for your new choices.
+            {/* Batch B (Media): the second sentence is true only when the button says Update results and a tap
+                will run. With a name typed the button reads Search "...", and under the limit card (.nm-limit)
+                a tap only brings the card back. In those two states, just the first sentence. */}
+            {"This list is from your last search." + ((hasQuery || limitHit) ? ""
+              : " Tap Update results to see places for your new choices.")}
           </div>
         )}
         {/* #97.2: plain browsing asks Google for the 20 NEAREST (rank DISTANCE), so once 20 places sit inside the
@@ -28796,7 +29038,10 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
             distance, up to 60), or a name. Keyed on Google's own count, so the type filter can't hide it. */}
         {geoState === "ok" && !loading && !searchMode && !wideSearch && !chipsHeld && !stale && nearCapped && results.length > 0 && (
           <div className="tiny faint nm-cap20" style={{padding:"0 14px 8px", lineHeight:1.45}}>
-            {"Showing the 20 closest places. Google sends 20 at a time, so a wider distance won't add more here. To look farther out, pick a cuisine, a price or 4★+, or search a name above."}
+            {/* Batch B (Media): with a cuisine already on, "pick a cuisine" is advice already taken (these are
+                the 20 nearest of that cuisine). Price and 4★+ still search the whole distance. */}
+            {"Showing the 20 closest places. Google sends 20 at a time, so a wider distance won't add more here. To look farther out, pick "
+              + (cuisineKey ? "" : "a cuisine, ") + "a price or 4★+, or search a name above."}
           </div>
         )}
         {/* 1.634.0 (#91 retest): a chip changed and its search is waiting or running. The list below still shows
@@ -28899,7 +29144,9 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
                       }}>See it</button>
                     )}
                     <button className="btn ghost sm" disabled={pickBusy} onClick={()=>{ setPickMood(pick.mood || ""); runPick(pick.mood || ""); }}>
-                      {pickBusy ? <span className="spin" /> : "Pick again"}
+                      {/* Batch B (Media): the "Picking again for ..." line above has the one spinner; the
+                          button stays put, disabled, so the row doesn't jump or show two. */}
+                      Pick again
                     </button>
                     <button className="btn ghost sm" onClick={()=> setPick(null)}>Dismiss</button>
                   </div>
@@ -28918,7 +29165,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
             const hard = hardMatch(p.place_id);
             const soft = !hard && softMatch(p);
             const dollars = priceLevelToDollars(p.price_level);
-            const sub = [humanizeType(p.primary_type), dollars].filter(Boolean).join(" - ");
+            const sub = [humanizeType(p.primary_type), dollars].filter(Boolean).join(" \u00b7 ");   // Batch B: the app's fact separator
             return (
               <div key={p.place_id} className={"card tap" + (stale ? " nm-dim" : "")} style={{margin:"8px 14px", opacity: stale ? 0.5 : 1}}
                 onClick={()=> hard ? onOpenRestaurant(hard.id) : openDetails(p.place_id)}>
@@ -28982,7 +29229,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
             {!detailLoading && !detailErr && detail && detail.name && (() => {
               const hard = hardMatch(detail.place_id);
               const dollars = priceLevelToDollars(detail.price_level);
-              const sub = [humanizeType(detail.primary_type), dollars].filter(Boolean).join(" - ");
+              const sub = [humanizeType(detail.primary_type), dollars].filter(Boolean).join(" \u00b7 ");
               return (
                 <div>
                   <div className="card">
@@ -29514,7 +29761,8 @@ function SpinPicker({restaurants, cfg, onStartVote, onOpenRestaurant, onAddPlace
                 your own places, so every option matches something. */}
             <div className="row" style={{gap:8, marginBottom:10, flexWrap:"wrap", alignItems:"center"}}>
               <button style={spchip(favOnly)} onClick={()=> setFavOnly(f => !f)}>
-                {favOnly ? "\u2605 Favorites" : "\u2606 Favorites"}
+                {/* Batch B: the loved mark is the heart (filled on, outline off), not the rating star. */}
+                {favOnly ? "\u2665 Favorites" : "\u2661 Favorites"}
               </button>
               {cityOptions.length > 1 ? (
                 <select className="input" value={cityFilter}
@@ -29569,7 +29817,7 @@ function SpinPicker({restaurants, cfg, onStartVote, onOpenRestaurant, onAddPlace
                     <div style={{flex:1, minWidth:0}}>
                       <div className="small" style={{fontWeight:600}}>
                         {r.name}
-                        {r.favorite ? <span style={{color:"var(--accent)"}}>{" \u2605"}</span> : null}
+                        {r.favorite ? <span style={{color:"var(--accent)"}}>{" \u2665"}</span> : null}
                         {r.wishlist ? <span className="tiny" style={{color:"var(--accent)", marginLeft:6, fontWeight:600}}>{"\u00b7 to try"}</span> : null}
                       </div>
                       {(r.cuisine || r.location) ? (
@@ -34761,7 +35009,7 @@ function PublishedList({data, replySlot}){
       <div className="pub-cards">
         {data.p.map((p,i)=>(
           <div key={i} className="card pub-card">
-            <div className="pub-card-n">{p.n}{p.f ? "  \u2605" : ""}</div>
+            <div className="pub-card-n">{p.n}{p.f ? "  \u2665" : ""}</div>
             {(p.c || p.cu) && (
               <div className="pub-card-s">{[p.c, p.cu].filter(Boolean).join("  \u00b7  ")}</div>
             )}
@@ -35084,9 +35332,10 @@ function PublishedVisit({data, onSaved, onLogVisit, replySlot, senderId}){
               <span style={{letterSpacing:2, color:"var(--accent)", fontSize:17}}>
                 {"★".repeat(Math.round(data.rt))}</span>
               <span className="tiny faint" style={{display:"block", marginTop:1}}>
-                {firstNameOf(data.byn)
-                  ? firstNameOf(data.byn) + "\u2019s rating of this place"
-                  : "the sharer\u2019s rating of this place"}</span>
+                {/* 1.638.0 (#97.17, #97.8): one possessive rule, and the friend named as everywhere else. */}
+                {sharerLabel(data, senderId)
+                  ? possessive(sharerLabel(data, senderId)) + " rating of this place"
+                  : "the sharer's rating of this place"}</span>
             </span>
           ) : null}
           {data.g && typeof data.g.r === "number" ? (
@@ -40232,9 +40481,10 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
               <span style={{letterSpacing:2, color:"var(--accent)", fontSize:17}}>
                 {"\u2605".repeat(Math.floor(data.rt))}{data.rt % 1 >= 0.5 ? "\u00bd" : ""}</span>
               <span className="tiny faint" style={{display:"block", marginTop:1}}>
-                {firstNameOf(data.byn)
-                  ? firstNameOf(data.byn) + "\u2019s rating"
-                  : "the sharer\u2019s rating"}</span>
+                {/* 1.638.0 (#97.17, #97.8): one possessive rule, and the friend named as everywhere else. */}
+                {sharerLabel(data, senderId)
+                  ? possessive(sharerLabel(data, senderId)) + " rating"
+                  : "the sharer's rating"}</span>
             </span>
           ) : null}
           {data.g && typeof data.g.r === "number" ? (
@@ -40751,7 +41001,8 @@ function PublishBuilder({restaurants, visits, menus, cfg, onPublished, onClose, 
           <div key={r.id} className={"pub-row" + (sel[r.id] ? " on" : "")} onClick={()=> toggle(r.id)}>
             <span className="pub-check">{sel[r.id] ? <Icon name="check" size={14} color="var(--on-accent)" /> : null}</span>
             <span className="pub-row-tx">
-              <span className="pub-row-n">{r.name}{r.favorite ? "  \u2605" : ""}</span>
+              {/* Batch B: loved = heart. The star stays for the rating ("4.5★ avg") on the line below. */}
+              <span className="pub-row-n">{r.name}{r.favorite ? "  \u2665" : ""}</span>
               <span className="pub-row-s">
                 {[r.location, r.cuisine].filter(Boolean).join("  \u00b7  ")}
                 {avgById[r.id] ? "   " + avgById[r.id] + "\u2605 avg" : ""}
@@ -41694,6 +41945,7 @@ function ProfileCard({config, onProfileChange}){
   const [handle, setHandle]     = useState("");
   const [dname, setDname]       = useState("");
   const [myVenmo, setMyVenmo]   = useState("");     // your own Venmo, shared with friends
+  const [venmoNote, setVenmoNote] = useState("");   // #97.14: what typing or pasting left out, said under the box
   const [check, setCheck]       = useState(null);    // {available, reason} for the typed handle
   const [checking, setChecking] = useState(false);
   const [busy, setBusy]         = useState(false);
@@ -41739,7 +41991,7 @@ function ProfileCard({config, onProfileChange}){
     try {
       const r = await updateMyProfile(config, handle.trim().toLowerCase(), dname.trim(), myVenmo);
       setCurrent(r); setHandle(r.username || ""); setDname(r.display_name || "");
-      setMyVenmo(r.venmo_handle || ""); setCheck(null);
+      setMyVenmo(r.venmo_handle || ""); setVenmoNote(""); setCheck(null);
       setMsg("Saved"); setEditing(false);   // back to read-only display
       onProfileChange && onProfileChange(r);
       logMsg("PROFILE","saved username=" + r.username);
@@ -41770,6 +42022,8 @@ function ProfileCard({config, onProfileChange}){
   function cancelEdit(){
     setHandle((current && current.username) || "");
     setDname((current && current.display_name) || "");
+    // #97.14: Cancel also puts back the saved Venmo (an edited one used to survive into the next Edit).
+    setMyVenmo((current && current.venmo_handle) || ""); setVenmoNote("");
     setCheck(null); setMsg(""); setErr(""); setEditing(false);
   }
   return (
@@ -41823,11 +42077,36 @@ function ProfileCard({config, onProfileChange}){
             <label className="fld"><span className="lbl">Your Venmo (optional)</span>
               <div className="row" style={{gap:6, alignItems:"center"}}>
                 <span style={{color:"var(--text-faint)"}}>@</span>
-                <ClearInput value={myVenmo} placeholder="venmo-username" maxLength={30}
+                {/* #97.14 (audit, 2026-12): "(john doe)" pasted here became "johndoe" without a word. RULE: Venmo
+                    usernames are letters, numbers, dashes and underscores, 5 to 30 long. A leading @ is still
+                    fine and dropped quietly; anything else that is left out is named under the box, with the
+                    name that will be saved. maxLength is 40 so a long paste is seen whole before it is cut to 30.
+                    Short is a hint, not a block: the server takes 3 or more, and an older 3 or 4 letter name
+                    must still save. Road not taken: refusing the paste, which makes them retype it. */}
+                <ClearInput value={myVenmo} placeholder="venmo-username" maxLength={40}
                   autoCapitalize="none" autoCorrect="off" spellCheck={false}
                   style={{flex:1, minWidth:0}}
-                  onChange={e=> setMyVenmo(e.target.value.replace(/[^A-Za-z0-9_@-]/g, "").replace(/^@/, ""))} />
+                  onChange={e=>{
+                    const raw = String(e.target.value || "").replace(/^\s*@/, "");
+                    const kept = raw.replace(/[^A-Za-z0-9_-]/g, "");
+                    const gone = raw.replace(/[A-Za-z0-9_-]/g, "");
+                    const clean = kept.slice(0, 30);
+                    const what = [];
+                    if (/\s/.test(gone)) what.push("spaces");
+                    const marks = Array.from(new Set(gone.replace(/\s/g, "").split(""))).join(" ");
+                    if (marks) what.push(marks);
+                    const parts = [];
+                    if (what.length) parts.push("Left out " + what.join(" and ") + ". Venmo usernames use only letters, numbers, dashes and underscores.");
+                    if (kept.length > 30) parts.push("Venmo usernames are at most 30 characters.");
+                    setMyVenmo(clean);
+                    setVenmoNote(parts.length && clean ? "Saves as @" + clean + ". " + parts.join(" ") : parts.join(" "));
+                  }} />
               </div>
+              {venmoNote ? (
+                <div className="tiny venmo-note" role="status" style={{marginTop:4, color:"var(--text-dim)"}}>{venmoNote}</div>
+              ) : (myVenmo && myVenmo.length < 5) ? (
+                <div className="tiny venmo-note" style={{marginTop:4, color:"var(--text-dim)"}}>Venmo usernames are usually at least 5 characters. Check it matches yours.</div>
+              ) : null}
               <div className="tiny faint" style={{marginTop:4}}>
                 Shared with your friends so they can settle up with you in one tap.
                 Only people you have accepted can see it.
@@ -43567,13 +43846,65 @@ function SupportChat({ cfg, onClose }){
   );
 }
 
+// 1.638.0 (#97.6): a web address in a reply is a link you can tap. Only http and https, found in the text and
+// checked with URL(); everything else stays plain text, and React prints all of it escaped, so a reply can never
+// add HTML. A full stop, comma or closing bracket that ends the sentence is not part of the address. Opens in a
+// new tab with no opener and no referrer. Road not taken: turning a bare "www." address into a link, which
+// guesses at what was meant.
+function replyTrimUrl(u){
+  let x = String(u || "");
+  for (;;){
+    const ch = x.slice(-1);
+    if (/[.,!?;:'"]/.test(ch)){ x = x.slice(0, -1); continue; }
+    if (ch === ")" && x.split("(").length < x.split(")").length){ x = x.slice(0, -1); continue; }
+    if (ch === "]" && x.split("[").length < x.split("]").length){ x = x.slice(0, -1); continue; }
+    return x;
+  }
+}
+// Pure: the reply split into plain strings and {href} links, in order.
+function replyLinkParts(text){
+  const s = String(text || ""), out = [];
+  const re = /\bhttps?:\/\/[^\s<>"'`]+/gi;
+  let last = 0, m;
+  while ((m = re.exec(s)) !== null){
+    const url = replyTrimUrl(m[0]);
+    let ok = false;
+    try { const u = new URL(url); ok = (u.protocol === "http:" || u.protocol === "https:") && !!u.hostname; } catch(e){}
+    if (!ok) continue;
+    if (m.index > last) out.push(s.slice(last, m.index));
+    out.push({ href: url });
+    last = m.index + url.length;
+    re.lastIndex = last;
+  }
+  if (last < s.length) out.push(s.slice(last));
+  return out;
+}
+function ReplyText({ text }){
+  return (
+    <>
+      {replyLinkParts(text).map((p, i) => typeof p === "string" ? p : (
+        <a key={i} className="reply-link" href={p.href} target="_blank" rel="noopener noreferrer"
+          style={{color:"inherit", textDecoration:"underline", wordBreak:"break-all"}}
+          onClick={(e)=> e.stopPropagation()}>{p.href}</a>
+      ))}
+    </>
+  );
+}
+
 function ReplyThread({cfg, thread, toUserId, toName, subject, canReact, onChanged, tail}){
   const [showAll, setShowAll] = useState(false);
   const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [reacting, setReacting] = useState(false);
   const [err, setErr]   = useState("");
   const [sentNow, setSentNow]     = useState([]);     // shown at once, before the list reloads
   const [reporting, setReporting] = useState(null);
+  // 1.638.0 (#97.7): three quick replies sent the first and the third. Send was greyed out while one was on its
+  // way, so the middle tap did nothing and its words waited in the box. Now every Send takes the words at once,
+  // empties the box and shows them in the conversation as "Sending", and they go one after another in the order
+  // typed. One that fails stays, marked "Not sent", with Try again and Remove: a tap is never lost. Closing the
+  // sheet does not stop them. Road not taken: one at a time behind a greyed button, which is what dropped the tap.
+  const [queued, setQueued] = useState([]);           // [{key, body, failed}] on their way, or failed
+  const chain = useRef(Promise.resolve());
   const base = (thread && thread.messages) || [];
   const msgs = base.concat(sentNow.filter(x => !base.some(b => b.id === x.id)));
   const tid = thread && thread.thread;
@@ -43589,26 +43920,53 @@ function ReplyThread({cfg, thread, toUserId, toName, subject, canReact, onChange
   msgs.forEach(x => { if (x.mine && x.reaction) reacted[x.reaction] = true; });
   const folded = (tail && !showAll && msgs.length > tail) ? msgs.length - tail : 0;
   const shown = folded ? msgs.slice(-tail) : msgs;
-  // `reaction` is a string only from a chip; the Send button and Enter pass
-  // nothing, so a click event can never be mistaken for one.
-  async function send(reaction){
-    const react = typeof reaction === "string" ? reaction : "";
-    const body = react ? "" : text.trim();
-    if ((!react && !body) || busy) return;
-    setBusy(true); setErr("");
+  function deliver(item){
+    chain.current = chain.current.then(async ()=>{
+      try {
+        const d = await sendReply(cfg, { to_user_id: toUserId, subject_kind: subject.kind,
+          subject_key: subject.key, subject_title: subject.title, reaction: null, body: item.body });
+        if (d && d.message) setSentNow(a => a.concat([d.message]));
+        setQueued(q => q.filter(x => x.key !== item.key));
+        logMsg("REPLY", "sent text about " + subject.kind);
+        if (onChanged) onChanged();
+      } catch(e){
+        logMsg("ERROR", "reply send failed: " + (e && e.message));
+        setQueued(q => q.map(x => x.key === item.key ? Object.assign({}, x, { failed: true }) : x));
+        setErr((e && e.message) || "Could not send that. Try again.");
+      }
+    });
+  }
+  // The Send button and Enter: never waits on an earlier send.
+  function send(){
+    const body = text.trim();
+    if (!body) return;
+    const item = { key: "q" + Date.now() + "_" + Math.random().toString(36).slice(2, 8), body: body, failed: false };
+    setQueued(q => q.concat([item]));
+    setText(""); setErr("");
+    deliver(item);
+  }
+  function retry(item){
+    setErr("");
+    setQueued(q => q.map(x => x.key === item.key ? Object.assign({}, x, { failed: false }) : x));
+    deliver(item);
+  }
+  function drop(item){ setQueued(q => q.filter(x => x.key !== item.key)); }
+  // A reaction chip is used once, so it keeps a short wait of its own and never holds up typed replies.
+  async function react(id){
+    if (reacting || reacted[id]) return;
+    setReacting(true); setErr("");
     try {
       const d = await sendReply(cfg, { to_user_id: toUserId, subject_kind: subject.kind,
-        subject_key: subject.key, subject_title: subject.title,
-        reaction: react || null, body: body || null });
+        subject_key: subject.key, subject_title: subject.title, reaction: id, body: null });
       if (d && d.message) setSentNow(a => a.concat([d.message]));
-      if (!react) setText("");
-      logMsg("REPLY", "sent " + (react ? "reaction " + react : "text") + " about " + subject.kind);
+      logMsg("REPLY", "sent reaction " + id + " about " + subject.kind);
       if (onChanged) onChanged();
     } catch(e){
       logMsg("ERROR", "reply send failed: " + (e && e.message));
       setErr((e && e.message) || "Could not send that. Try again.");
-    } finally { setBusy(false); }
+    } finally { setReacting(false); }
   }
+  const linkBtn = {background:"none", border:0, padding:0, color:"var(--accent)", fontWeight:600, cursor:"pointer", font:"inherit"};
   return (
     <div>
       {folded ? (
@@ -43616,12 +43974,12 @@ function ReplyThread({cfg, thread, toUserId, toName, subject, canReact, onChange
           style={{background:"none", border:0, padding:"0 0 10px", color:"var(--accent)", fontWeight:600, cursor:"pointer", font:"inherit", fontSize:12.5}}
           onClick={()=> setShowAll(true)}>Show {folded} earlier</button>
       ) : null}
-      {shown.length ? (
+      {shown.length || queued.length ? (
         <div className="reply-msgs">
           {shown.map(x => (
             <div key={x.id} className={"reply-msg" + (x.mine ? " mine" : "")}>
               <div className={"reply-bubble" + (!x.body ? " react" : "")}>
-                {x.body || replyReactionLabel(x.reaction)}
+                {x.body ? <ReplyText text={x.body} /> : replyReactionLabel(x.reaction)}
               </div>
               <div className="reply-meta">
                 <span>{x.mine ? "You" : toName}{replyWhen(x.at) ? " \u00b7 " + replyWhen(x.at) : ""}</span>
@@ -43632,13 +43990,29 @@ function ReplyThread({cfg, thread, toUserId, toName, subject, canReact, onChange
               </div>
             </div>
           ))}
+          {queued.map(q => (
+            <div key={q.key} className={"reply-msg mine reply-queued" + (q.failed ? " failed" : "")}>
+              <div className="reply-bubble" style={q.failed ? {borderColor:"var(--danger)"} : {opacity:0.62}}>
+                <ReplyText text={q.body} />
+              </div>
+              <div className="reply-meta">
+                {q.failed ? (
+                  <span>
+                    <span style={{color:"var(--danger)"}}>Not sent</span>{" \u00b7 "}
+                    <button type="button" style={linkBtn} onClick={()=> retry(q)}>Try again</button>{" \u00b7 "}
+                    <button type="button" style={linkBtn} onClick={()=> drop(q)}>Remove</button>
+                  </span>
+                ) : <span>{"You \u00b7 Sending\u2026"}</span>}
+              </div>
+            </div>
+          ))}
         </div>
       ) : null}
       {canReact ? (
         <div className="reply-chips">
           {REPLY_REACTIONS.map(r => (
             <button key={r.id} type="button" className={"reply-chip" + (reacted[r.id] ? " on" : "")}
-              disabled={busy || !!reacted[r.id]} onClick={()=> send(r.id)}>
+              disabled={reacting || !!reacted[r.id]} onClick={()=> react(r.id)}>
               {reacted[r.id] ? "\u2713 " : ""}{r.label}
             </button>
           ))}
@@ -43649,8 +44023,8 @@ function ReplyThread({cfg, thread, toUserId, toName, subject, canReact, onChange
           onChange={e=> setText(e.target.value)}
           onKeyDown={e=> { if (e.key === "Enter"){ e.preventDefault(); send(); } }} />
         <button type="button" className="btn primary sm" style={{flex:"none"}}
-          disabled={busy || !text.trim()} onClick={()=> send()}>
-          {busy ? <span className="spin" /> : "Send"}
+          disabled={!text.trim()} onClick={()=> send()}>
+          Send
         </button>
       </div>
       {err ? <div className="tiny" style={{color:"var(--danger)", marginTop:6}}>{err}</div> : null}
@@ -44049,10 +44423,14 @@ function ShareSheet({cfg, restaurant, menuList, onClose, onShared, initialView, 
 
 function ShareToConnectionButton({cfg, restaurant, menuList, wide, lovedDishes, visits}){
   const [open, setOpen]   = useState(false);
-  // Photos from your visits here go with the place unless you untick this.
-  // On by default: the same choice Chris made for "what makes it special".
-  const [withPhotos, setWithPhotos] = useState(true);
-  const photoPaths = placeVisitPhotoPaths(visits, 6);
+  // Photos from your visits here go with the place. 1.638.0 (#97.17): one box sent up to 6 photos the sender
+  // never saw, and a photo of the check went with one. Now each shows, all ticked, and a tap leaves one out:
+  // the collection sheet's way (1.636.0) and the visit link's (1.609.0). A scanned check is never offered
+  // (placeVisitPhotoTiles), and the server will not sign one for sharing either.
+  const [omit, setOmit] = useState({});
+  const photoTiles = placeVisitPhotoTiles(visits, 6);
+  const photoPaths = photoTiles.map(x => x.path).filter(p => !omit[p]);
+  const withPhotos = photoPaths.length > 0;
   const lovedNames = (lovedDishes || []).map(d => (d && d.name) || d).filter(Boolean);
   const myRating = placeRating(restaurant, visits);
   const [conns, setConns] = useState(null);
@@ -44142,14 +44520,28 @@ function ShareToConnectionButton({cfg, restaurant, menuList, wide, lovedDishes, 
                   " This sends the place, not a visit: what you had and who you were with stay with you.";
               })()}
             </div>
-            {photoPaths.length ? (
-              <label className="row" style={{gap:8, alignItems:"flex-start", margin:"0 0 12px", cursor:"pointer"}}>
-                <input type="checkbox" checked={withPhotos} style={{marginTop:2}}
-                  onChange={e=> setWithPhotos(e.target.checked)} />
-                <span className="small">Include {photoPaths.length === 1 ? "the photo" : "the " + photoPaths.length + " newest photos"} from your visits here
-                  <span className="tiny faint" style={{display:"block"}}>Untick to send the place without your pictures.</span>
-                </span>
-              </label>
+            {photoTiles.length ? (
+              <div className="vs-link col-photos place-photos">
+                <div className="vs-link-h"><span className="t">Photos</span>
+                  <span className="c">{photoPaths.length === photoTiles.length
+                    ? (photoTiles.length + (photoTiles.length === 1 ? " photo" : " photos"))
+                    : (photoPaths.length + " of " + photoTiles.length)}</span></div>
+                <div className="vs-link-p">The newest photos from your visits here. Tap one to leave it out, and leave out any photo that shows the check.</div>
+                <div className="vs-tiles">
+                  {photoTiles.map(x => {
+                    const off = !!omit[x.path];
+                    return (
+                      <button type="button" key={x.path} className={"vs-tile" + (off ? " off" : "")} aria-pressed={!off}
+                        onClick={()=> setOmit(o => Object.assign({}, o, { [x.path]: !o[x.path] }))}>
+                        <span className="vs-img"><PhotoImg cfg={cfg} path={x.path} alt="" /></span>
+                        <span className={"vs-tick" + (off ? "" : " on")}>{off ? null : <Icon name="check" size={12} color="#fff" />}</span>
+                        <span className="vs-cap">{off ? <b>Left out</b> : x.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {!photoPaths.length ? <div className="vs-none"><Icon name="image" size={16} />No photos will be sent.</div> : null}
+              </div>
             ) : null}
             <SentBeforeNote sentBefore={sentBefore} what="place" />
             <PickAllRow conns={conns} pick={pick} setPick={setPick} sentBefore={sentBefore} />
@@ -44385,7 +44777,7 @@ function sentKindLabel(kind){
   return kind === "visit" ? "Visit" : kind === "list" ? "List" : kind === "menu" ? "Menu"
        : kind === "collection" ? "Collection" : "Place";
 }
-function SentList({cfg}){
+function SentList({cfg, collectionIds}){
   const [sent, setSent] = useState(undefined);   // undefined = loading, null = not offered
   const [fail, setFail] = useState(false);
   const [openKey, setOpenKey] = useState(null);
@@ -44428,6 +44820,11 @@ function SentList({cfg}){
         // "joined your visit" notice). Whether a friend SAVED something stays
         // unshown: that read receipt was offered and declined (2026-10-13).
         const joined = e.kind === "visit" && e.subject_key ? sharedVisitOthers(e.subject_key) : [];
+        // 1.638.0 (#97.19): a collection you have since deleted stays on the record of what you sent (your friends
+        // keep their copy), marked Deleted. Only once this phone holds your list of collections (collectionIds is
+        // null until then), so a slow load can never mark a live one. Remove from this list still takes it off.
+        const gone = e.kind === "collection" && !!e.subject_key && Array.isArray(collectionIds)
+          && collectionIds.indexOf(e.subject_key) === -1;
         return (
           <div key={key} className="card sent-row" style={{cursor:"pointer"}}
             onClick={()=> setOpenKey(open ? null : key)}>
@@ -44439,7 +44836,7 @@ function SentList({cfg}){
                   {e.title || ("A " + sentKindLabel(e.kind).toLowerCase())}
                 </div>
                 <div className="tiny faint">
-                  {sentKindLabel(e.kind)}{"  \u00b7  "}{replyWhen(e.created_at)}{"  \u00b7  "}{sentToLine(names)}
+                  {sentKindLabel(e.kind)}{gone ? "  \u00b7  Deleted" : ""}{"  \u00b7  "}{replyWhen(e.created_at)}{"  \u00b7  "}{sentToLine(names)}
                   {e.sends.length > 1 ? "  \u00b7  sent " + (e.sends.length === 2 ? "twice" : e.sends.length + " times") : ""}
                 </div>
                 {joined.length ? (
@@ -44469,7 +44866,7 @@ function SentList({cfg}){
                   <a href="#" style={{color:"var(--text-faint)"}}
                      onClick={(ev)=>{ ev.preventDefault(); remove(e); }}>
                     {busy ? "Removing..." : "Remove from this list"}</a>
-                  {"  \u00b7  "}Your friends keep what you sent.
+                  {"  \u00b7  "}{gone ? "You deleted this collection. Your friends keep the copy you sent." : "Your friends keep what you sent."}
                 </div>
               </div>
             ) : null}
@@ -44486,15 +44883,33 @@ function SentList({cfg}){
   );
 }
 
+// 1.638.0 (#97.8): one way to name a friend in the app: the name YOU gave them in Friends, else their full display
+// name, else their @handle. The Friends list, the share pickers, Sent and Replies already did this. The "Shared
+// with you" row printed the server's first word ("Test") and ignored your name for them, and the open share's
+// header and "Tell ... what you think" used the same first word, while the Home reply banner said "Test Bot Two"
+// for the same account. The server now sends the full name for shares, as it already did for replies and Sent.
+// Greetings about YOU ("Hi, Chris") keep the first word, as before.
+function shareFromName(s, fallback){
+  return getConnName(s && s.from_user_id) || String((s && s.from) || "").trim() || fallback || "A friend";
+}
 // "Shared with you" inbox overlay: received places/lists; tap to view (reuses
 // the public viewers, which include "Save to my places"), or dismiss.
-function ShareInbox({config, onClose, onHome, onLogVisit, onKeepDoor, onOpenVisit}){
+function ShareInbox({config, onClose, onHome, onLogVisit, onKeepDoor, onOpenVisit, onCount, collectionIds}){
   const [reporting, setReporting] = useState(null);   // the share being reported
   const [shares, setShares] = useState(null);
   const [open, setOpen]     = useState(null);   // the share being viewed
   const [busyId, setBusyId] = useState(null);
   const [loadFail, setLoadFail] = useState(false);
-  async function load(){ setLoadFail(false); try { const d = await getShares(config); setShares((d && d.shares) || []); } catch(e){ setLoadFail(true); } }
+  // 1.638.0 (#97.16): every load hands its count to Home, so the banner and this list always agree.
+  async function load(){
+    setLoadFail(false);
+    try {
+      const d = await getShares(config);
+      const list = (d && d.shares) || [];
+      setShares(list);
+      if (onCount) onCount(list.length);
+    } catch(e){ setLoadFail(true); }
+  }
   // Conversations about shared things (2026-10-10). They outlive the inbox
   // item they started from, so they load on their own and are listed first.
   const [threads, setThreads] = useState([]);
@@ -44591,7 +45006,7 @@ function ShareInbox({config, onClose, onHome, onLogVisit, onKeepDoor, onOpenVisi
   if (open){
     // The reply box sits on the page of the thing itself. `joined` rows are
     // news with nothing to open, so they never reach here.
-    const fromName = getConnName(open.from_user_id) || open.from || "your friend";
+    const fromName = shareFromName(open, "your friend");
     const subj = replySubject(open.kind, open.payload, open.title);
     const openThread = threads.find(t => t.with_user_id === open.from_user_id && t.subject_key === subj.key) || null;
     const replyCard = open.from_user_id ? (
@@ -44718,7 +45133,7 @@ function ShareInbox({config, onClose, onHome, onLogVisit, onKeepDoor, onOpenVisi
               <div className="card" style={{display:"flex", alignItems:"center", gap:10}}>
                 <div style={{flex:1, minWidth:0, cursor:"pointer"}} onClick={()=> openShare(s)}>
                   <div style={{fontWeight:600, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{name}</div>
-                  <div className="tiny faint">from {s.from} &middot; {kindLabel}
+                  <div className="tiny faint">from {shareFromName(s)} &middot; {kindLabel}
                     {seen.indexOf(String(s.id)) !== -1 ? <span> &middot; Seen</span> : null}</div>
                 </div>
                 <button className={"btn sm " + (seen.indexOf(String(s.id)) !== -1 ? "ghost" : "primary")}
@@ -44768,7 +45183,7 @@ function ShareInbox({config, onClose, onHome, onLogVisit, onKeepDoor, onOpenVisi
         ) : null}
         {/* What YOU sent, under what was sent to you. Its own component: it
             loads on its own and hides itself on a backend that has no list. */}
-        <SentList cfg={config} />
+        <SentList cfg={config} collectionIds={collectionIds} />
       </div>
     </div>
   );
