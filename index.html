@@ -1766,6 +1766,10 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       animation:slideup 0.22s ease;
     }
     @keyframes slideup{from{transform:translateY(22px);opacity:0;}to{transform:translateY(0);opacity:1;}}
+    /* The toast's own rise (Media, 1.637.0): slideup's transform replaced the toast's translateX(-50%) for the
+       animation, so every toast started with its left edge at mid-screen and jumped left; since toasts got wider
+       (1.636.0) a long one ran off the right edge first. Same rise, centring kept. */
+    @keyframes toastup{from{transform:translate(-50%,22px);opacity:0;}to{transform:translate(-50%,0);opacity:1;}}
     .ovhead{
       display:flex; align-items:center; gap:12px;
       padding:calc(13px + env(safe-area-inset-top)) 18px 13px;
@@ -2156,7 +2160,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       bottom:calc(94px + env(safe-area-inset-bottom)); z-index:90;
       background:var(--surface-2); border:1px solid var(--line);
       color:var(--text); padding:11px 17px; border-radius:11px; font-size:14px;
-      box-shadow:var(--shadow); max-width:90%; animation:slideup 0.18s ease;
+      box-shadow:var(--shadow); max-width:90%; animation:toastup 0.18s ease;
       /* WHY max-content (Media, 1.636.0): a box placed with left:50% and translateX(-50%) can only grow across the
          right half of the screen, so it wrapped at half the width and max-width:90% was never reached. Sizing it
          to its text lets it widen, and max-width (with the safe-area cap below) still stops it at 90%. */
@@ -2771,7 +2775,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.636.0";
+const APP_VERSION   = "1.637.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -2815,6 +2819,12 @@ function limit402Message(detail, kind){
     return kind === "ai"
       ? "You've used the AI help that comes with your account. Everything else keeps working: your places, menus, visits and photos."
       : "You've used the place searches that come with your account. You can still add places by name and use everything else.";
+  }
+  // Media item 7: one name for the shared pool everywhere: "Google searches". The server's Pro text says "discovery
+  // limit". "this month" in the server text also catches a Pro member whose tier is not loaded yet (Settings not
+  // opened), who used to fall into the Free wording just below.
+  if (kind === "places" && (_usageTier === "pro" || /this month/i.test(detail || ""))){
+    return "You've reached this month's Google search limit. It resets on the 1st.";
   }
   if (kind === "places" && _usageTier !== "pro"){
     return "You've used your " + (_usagePlacesCap ? _usagePlacesCap + " " : "") + "free Google searches (Near me and Find on Google share them). Go Pro to keep searching.";
@@ -3730,7 +3740,7 @@ bite, Date night, Cheap eats, Treat myself, or Try something new - and it picks
 with that in mind. Not feeling the pick? Tap **Pick again**. (This is the
 nearby-spots version of the "Can't decide?" spinner further down. That spinner
 can build its wheel from your SAVED places - or, with "Discover nearby" on,
-from spots around you, which uses the same Near me discovery allowance.)
+from spots around you, which uses the same Google searches as Near me.)
 
 Near me is the one place in the app that reaches out to find somewhere new -
 everything else stays your own private record.
@@ -10104,22 +10114,61 @@ function splitAskPicks(raw){
   const picks = m[1].split("|").map(x => x.replace(/[*_"]/g, "").trim()).filter(Boolean).slice(0, 4);
   return { text: s.slice(0, m.index).trim(), picks: picks };
 }
+// #73.1 (2026-12-06): one PICKS name -> the dish in `index` (offMenuKey -> {name, desc, ...}), or null. Exact key
+// first (as 1.620.0); then the name with a bracketed note or a price taken off; then the ONE menu name that holds it
+// whole, or that it holds whole, on word edges ("Redfish Ceviche" finds "Texas Redfish Ceviche"). Two or more
+// candidates is a guess, so null: the caller then shows the pick under its own name rather than drop a dish the
+// answer recommends. Road not taken: scoring shared words, which pairs "Redfish Ceviche" with "Tacos De Redfish".
+function askFindPick(n, index){
+  const k0 = offMenuKey(n);
+  if (!k0) return null;
+  if (index[k0]) return index[k0];
+  const k1 = offMenuKey(String(n).replace(/\([^)]*\)|\[[^\]]*\]|\$\s?\d[\d.,]*/g, " "));
+  if (k1 && index[k1]) return index[k1];
+  const k = k1 || k0;
+  if (k.length < 4) return null;
+  const pad = s => " " + s + " ";
+  const hits = Object.keys(index).filter(xk => xk.length >= 4 &&
+    (pad(xk).indexOf(pad(k)) !== -1 || pad(k).indexOf(pad(xk)) !== -1));
+  return hits.length === 1 ? index[hits[0]] : null;
+}
 // The allergen net under the model's own rule: when the diner has said they can't eat one of these, a row
 // whose name or description plainly has it is dropped. Plain words only; it can't catch everything, which is
 // why the answer itself still says to check with the server.
 const ASK_ALLERGENS = [
-  { say:/shell ?fish|shrimp|prawn|crab|lobster|crustacean|mariscos/i,
+  { say:/shell ?fish|shrimp|prawn|crab|lobster|crustacean|mariscos|seafood/i,
     has:/shrimp|prawn|camar[oó]n|camarones|crab|cangrejo|lobster|langost|crawfish|crayfish|scallop|clam|mussel|oyster|shellfish|mariscos|scampi|calamar|squid|octopus|pulpo/i },
   { say:/peanut/i, has:/peanut|cacahuate|man[ií]\b|satay|pad thai/i },
   { say:/tree ?nut|\bnuts?\b|almond|cashew|pecan|walnut|pistachio/i,
     has:/almond|cashew|pecan|walnut|pistachio|hazelnut|macadamia|pine nut|praline|\bnuts?\b|nuez|pesto/i },
-  { say:/\bfish\b|seafood/i, has:/\bfish\b|salmon|tuna|cod\b|tilapia|halibut|snapper|mahi|pescado|anchov|ceviche|sushi|sashimi/i },
+  { say:/\bfish\b|seafood/i,
+    has:/\b(?:red|cat|sword|monk|white|blue|king|sail|flat|lion)?fish\b|salmon|tuna|cod\b|tilapia|halibut|snapper|mahi|pescado|anchov|ceviche|sushi|sashimi|trout|\bbass\b|grouper|branzino|sardine|mackerel|yellowtail|hamachi|bacalao|\blox\b|\bpoke\b/i },
 ];
+// #73.1 (2026-12-06): the NO-word has to govern the allergen, not just sit somewhere in what they typed. The old
+// test took the whole text, so "I have a shellfish allergy and want seafood" also switched on the fish test
+// ("seafood" is a fish word, "allergy" was elsewhere) and the salmon and ceviche the answer recommended lost their
+// rows. RULE: what they typed is cut into clauses at full stops, semicolons and new lines, and before the words that
+// start a wish ("want", "craving", "but"...). An allergen counts when a NO-word comes before it in its clause ("no
+// shrimp", "allergic to nuts and shellfish") or an allergy word follows within three words ("shellfish allergy",
+// "nut free", "Shellfish? I'm allergic"). Curly apostrophes count (iPhone typing gives "can’t", which the old
+// "can'?t" never matched). Roads not taken: cutting at every "and" or comma (loses "allergic to nuts, shellfish
+// and dairy"), and cutting at "?" or "!" (loses "Shellfish? I'm allergic").
+const ASK_NO_BEFORE = /allerg|intoleran|can['’]?t (?:eat|have|do)|cannot (?:eat|have)|(?:don|won|doesn)['’]?t eat|not eat|\bno\b|\bnothing with\b|\bavoid|\bwithout\b|\bfree of\b|\bhold the\b|\bskip\b/i;
+// Media (1.637.0): "free" counts only RIGHT after the allergen ("nut free", "nut-free"). Up to two words away it
+// also read "Any seafood that's gluten free?" as no seafood, and dropped every fish and shellfish row.
+const ASK_NO_AFTER = /^(?:[^\p{L}]*(?:[\p{L}'’-]+[^\p{L}]+){0,2}?(?:allerg|intoleran)|[\s-]*free\b)/iu;
+const ASK_WISH = /\b(?:but|though|however|want|wanna|craving|crave|love|i like|i['’]?d like|looking for|in the mood|mood for|feel like|hungry for|give me|show me|recommend|suggest)\b/gi;
 function askAllergenTests(qs){
-  const said = (qs || []).join("\n");
-  // "no shrimp", "allergic to shellfish", "can't eat nuts": only when a NO-word is there too, so "I love shrimp" doesn't hide shrimp.
-  if (!/allerg|can'?t eat|cannot eat|can'?t have|no |not eat|avoid|without|free\b|intoleran/i.test(said)) return [];
-  return ASK_ALLERGENS.filter(a => a.say.test(said)).map(a => a.has);
+  const clauses = (qs || []).join("\n").replace(ASK_WISH, "\n$&").split(/[.;\n]+/);
+  return ASK_ALLERGENS.filter(a => clauses.some(c => {
+    const re = new RegExp(a.say.source, "gi");
+    let m;
+    while ((m = re.exec(c))){
+      if (ASK_NO_BEFORE.test(c.slice(0, m.index)) || ASK_NO_AFTER.test(c.slice(m.index + m[0].length))) return true;
+      if (!m[0].length) re.lastIndex++;
+    }
+    return false;
+  })).map(a => a.has);
 }
 // The "Left off" line (1.621.0): the word that matched, whole and in lower case ("calamar" in "Calamari" gives
 // "calamari"), or "" when the dish's own name says it (then no "which lists").
@@ -14082,20 +14131,35 @@ function App({openShare}){
   /* ---- update check ---------------------------------------- */
   // manual=true surfaces a result message (for the Settings button);
   // on launch we check quietly and only speak up if there's an update.
+  // #70.8 (2026-12-06): a tester tapped Check for updates and saw nothing. The answer was a tiny faint line beside
+  // the button for 3.5 seconds, easy to miss at the bottom of Settings, and that branch also cleared the app
+  // toast's timer (so an open toast could stick). RULE: a manual check always answers twice, in the toast (seen
+  // wherever the page is scrolled) and on the line beside the button for 8 seconds, with the version in both. A
+  // newer version keeps the existing two steps (the button becomes Update to vX), so a reload never surprises.
+  const updMsgTimer = useRef(null);
+  function sayUpd(msg){
+    setUpdMsg(msg);
+    if (updMsgTimer.current) clearTimeout(updMsgTimer.current);
+    updMsgTimer.current = msg ? setTimeout(()=> setUpdMsg(""), 8000) : null;
+  }
   async function checkForUpdate(manual){
-    if (manual) setUpdMsg("Checking...");
+    if (manual) sayUpd("Checking for updates\u2026");
     const v = await fetchDeployedVersion();
     if (v && isNewer(v, APP_VERSION)){
       setUpdate({ version:v });
-      if (manual) setUpdMsg("");
+      if (manual){
+        sayUpd("Version " + v + " is ready. Tap Update to get it.");
+        flash("Version " + v + " is ready. Tap Update to get it.");
+      }
       logMsg("UPDATE","Newer version live: " + v + " (running " + APP_VERSION + ")");
     } else {
       setUpdate(null);
       if (manual){
-        setUpdMsg(v ? ("You're on the latest (" + APP_VERSION + ")")
-                    : "Couldn't check - are you online?");
-        if (toastTimer.current) clearTimeout(toastTimer.current);
-        setTimeout(()=> setUpdMsg(""), 3500);
+        const msg = v ? ("You're up to date (" + APP_VERSION + ")")
+                      : "Couldn't check for updates. Are you online?";
+        sayUpd(msg);
+        flash(msg);
+        logMsg("UPDATE", v ? "Manual check: up to date (" + APP_VERSION + ")" : "Manual check: no answer");
       }
     }
   }
@@ -19526,7 +19590,7 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
   // being added, a visit, or a menu added or changed. They sit above the list
   // in whatever order is chosen and are left out of it below, so no place shows
   // twice. Not while searching (the matches are the answer then), not under
-  // Loved (that list is only the hearts), and not until there are enough places
+  // Loved first (its own Loved heading leads), and not until there are enough places
   // for a top three to need a heading. Filters still apply.
   const recent = (function(){
     if (q || (sortBy === "fav" && dateOrder === "any") || searched.length < 7) return [];
@@ -19732,7 +19796,7 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
           the first restaurant. Each button shows what it is set to, so what is
           filtering the list is readable without opening anything. */}
       {(showChips || cuisineInUse.length >= 2 || restaurants.length > 1) && (() => {
-        const SORT_LABEL = { alpha:"A\u2013Z", rating:"Highest rated", fav:"\u2665 Loved" };
+        const SORT_LABEL = { alpha:"A\u2013Z", rating:"Highest rated", fav:"\u2665 Loved first" };
         const cityLabel = filter === "All" ? "All cities" : filter === "(no location)" ? "No location" : filter;
         const cuisLabel = cuisineFilter === "All" ? "All cuisines"
                         : cuisineFilter === "(no cuisine)" ? "No cuisine" : cuisineFilter;
@@ -19788,7 +19852,7 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
           options={[
             { value:"alpha",  label:"A\u2013Z" },
             { value:"rating", label:"Highest rated" },
-            { value:"fav",    label:"\u2665 Loved" },
+            { value:"fav",    label:"\u2665 Loved first" },
           ]} />
       )}
       {picker === "date" && (
@@ -19801,29 +19865,56 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
           ]} />
       )}
 
-      {searched.length === 0 && (
+      {searched.length === 0 && (function(){
+        // #70.6 (2026-12-06): "Not in your places yet" showed for a place that WAS saved but sat behind a city,
+        // cuisine or Want to try / Been filter. RULE: while searching, count the matches among ALL your places
+        // (the same match as searchedRaw above). Any there: say the filters hide them and offer one tap that
+        // sets city, cuisine and the tabs back to All.
+        const hidden = q ? restaurants.filter(r =>
+          foldText((r.name || "") + " " + (r.cuisine || "") + " " + (r.location || "")).includes(q)).length : 0;
+        return (
         <div className="empty" style={{padding:"30px 20px"}}>
-          <div className="big">{q ? "No matches"
+          <div className="big">{q ? (hidden ? "Hidden by your filters" : "No matches")
             : statusFilter === "try" ? "Nothing to try yet"
             : statusFilter === "been" ? "No visits yet"
             : "Nothing in " + filter}</div>
           <div>{q
-            ? "Not in your places yet - use “Find on Google” above to add it."
+            ? (hidden
+                ? (hidden === 1 ? "One of your places matches, but the filters above hide it."
+                                : hidden + " of your places match, but the filters above hide them.")
+                : "Not in your places yet. Use “Find on Google” above to add it.")
             : statusFilter === "try" ? "Add a place and mark it “Want to try,” or tap the book icon on any place."
             : statusFilter === "been" ? "Log a visit to a place and it shows up here."
             : "Add a restaurant in this location, or pick a different filter."}</div>
+          {hidden ? (
+            <button type="button" className="btn ghost sm" style={{marginTop:12}}
+              onClick={()=>{ onFilterChange("All"); setCuisineFilter("All"); setStatusFilter("all"); }}>
+              Show all my places</button>
+          ) : null}
         </div>
-      )}
+        );
+      })()}
 
+      {/* #70.6 (2026-12-06): "Loved" sat in Sort by but worked as a filter: every place without a heart vanished,
+          and a search for one of them then read as if it wasn't saved. It now sorts, as the picker promises and as
+          the Favorites sort on the other place list already does: loved places first under "Loved", then the rest
+          under "Everything else", each A to Z. Road not taken: keep the filter and call it "Loved only" (a filter
+          belongs with All / Want to try / Been, not in Sort by). With no hearts yet, one line says how, then the
+          list, except while searching, where it would only get in the way. */}
       {sortBy === "fav" && dateOrder === "any" ? (
-        favsSorted.length > 0
-          ? favsSorted.map(Card)
-          : (searched.length > 0 ? (
-              <div className="empty" style={{padding:"24px 20px"}}>
-                <div className="big">No loved places yet</div>
-                <div>Tap the heart on a place to add it here.</div>
-              </div>
-            ) : null)
+        favsSorted.length > 0 ? (
+          <>
+            <div className="home-section" style={{margin:"4px 4px 10px"}}>Loved</div>
+            {favsSorted.map(Card)}
+            {othersSorted.length ? <div className="home-section">Everything else</div> : null}
+            {othersSorted.map(Card)}
+          </>
+        ) : (searched.length > 0 ? (
+          <>
+            {!q ? <div className="tiny faint" style={{margin:"0 4px 10px"}}>No loved places yet. Tap the heart on a place to put it first.</div> : null}
+            {othersSorted.map(Card)}
+          </>
+        ) : null)
       ) : (recent.length ? (
         <>
           <div className="home-section" style={{margin:"4px 4px 10px"}}>Recent</div>
@@ -23079,12 +23170,14 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
                     // this. Matched by name against this place's menus; a name inside a longer match is skipped.
                     // 1.620.0: the answer's own PICKS line when it has one (splitAskPicks); the old name scan
                     // only when it doesn't. Either way, no row for a dish with an allergen the diner named.
+                    // #73.1 (2026-12-06): every PICKS name gets a row or a "Left off" mention, never silence. A
+                    // pick askFindPick can't place keeps a row under its own name (I ordered this already takes
+                    // any name, as Off the menu does); the allergen check below still reads that name.
                     let keep = [];
                     if (Array.isArray(t.picks)){
                       t.picks.forEach(n => {
-                        const x = tIndex[offMenuKey(n)] || Object.keys(tIndex).map(k => tIndex[k])
-                          .find(y => y.name.toLowerCase() === String(n).toLowerCase());
-                        if (x && !keep.includes(x)) keep.push(x);
+                        const x = askFindPick(n, tIndex) || { name: String(n || "").trim(), desc: "" };
+                        if (x.name && !keep.some(y => offMenuKey(y.name) === offMenuKey(x.name))) keep.push(x);
                       });
                     } else {
                       const low = String(t.a || "").toLowerCase();
@@ -23096,12 +23189,16 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
                     const allergenTests = askAllergenTests(askThread.slice(0, i + 1).map(h => h.q || ""));
                     const before = keep;
                     keep = keep.filter(x => !allergenTests.some(re => re.test(x.name + " " + (x.desc || ""))));
-                    // 1.621.0 (Media's "Left off" spec, Chris by card): a dish the check took away that the answer
-                    // still names gets one dim line, so a missing button isn't a mystery. Only dishes named in the
-                    // visible answer; a dish that was only on the hidden PICKS line gets none.
+                    // 1.621.0 (Media's "Left off" spec, Chris by card): a dish the check took away gets one dim
+                    // line, so a missing button isn't a mystery. #73.1 (2026-12-06): EVERY dish the check took away,
+                    // in the order the answer mentions them (unmentioned ones last). 1.621.0 kept only dishes whose
+                    // exact menu name was in the visible text, so "the redfish ceviche" written loosely lost its row
+                    // AND its line. The PICKS line is the answer's own list of what it recommends, so naming all of
+                    // it is still true to the text.
                     const vis = String(t.a || "").toLowerCase();
-                    const left = before.filter(x => keep.indexOf(x) === -1 && vis.indexOf(x.name.toLowerCase()) !== -1)
-                      .sort((a, b) => vis.indexOf(a.name.toLowerCase()) - vis.indexOf(b.name.toLowerCase()))
+                    const at = x => { const p = vis.indexOf(x.name.toLowerCase()); return p === -1 ? 1e9 : p; };
+                    const left = before.filter(x => keep.indexOf(x) === -1)
+                      .sort((a, b) => at(a) - at(b))
                       .map(x => ({ name: x.name, word: askLeftWord(x, allergenTests) }));
                     const leftLine = left.length ? <div className="tt-left">{askLeftText(left)}</div> : null;
                     if (!keep.length) return leftLine;
@@ -25525,19 +25622,10 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
                 : <span className="row" style={{gap:6, justifyContent:"center"}}>
                     <Icon name="pin" size={15} color="var(--accent)" />{nearSaved.length ? "See other places near me" : "See places near me"}</span>}
             </button>
-            {ql ? (
-              <button className="btn ghost" style={{width:"100%", marginTop:8}} disabled={gBusy} onClick={runGoogleSearch}>
-                {gBusy && gMode==="search" ? <span className="spin" />
-                  : <span className="row" style={{gap:6, justifyContent:"center"}}>
-                      <Icon name="locate" size={15} color="var(--accent)" />Find &ldquo;{q.trim()}&rdquo; on Google</span>}
-              </button>
-            ) : null}
-            {gErr ? <div className="tiny faint" style={{marginTop:6}}>{gErr}
-              {gCap && onUpgrade ? (<>{" "}<button type="button" className="tiny ar-seepro" style={{color:"var(--accent)", fontWeight:600,
-                background:"none", border:"none", cursor:"pointer", padding:0, textDecoration:"underline"}} onClick={onUpgrade}>See Pro</button></>) : null}
-            </div> : null}
+            {/* Media (after 1.635.0): the location line answers "See places near me", so it sits right under that
+                button. It used to come after "Find ... on Google" once a name was typed, as if it were about that. */}
             {geoHelp ? (
-              <div className="tiny faint" style={{marginTop:6}}>
+              <div className="tiny faint ar-geohelp" style={{marginTop:6}}>
                 {geoHelp === "pending"
                   ? "Allow location to see places near you. Tap Allow on the message your phone is showing."
                   : geoHelp === "denied"
@@ -25550,6 +25638,17 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
                 ) : null}
               </div>
             ) : null}
+            {ql ? (
+              <button className="btn ghost" style={{width:"100%", marginTop:8}} disabled={gBusy} onClick={runGoogleSearch}>
+                {gBusy && gMode==="search" ? <span className="spin" />
+                  : <span className="row" style={{gap:6, justifyContent:"center"}}>
+                      <Icon name="locate" size={15} color="var(--accent)" />Find &ldquo;{q.trim()}&rdquo; on Google</span>}
+              </button>
+            ) : null}
+            {gErr ? <div className="tiny faint" style={{marginTop:6}}>{gErr}
+              {gCap && onUpgrade ? (<>{" "}<button type="button" className="tiny ar-seepro" style={{color:"var(--accent)", fontWeight:600,
+                background:"none", border:"none", cursor:"pointer", padding:0, textDecoration:"underline"}} onClick={onUpgrade}>See Pro</button></>) : null}
+            </div> : null}
             {gListNew || gList}
             {(!atTable && dedupMatches.length > 0) ? (
               <div className="card" style={{marginTop:8, padding:"4px 0"}}>
@@ -27863,11 +27962,14 @@ function hhmm(ts){
 }
 
 // Radius chips (label + meters; all under Google's 50km cap). Default 1 mi.
+// #97.2: the short chips were rounded DOWN (1 mi was 1600 m = 0.99 mi, 3 mi was 2.98 mi), so a place the list
+// shows as "1.0 mi" fell outside Google's 1 mi circle and 1 mi said "Nothing found here". Real miles now, like
+// the 10 and 25 mi chips always were. Saved prefs and Spin are snapped to these values (snapNearMeRadius).
 const NEARME_RADII = [
-  { label:"0.5 mi", m:800 },
-  { label:"1 mi",   m:1600 },
-  { label:"3 mi",   m:4800 },
-  { label:"5 mi",   m:8000 },
+  { label:"0.5 mi", m:805 },
+  { label:"1 mi",   m:1609 },
+  { label:"3 mi",   m:4828 },
+  { label:"5 mi",   m:8047 },
   { label:"10 mi",  m:16093 },
   { label:"25 mi",  m:40234 },
 ];
@@ -27875,6 +27977,16 @@ function radiusLabelFor(m){
   const r = NEARME_RADII.find(x => x.m === m);
   return r ? r.label : (Math.round((m / 1609.34) * 10) / 10 + " mi");
 }
+// #97.2: a radius saved before the chips moved to real miles (1600, 4800...) would light no chip. Snap any stored
+// value to the nearest chip.
+function snapNearMeRadius(m){
+  let best = NEARME_RADII[1];
+  NEARME_RADII.forEach(r => { if (Math.abs(r.m - m) < Math.abs(best.m - m)) best = r; });
+  return best.m;
+}
+// #97.2: the list keeps places up to 0.05 mi past the chip (a "1.0 mi" label covers up to 1.049 mi). Google is asked
+// for the same circle plus this slack, so the two agree: anything the list would keep, Google can send.
+const NEARME_RADIUS_SLACK_MI = 0.05;
 // Enforce the chosen distance on a distance-sorted result list. Google (esp. with
 // rank=DISTANCE, and text search which takes no radius) can return spots past the
 // selected radius; keep only those within it. Graceful: if nothing's within, fall
@@ -27882,10 +27994,10 @@ function radiusLabelFor(m){
 function withinChosenRadius(withDist, meters){
   const mi = (meters || 0) / 1609.34;
   if (!mi) return { list: withDist, note: "" };
-  const within = withDist.filter(p => p._dist == null || p._dist <= mi + 0.05);   // small tolerance
+  const within = withDist.filter(p => p._dist == null || p._dist <= mi + NEARME_RADIUS_SLACK_MI);   // same slack Google is asked for
   if (within.length) return { list: within, note: "" };
   return { list: withDist.slice(0, 8),
-    note: withDist.length ? ("Nothing within " + radiusLabelFor(meters) + " - showing the nearest spots.") : "" };
+    note: withDist.length ? ("Nothing within " + radiusLabelFor(meters) + ". These are the nearest spots.") : "" };
 }
 // The "No matches" line names only the filters that are actually ON (1.625.0,
 // MC-TECH-014: it used to suggest 4-star+ even when 4-star+ was off, and never
@@ -27965,6 +28077,29 @@ function cuisineMatch(p, cdef){
   if (pt === cdef.type) return true;
   const generic = !pt || pt === "restaurant" || pt === "food";
   return generic && ((p && p.types) || []).indexOf(cdef.type) !== -1;
+}
+/* #97.3: is this Google place really the venue chip asked for? The #85 trap again: includedTypes matches a type
+   ANYWHERE in a place's list, so Cafes brought back a 7-Eleven (main type convenience store) and Bars an Italian
+   restaurant and a hemp shop. RULE: Cafes, Bars and Bakeries keep a place only when its MAIN type is one of that
+   venue's kinds, or Google gave it no main type. "All food" and "Restaurants" are unchanged (no report against them,
+   and a strict rule there would drop the many places Google files as plain "food"). Cafes also accept a plain
+   "restaurant"/"food" main type (a cafe-restaurant), Bars do not (that is how the Italian place got in). The road not
+   taken: includedPrimaryTypes at Google. It would refill the 20 with true matches, but it needs a backend change and
+   drops a bakery-cafe filed under "bakery" from Cafes. Unknown type names in these lists are harmless. */
+const VENUE_MAIN_TYPES = {
+  cafe:   ["cafe","coffee_shop","tea_house","cat_cafe","dog_cafe","coffee_roastery","coffee_stand","cafeteria",
+           "bakery","pastry_shop","donut_shop","bagel_shop","dessert_shop","juice_shop","acai_shop",
+           "breakfast_restaurant","brunch_restaurant","restaurant","food"],
+  bar:    ["bar","pub","wine_bar","cocktail_bar","sports_bar","lounge_bar","irish_pub","gastropub","brewpub",
+           "beer_garden","brewery","hookah_bar","bar_and_grill","night_club","winery"],
+  bakery: ["bakery","pastry_shop","donut_shop","bagel_shop","dessert_shop","cake_shop","confectionery",
+           "cafe","coffee_shop","food"],
+};
+function venueMatch(p, venueKey){
+  const ok = VENUE_MAIN_TYPES[venueKey];
+  if (!ok) return true;   // "all" and "rest": as before
+  const pt = p && p.primary_type;
+  return !pt || ok.indexOf(pt) !== -1;
 }
 /* #84 / #90 item 8 (1.628.0): a place to eat a meal, judged by its MAIN type, so a grocery store or a juice bar with
    "restaurant" somewhere in its list is left out. Used where the app chooses for you (Spin's "Any"). */
@@ -28108,7 +28243,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
   const [geoState, setGeoState] = useState("idle");   // idle|locating|ok|denied|unavailable
 
   // Filters.
-  const [radiusM, setRadiusM] = useState(()=> { const p = loadNearMePrefs(); return typeof p.radiusM === "number" ? p.radiusM : 1600; });
+  const [radiusM, setRadiusM] = useState(()=> { const p = loadNearMePrefs(); return snapNearMeRadius(typeof p.radiusM === "number" ? p.radiusM : 1609); });
   const [typeKey, setTypeKey] = useState(()=> loadNearMePrefs().typeKey || "all");
   const [cuisineKey, setCuisineKey] = useState(()=> loadNearMePrefs().cuisineKey || "");  // "" = no cuisine filter
   const [cuisMore, setCuisMore] = useState(false);   // reveal the long-tail cuisines
@@ -28132,6 +28267,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
   const [hideSaved, setHideSaved]   = useState(false);    // hide places already in my list
   const [searchQ, setSearchQ]       = useState("");       // "search a restaurant near me" box
   const [searchMode, setSearchMode] = useState(false);    // current results came from a text search
+  const [nearCapped, setNearCapped] = useState(false);   // #97.2: Google sent its full 20 (the hint keys on this, not the filtered count)
   const [wideSearch, setWideSearch] = useState(null);     // null | { capped } : last results searched the whole radius
   // RULE (1.625.0, MC-TECH-014, Chris by card): price, 4-star+ and Top rated are
   // answered by Google over the WHOLE radius (one member search, up to 60
@@ -28233,12 +28369,13 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
     const center = (opts && opts.lat != null) ? { lat:opts.lat, lng:opts.lng } : userLoc;
     if (!center){ requestLocation(); return; }
     const radius = (opts && opts.radius_m) ? opts.radius_m : radiusM;
+    const reqRadius = Math.round(radius + NEARME_RADIUS_SLACK_MI * 1609.34);   // #97.2: same slack the list keeps
     clearTimeout(chipTimerRef.current); setChipWait(false); setLoading(true); setError(null);   // a tap now replaces a pending chip search
     const tdef = NEARME_TYPES.find(t => t.key === typeKey) || NEARME_TYPES[0];
     const cdef = cuisineKey ? ALL_NEARME_CUISINES.find(c => c.key === cuisineKey) : null;
     const body = {
       lat:center.lat, lng:center.lng,
-      radius_m:radius, open_now:openNow,
+      radius_m:reqRadius, open_now:openNow,
       included_types: cdef ? [cdef.type] : tdef.types, max_results:20,
       rank:"DISTANCE",   // nearest 20, so a close-but-modest place isn't crowded out
     };
@@ -28248,7 +28385,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
       cafe:["cafe","cafe"], bar:["bar","bar"], bakery:["bakery","bakery"] };
     const wv = WIDE_VENUE[tdef.key] || WIDE_VENUE.all;
     const wideBody = {
-      lat:center.lat, lng:center.lng, radius_m:radius, open_now:openNow,
+      lat:center.lat, lng:center.lng, radius_m:reqRadius, open_now:openNow,
       included_type: cdef ? cdef.type : wv[0],
       query: cdef ? (cdef.label + (/_restaurant$/.test(cdef.type) ? " restaurant" : "")) : wv[1],
       price_levels: pricePickedNums, min_rating: minStars || null,
@@ -28258,7 +28395,8 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
       const data = needsWide ? await placesNearbyFiltered(cfg, wideBody) : await placesNearby(cfg, body);
       // #85 (1.628.0): a cuisine chip means that cuisine (the wide search already asks Google for it strictly).
       const raw = (data.places || []).filter(p => p.business_status !== "CLOSED_PERMANENTLY")
-        .filter(p => needsWide || cuisineMatch(p, cdef));
+        .filter(p => needsWide || cuisineMatch(p, cdef))
+        .filter(p => cdef || venueMatch(p, tdef.key));   // #97.3: Cafes / Bars / Bakeries by main type, both search paths
       const distFrom = userLoc || center;
       // _idx preserves Google's order (popularity) for the "Popular" sort.
       const withDist = raw.map((p, i) => Object.assign({}, p, {
@@ -28268,6 +28406,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
       { const rr = withinChosenRadius(withDist, radius); setResults(rr.list); setRadiusNote(rr.note); }
       setSearchMode(false);
       setWideSearch(needsWide ? { capped: !!data.capped } : null);
+      setNearCapped(!needsWide && (data.places || []).length >= 20);
       setSearchCenter(center);
       setFetchedAt(Date.now());
       setLastSearch({ radiusM, typeKey, cuisineKey, openNow, wideSig, chips: { priceSel, minStars, nearSort } });
@@ -28348,7 +28487,8 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
                  || shown.find(p => nf && (nf.indexOf(norm(p.name)) !== -1 || norm(p.name).indexOf(nf) !== -1));
       setPick({ place: match || null, name: match ? match.name : first, reason: reason, mood: activeMood });
     } catch(err){
-      if (err.status === 402){ setLimitMsg(err.message || ""); setLimitHit(true); }
+      // #97.18: a 402 here is the AI allowance (the pick is an AI call). It used to raise the Google-search limit
+      // note, which named the wrong allowance. pickErr already carries the AI wording (limit402Message "ai").
       setPickErr(err.message || "Couldn't pick right now.");
     } finally {
       setPickBusy(false);
@@ -28449,6 +28589,11 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
     : hasQuery ? ("Search “" + searchQ.trim().slice(0,18) + "”")
     : (!results.length ? "Search nearby" : (dirty ? "Update results" : "Refresh"));
   const onPrimary = ()=> hasQuery ? runTextSearch() : runSearch();
+  // #97.1: distance, type, cuisine or Open now changed and the list on screen is still the old search. Say so in
+  // words and dim it, so "Update results" is not the only clue. Price / 4-star+ / Top rated re-search by themselves
+  // (chipWait), so they only reach this when that could not start. Not over a name search: that list does not
+  // depend on these settings.
+  const stale = !!lastSearch && !searchMode && !loading && !chipWait && results.length > 0 && dirty;
 
   // ---- small inline style helpers (avoid touching the CSS block) ----
 
@@ -28473,44 +28618,40 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
     );
   }
 
-  if (limitHit){
-    // Shown only after a real 402. Two states land here: a free user whose
-    // lifetime taste is used (warm upsell) vs a Pro user at the monthly abuse
-    // ceiling - a Pro user has nothing to buy, so no upsell for them.
-    const proCap = tier === "pro";
-    return (
-      <div className="overlay">
-        <Header />
-        <div className="ovbody">
-          <div className="card" style={{textAlign:"center", padding:"26px 20px"}}>
-            <div style={{display:"flex", justifyContent:"center", marginBottom:10}}>
-              <Icon name="locate" size={34} color="var(--accent)" />
-            </div>
-            <div className="big" style={{marginBottom:6}}>
-              {proCap ? "You've hit this month's discovery limit"
-               : IS_NATIVE ? "You've used your included Near me searches"
-               : "You've used your free Google searches"}   {/* 1.635.0 (#60): Near me and Find on Google share the pool */}
-            </div>
-            <div style={{color:"var(--text-dim)", lineHeight:1.5, marginBottom:18}}>
-              {proCap
-                ? "Near me searches reset at the start of next month. Your saved places, menus, and visits all stay available."
-                : IS_NATIVE
-                  ? "Your saved places, menus, and visits all stay available."
-                  : placesShareLine()}
-            </div>
-            {!proCap && !IS_NATIVE && onUpgrade && (
-              <button className="btn primary" style={{width:"100%"}} onClick={onUpgrade}>
-                See Pro
-              </button>
-            )}
-            <button className={(proCap || IS_NATIVE) ? "btn primary" : "btn ghost"} style={{width:"100%", marginTop: (proCap || IS_NATIVE) ? 0 : 8}} onClick={onClose}>
-              {(proCap || IS_NATIVE) ? "OK" : "Maybe later"}
-            </button>
-          </div>
+  // Shown only after a real 402. Two states: a free user whose lifetime taste is used (warm upsell) vs a Pro user
+  // at the monthly abuse ceiling (nothing to buy, so no upsell).
+  // #97.18: a card INSIDE the search screen, under the filters, instead of a page that replaced them. A Free account
+  // at the cap keeps its filters and the last list in view, and "Maybe later" closes only the note (it used to close
+  // Near me). Searching again just brings the note back. The road not taken: the full-page upsell, which hid the
+  // list the member had already paid a search for.
+  const proCap = tier === "pro";
+  const limitCard = !limitHit ? null : (
+    <div className="card nm-limit" role="status" style={{margin:"12px 14px 0", padding:"14px 16px"}}>
+      <div className="row" style={{gap:10, alignItems:"center", marginBottom:6}}>
+        <Icon name="locate" size={22} color="var(--accent)" />
+        <div style={{fontWeight:700, lineHeight:1.3}}>
+          {proCap ? "You've reached this month's Google search limit"
+           : IS_NATIVE ? "You've used your included Near me searches"
+           : "You've used your free Google searches"}   {/* 1.635.0 (#60): Near me and Find on Google share the pool */}
         </div>
       </div>
-    );
-  }
+      <div className="small" style={{color:"var(--text-dim)", lineHeight:1.5, marginBottom:10}}>
+        {proCap
+          ? "Searches reset on the 1st. Your saved places, menus, and visits all stay available."
+          : IS_NATIVE
+            ? "Your saved places, menus, and visits all stay available."
+            : placesShareLine()}
+      </div>
+      <div className="row" style={{gap:8}}>
+        {!proCap && !IS_NATIVE && onUpgrade && (
+          <button className="btn primary sm" style={{margin:0}} onClick={onUpgrade}>See Pro</button>
+        )}
+        <button className="btn ghost sm" style={{margin:0}} onClick={()=> setLimitHit(false)}>
+          {(proCap || IS_NATIVE) ? "OK" : "Maybe later"}
+        </button>
+      </div>
+    </div>
+  );
 
   // ---------- render: search UI (Pro / unknown) ----------
   const tdef = NEARME_TYPES.find(t => t.key === typeKey) || NEARME_TYPES[0];
@@ -28623,6 +28764,9 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
           </div>
         )}
 
+        {/* #97.18: the limit note, under the filters it no longer hides. */}
+        {limitCard}
+
         {/* Results header: count + freshness + view toggle */}
         {geoState === "ok" && (fetchedAt || loading) && (
           <div className="row" style={{justifyContent:"space-between", alignItems:"center", padding:"8px 14px"}}>
@@ -28639,13 +28783,20 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
           </div>
         )}
 
-        {/* Truncation hint: Google's nearby search returns at most 20, ranked by
-            prominence. In a busy area a specific place can fall outside that 20
-            no matter how you sort - point the user to the fixes. */}
-        {geoState === "ok" && !loading && !searchMode && !wideSearch && !chipsHeld && results.length >= 20 && (
-          <div className="tiny faint" style={{padding:"0 14px 8px", lineHeight:1.45}}>
-            Showing the 20 nearest matches (Google's cap). Something farther out may be
-            missing - narrow the radius or type its name in Search above.
+        {/* #97.1: the settings changed since this list was fetched. */}
+        {geoState === "ok" && stale && (
+          <div className="tiny nm-stale" role="status" style={{margin:"0 14px 8px", padding:"8px 12px", borderRadius:10,
+               lineHeight:1.45, background:"var(--surface-2, rgba(127,127,127,0.10))"}}>
+            This list is from your last search. Tap Update results to see places for your new choices.
+          </div>
+        )}
+        {/* #97.2: plain browsing asks Google for the 20 NEAREST (rank DISTANCE), so once 20 places sit inside the
+            distance, a wider chip brings back the same 20 (3 mi and 5 mi matched in the audit). Say that, and name
+            what does reach farther: a cuisine (the 20 nearest of that kind), price or 4-star+ (searches the whole
+            distance, up to 60), or a name. Keyed on Google's own count, so the type filter can't hide it. */}
+        {geoState === "ok" && !loading && !searchMode && !wideSearch && !chipsHeld && !stale && nearCapped && results.length > 0 && (
+          <div className="tiny faint nm-cap20" style={{padding:"0 14px 8px", lineHeight:1.45}}>
+            {"Showing the 20 closest places. Google sends 20 at a time, so a wider distance won't add more here. To look farther out, pick a cuisine, a price or 4★+, or search a name above."}
           </div>
         )}
         {/* 1.634.0 (#91 retest): a chip changed and its search is waiting or running. The list below still shows
@@ -28719,26 +28870,42 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
               {pickErr && <div className="tiny" style={{color:"var(--err-text)", marginTop:6}}>{pickErr}</div>}
               {pick && (
                 <div className="card" style={{padding:"12px 14px"}}>
-                  <div className="tiny faint" style={{marginBottom:4}}>
-                    Can't decide? Try{pick.mood ? " · " + ((NEARME_MOODS.find(x=>x.key===pick.mood)||{}).label || "") : ""}
-                  </div>
-                  <div style={{fontWeight:800, fontSize:16, marginBottom:4}}>{pick.name}</div>
-                  <div className="small" style={{marginBottom:10, lineHeight:1.45}}>{pick.reason}</div>
+                  {/* #97.15: a new vibe (or Pick again) is thinking. The old name and reason are cleared, not left
+                      looking like the answer to the vibe just tapped. On an error the old pick comes back with it. */}
+                  {pickBusy ? (
+                    <div className="nm-pick-wait" role="status" style={{marginBottom:10}}>
+                      <div className="tiny faint" style={{marginBottom:4}}>
+                        Can't decide? Try{pickMood ? " · " + ((NEARME_MOODS.find(x=>x.key===pickMood)||{}).label || "") : ""}
+                      </div>
+                      <div className="row small" style={{gap:8, alignItems:"center"}}>
+                        <span className="spin" />
+                        {pickMood ? "Picking again for " + ((NEARME_MOODS.find(x=>x.key===pickMood)||{}).label || "your vibe") + "…" : "Picking again…"}
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="tiny faint" style={{marginBottom:4}}>
+                        Can't decide? Try{pick.mood ? " · " + ((NEARME_MOODS.find(x=>x.key===pick.mood)||{}).label || "") : ""}
+                      </div>
+                      <div style={{fontWeight:800, fontSize:16, marginBottom:4}}>{pick.name}</div>
+                      <div className="small" style={{marginBottom:10, lineHeight:1.45}}>{pick.reason}</div>
+                    </>
+                  )}
                   <div className="row" style={{gap:8, flexWrap:"wrap"}}>
-                    {pick.place && (
+                    {pick.place && !pickBusy && (
                       <button className="btn primary sm" onClick={()=>{
                         const hp = hardMatch(pick.place.place_id);
                         if (hp) onOpenRestaurant(hp.id); else openDetails(pick.place.place_id);
                       }}>See it</button>
                     )}
-                    <button className="btn ghost sm" disabled={pickBusy} onClick={()=> runPick(pick.mood || "")}>
+                    <button className="btn ghost sm" disabled={pickBusy} onClick={()=>{ setPickMood(pick.mood || ""); runPick(pick.mood || ""); }}>
                       {pickBusy ? <span className="spin" /> : "Pick again"}
                     </button>
                     <button className="btn ghost sm" onClick={()=> setPick(null)}>Dismiss</button>
                   </div>
                   <div className="chips" style={{marginTop:10}}>
                     {NEARME_MOODS.map(m => (
-                      <span key={m.key} className={"chip pick" + (pick.mood === m.key ? " on" : "")}
+                      <span key={m.key} className={"chip pick" + ((pickBusy ? pickMood : pick.mood) === m.key ? " on" : "")}
                         onClick={()=>{ if (pickBusy) return; setPickMood(m.key); runPick(m.key); }}>{m.label}</span>
                     ))}
                   </div>
@@ -28753,7 +28920,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
             const dollars = priceLevelToDollars(p.price_level);
             const sub = [humanizeType(p.primary_type), dollars].filter(Boolean).join(" - ");
             return (
-              <div key={p.place_id} className="card tap" style={{margin:"8px 14px"}}
+              <div key={p.place_id} className={"card tap" + (stale ? " nm-dim" : "")} style={{margin:"8px 14px", opacity: stale ? 0.5 : 1}}
                 onClick={()=> hard ? onOpenRestaurant(hard.id) : openDetails(p.place_id)}>
                 <div className="row" style={{justifyContent:"space-between", alignItems:"center", gap:12}}>
                   {/* flex:1 + minWidth:0 lets the text take the row and wrap normally
@@ -29009,7 +29176,7 @@ function SpinPicker({restaurants, cfg, onStartVote, onOpenRestaurant, onAddPlace
   // Source mode: spin among MY saved places, or DISCOVER nearby via Google.
   const [srcMode, setSrcMode] = useState("saved");   // "saved" | "discover"
   const [dCuisine, setDCuisine] = useState("");       // "" = any food
-  const [dRadius, setDRadius]   = useState(4800);     // default 3 mi
+  const [dRadius, setDRadius]   = useState(4828);     // default 3 mi (real miles, #97.2)
   const [dMinStars, setDMinStars] = useState(0);
   const [dIncludeSaved, setDIncludeSaved] = useState(false);   // mix in my matching saved places
   const [dCuisMore, setDCuisMore] = useState(false);           // reveal long-tail cuisines
@@ -33874,6 +34041,25 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
     (joining || (inCustomMode
       ? allCustomLabeled && previewMenus.length > 0
       : !!(label || "").trim() || !!presetMenu));
+  // #70.1 (2026-12-06): Save stayed grey with nothing beside it saying why (the menu name nudge sits far up the
+  // page, and nothing asked for the place at all). RULE: the line under Save names exactly what canSave above is
+  // waiting for, and shows only while Save is off. Keep the two in step: a new condition in canSave needs its
+  // words here. Road not taken: an alert when the grey button is tapped (a disabled button gets no tap).
+  const saveHint = (canSave || !result) ? "" : splitOn
+    ? ((!splitActive || splitEmpty || !splitPlacesDistinct) ? "To save, finish sorting the photos above."
+      : splitMenus.some(sm => !(split.groups[sm.gi].label || "").trim()) ? "To save, give each restaurant's menu a name."
+      : "To save, add the restaurant name.")
+    : (function(){
+        const needPlace = !(restId || newName.trim() || result.restaurant_name);
+        const needMenu = !joining && (inCustomMode ? !(allCustomLabeled && previewMenus.length > 0)
+                                                  : !((label || "").trim() || presetMenu));
+        if (needPlace && needMenu) return inCustomMode
+          ? "To save, add the restaurant name and give every section a menu name."
+          : "To save, add the restaurant name and a menu name.";
+        if (needPlace) return "To save, add the restaurant name.";
+        if (needMenu) return inCustomMode ? "To save, give every section a menu name." : "To save, add a menu name.";
+        return "";
+      })();
 
   // "Other..." pill state for the single label input (one-menu / re-scan / 1-section)
   const trimmedLabel = label.trim();
@@ -34475,7 +34661,8 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
             {splitActive ? splitMenus.map(sm => (
               <div key={sm.gi}>
                 <div className="divider-label">
-                  {split.groups[sm.gi].title} &middot; {(sm.menu.sections || []).length} section(s)
+                  {split.groups[sm.gi].title} &middot; {menuSizeLine(menuDishCount(sm.menu), (sm.menu.sections || []).length)
+                    || ((sm.menu.sections || []).length + " section(s)")}
                 </div>
                 <div className="card" style={{padding:"6px 14px 10px"}}>
                   <MenuView menu={sm.menu} />
@@ -34483,8 +34670,11 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
               </div>
             )) : (
               <>
+                {/* #56.1 (2026-12-06): the preview opens folded, so the first number a reader met was the first
+                    section's own count ("74 dishes") and the saved menu then said 137. The divider now carries the
+                    whole scan's size, the same words as the shared menus (menuSizeLine, 1.636.0). */}
                 <div className="divider-label">
-                  Preview &middot; {sectionCount} section(s)
+                  Preview &middot; {menuSizeLine(menuDishCount(result), sectionCount) || (sectionCount + " section(s)")}
                 </div>
                 <div className="card" style={{padding:"6px 14px 10px"}}>
                   <MenuView menu={result} />
@@ -34501,6 +34691,10 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
                   ? "Save " + previewMenus.length + " menus"
                   : "Save this menu"}
             </button>
+            {saveHint ? (
+              <div className="tiny save-hint" role="status"
+                style={{marginTop:8, textAlign:"center", color:"var(--text-dim)"}}>{saveHint}</div>
+            ) : null}
             <div style={{height:20}} />
           </div>
         )}
@@ -44911,7 +45105,7 @@ function SettingsView({config, profile, onProfileChange, onOpenConnections, pend
             {usage.tier === "pro" ? (
               <>
                 {proRow("AI help (scan, help me order, explain)", usage.ai)}
-                {proRow("Near me and Google discovery", usage.places)}
+                {proRow("Google searches (Near me, Find on Google)", usage.places)}
                 <div className="tiny faint" style={{marginTop:2}}>
                   Plenty for every meal. Your allowance resets on the 1st of each month. Thanks for being Pro.
                 </div>
@@ -44919,11 +45113,16 @@ function SettingsView({config, profile, onProfileChange, onOpenConnections, pend
             ) : (
               <>
                 {usageRow("AI actions (scan, help me order, explain)", usage.ai)}
-                {usageRow("Near me / Google discovery", usage.places)}
+                {usageRow("Google searches (Near me, Find on Google)", usage.places)}
+                {/* #73.2 + Chris by card 2026-12-06 (server 0.185.0): what counts, said once, so an empty search that
+                    counted, or a place opened for free, isn't a surprise. Only searches use the allowance. */}
+                <div className="tiny faint" style={{margin:"-4px 0 10px"}}>
+                  Each new search counts, even one that finds nothing. Repeating a recent search, opening a place and seeing its photos don't count.
+                </div>
                 <div className="tiny faint" style={{marginTop:2}}>
                   {IS_NATIVE
-                    ? "Free includes " + usage.ai.cap + " AI actions and " + usage.places.cap + " discovery searches. Dish photos and everything else stay free."
-                    : "Free includes " + usage.ai.cap + " AI actions and " + usage.places.cap + " discovery searches. Dish photos and everything else stay free. Pro: plenty for every meal, with a monthly allowance that resets on the 1st."}
+                    ? "Free includes " + usage.ai.cap + " AI actions and " + usage.places.cap + " Google searches. Dish photos and everything else stay free."
+                    : "Free includes " + usage.ai.cap + " AI actions and " + usage.places.cap + " Google searches. Dish photos and everything else stay free. Pro: plenty for every meal, with a monthly allowance that resets on the 1st."}
                 </div>
               </>
             )}
@@ -45289,7 +45488,7 @@ function SettingsView({config, profile, onProfileChange, onOpenConnections, pend
             Check for updates
           </button>
         )}
-        {updMsg && <span className="tiny faint">{updMsg}</span>}
+        {updMsg && <span className="tiny upd-msg" role="status" style={{color:"var(--text-dim)"}}>{updMsg}</span>}
       </div>
 
       <div className="card" style={{marginTop:12}}>

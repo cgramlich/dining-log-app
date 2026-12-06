@@ -223,7 +223,7 @@ bite, Date night, Cheap eats, Treat myself, or Try something new - and it picks
 with that in mind. Not feeling the pick? Tap **Pick again**. (This is the
 nearby-spots version of the "Can't decide?" spinner further down. That spinner
 can build its wheel from your SAVED places - or, with "Discover nearby" on,
-from spots around you, which uses the same Near me discovery allowance.)
+from spots around you, which uses the same Google searches as Near me.)
 
 Near me is the one place in the app that reaches out to find somewhere new -
 everything else stays your own private record.
