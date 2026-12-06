@@ -2787,7 +2787,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.638.0";
+const APP_VERSION   = "1.639.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -4673,7 +4673,7 @@ it can open that menu page.
 
 Stuck on where to eat? From Home, tap **Looking for somewhere to eat?** and
 choose **Can't decide?** Pick
-up to eight places for the wheel. Your favorites are ticked to start, and you
+up to eight places for the wheel. Your loved places are ticked to start, and you
 can search to add or remove any others. Then tap **Spin**. The wheel is a
 ship's helm: tap **Spin** to set it turning, then tap **Stop** whenever you're
 ready and it coasts to rest on one of your places, dimming the rest. You get its
@@ -11300,7 +11300,8 @@ function WineProfileView({ book, cfg, onSaveProfile, onOpenWine, onNewWine, onBa
               </div>
               {/* #97.12 (audit, 2026-12): "Anything else you like" was saved and shown on Edit, never here. Its own
                   line, like Not for you: free text, so not a chip. */}
-              {book.profile.likesMore ? <div className="tiny faint" style={{marginTop:8}}>You also like: {book.profile.likesMore}</div> : null}
+              {/* Batch C (Media): "also" needs something above it to follow; with no chips it stands alone as "You like". */}
+              {book.profile.likesMore ? <div className="tiny faint" style={{marginTop:8}}>{wineProfileChips(book.profile).length ? "You also like: " : "You like: "}{book.profile.likesMore}</div> : null}
               {book.profile.dislikes ? <div className="tiny faint" style={{marginTop:8}}>Not for you: {book.profile.dislikes}</div> : null}
             </div>
             <button className="btn primary" style={{width:"100%", marginBottom:16}} onClick={onNewWine}>
@@ -13434,7 +13435,7 @@ function FindPlaceView({ cfg, restaurants, visits, onOpenRestaurant, onCreateRes
                   what it holds, the words its own filter chip ("Not visited") and a place page use. Road not
                   taken: counting every unvisited place as Want to try (a product change; see NOTES). */}
               <div className="small" style={{fontWeight:600}}>Not visited yet</div>
-              <div className="tiny faint">You've saved {unvisited.length} place{unvisited.length===1?"":"s"} you haven't been to yet.</div>
+              <div className="tiny faint" style={{textWrap:"pretty"}}>You've saved {unvisited.length} place{unvisited.length===1?"":"s"} you haven't been to yet.</div>
             </div>
             <span className="tiny" style={{color:"var(--accent)", fontWeight:600, flex:"none"}}>Browse ›</span>
           </div>
@@ -17339,7 +17340,7 @@ function App({openShare}){
               RATING_PARTS.forEach(p => { clear[p.key] = 0; });
               commit({ visits:next, restaurants: restaurants.map(r => r.id === rid ? Object.assign({}, r, clear) : r) },
                 ["visits","restaurants"]);
-              setOverlay(overlay.returnTo || null); flash("Visit removed. Its rating went with it.");
+              setOverlay(overlay.returnTo || null); flash("Visit removed. The place has no rating now.");  // Batch C (Media): say the news, the place is unrated
             } else {
               commit({ visits:next }, ["visits"]);
               setOverlay(overlay.returnTo || null); flash("Visit removed");
@@ -18281,7 +18282,7 @@ function VisitSplit({split, cfg, receipt, onSeeItemized, merchant, date}){
     if (!handle){
       const entered = window.prompt("Venmo @username for " + name + "?\n(Leave blank to pick them inside Venmo.)", "");
       if (entered === null) return;
-      handle = (entered || "").trim().replace(/^@/, "");
+      handle = cleanVenmoHandle(entered);
       if (handle) saveVenmoHandle(name, handle);
     }
     const note = "Your share" + (merchant ? " at " + merchant : "") + (date ? " on " + fmtDate(date) : "");
@@ -26079,10 +26080,17 @@ function hydrateVenmoHandles(fromMeta){
 }
 function registerVenmoPersist(fn){ _persistVenmoHandles = fn; }
 function getVenmoHandle(name){ return loadVenmoHandles()[_venmoKey(name)] || ""; }
+// 1.639.0 (Batch C, follow-up to #97.14): the split screens' "Venmo @username" prompt saved what was typed,
+// spaces and all, so the request link opened the wrong person or none. One cleaner for every way in: a leading @
+// is fine, anything Venmo doesn't allow is dropped, at most 30 characters (the profile's Venmo box does the same,
+// with a line saying what it dropped; a browser prompt can't show one).
+function cleanVenmoHandle(h){
+  return String(h || "").trim().replace(/^@/, "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 30);
+}
 function saveVenmoHandle(name, handle){
   const k = _venmoKey(name);
   if (!k) return;
-  const h = (handle || "").trim().replace(/^@/, "");
+  const h = cleanVenmoHandle(handle);
   const m = Object.assign({}, loadVenmoHandles());
   if (h) m[k] = h; else delete m[k];
   _venmoCache = m;
@@ -27241,7 +27249,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
     if (!handle){
       const entered = window.prompt("Venmo @username for " + name + "?\n(Leave blank to pick them inside Venmo.)", "");
       if (entered === null) return;                       // cancelled
-      handle = (entered || "").trim().replace(/^@/, "");
+      handle = cleanVenmoHandle(entered);
       if (handle) saveVenmoHandle(name, handle);
     }
     const r = (restaurants || []).find(x => x.id === (presetRestId || saveRest));
@@ -29120,7 +29128,9 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
                   {pickBusy ? (
                     <div className="nm-pick-wait" role="status" style={{marginBottom:10}}>
                       <div className="tiny faint" style={{marginBottom:4}}>
-                        Can't decide? Try{pickMood ? " · " + ((NEARME_MOODS.find(x=>x.key===pickMood)||{}).label || "") : ""}
+                        {/* Batch C (Media): while picking there is no name under it yet, so "Try" had nothing to
+                            point at. The answer's own label below keeps "Try", with the name under it. */}
+                        Can't decide?{pickMood ? " · " + ((NEARME_MOODS.find(x=>x.key===pickMood)||{}).label || "") : ""}
                       </div>
                       <div className="row small" style={{gap:8, alignItems:"center"}}>
                         <span className="spin" />
@@ -29751,8 +29761,9 @@ function SpinPicker({restaurants, cfg, onStartVote, onOpenRestaurant, onAddPlace
             {srcMode === "saved" ? (
             <React.Fragment>
             <div className="tiny faint" style={{margin:"2px 2px 10px"}}>
-              Pick up to 8 places for the wheel, then spin. Your favorites are
-              ticked to start - add or remove any you like.
+              {/* Batch C (Media): "Loved", the word the rest of the app uses for the heart; no spaced hyphen. */}
+              Pick up to 8 places for the wheel, then spin. Your loved places are
+              ticked to start. Add or remove any you like.
             </div>
             <div style={{marginBottom:10}}>
               <SearchBar placeholder="Search your places" value={q} onChange={setQ} />
@@ -29762,7 +29773,7 @@ function SpinPicker({restaurants, cfg, onStartVote, onOpenRestaurant, onAddPlace
             <div className="row" style={{gap:8, marginBottom:10, flexWrap:"wrap", alignItems:"center"}}>
               <button style={spchip(favOnly)} onClick={()=> setFavOnly(f => !f)}>
                 {/* Batch B: the loved mark is the heart (filled on, outline off), not the rating star. */}
-                {favOnly ? "\u2665 Favorites" : "\u2661 Favorites"}
+                {favOnly ? "\u2665 Loved" : "\u2661 Loved"}
               </button>
               {cityOptions.length > 1 ? (
                 <select className="input" value={cityFilter}
@@ -29783,7 +29794,8 @@ function SpinPicker({restaurants, cfg, onStartVote, onOpenRestaurant, onAddPlace
               {anyFilter ? (
                 <button className="btn ghost sm" style={{flex:"none"}}
                   onClick={()=>{ setFavOnly(false); setCityFilter(""); setCuisFilter(""); }}>
-                  Clear
+                  {/* Batch C (Media): two "Clear" buttons with different jobs sat one above the other. */}
+                  Clear filters
                 </button>
               ) : null}
             </div>
@@ -29800,7 +29812,7 @@ function SpinPicker({restaurants, cfg, onStartVote, onOpenRestaurant, onAddPlace
                   Want to try ({wantToTry.length})
                 </button>
               ) : null}
-              <button className="btn ghost sm" onClick={clearAll}>Clear</button>
+              <button className="btn ghost sm" onClick={clearAll}>Untick all</button>
               <span className="spin-count">{count}/8 on the wheel</span>
             </div>
             {places.length === 0 ? (
@@ -30688,7 +30700,7 @@ function PeopleTag({ value, onChange, roster }){
             if (e.key === "Enter"){ e.preventDefault(); addFree(); }
             else if (e.key === "Escape"){ e.preventDefault(); setOpen(false); }
           }} />
-        <button className="btn" style={{width:"auto", padding:"0 16px"}} onClick={addFree}>Add</button>
+        <button className="btn" style={{width:"auto", padding:"0 16px", flex:"none", whiteSpace:"nowrap"}} onClick={addFree}>Add person</button>
       </div>
       {/* The names sit IN the page, under the box, and push what is below them
           down; leaving the box closes them. They used to float over the page,
@@ -30854,6 +30866,11 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
     pendingDishPicFor.current = null;
     if (e.target) e.target.value = "";
     if (!files.length || !name) return;
+    // 1.639.0 (Batch C, follow-up to #70.7): the same check as Add photo, before anything is resized.
+    const pics = files.filter(isPhotoFile);
+    if (!pics.length){ toast(NOT_A_PHOTO_MSG); return; }
+    if (pics.length < files.length) toast(skippedFilesNote(files.length - pics.length).trim());
+    files.splice(0, files.length, ...pics);
     const key = name.trim().toLowerCase();
     const room = Math.max(0, MAX_DISH_PHOTOS - dishPicsFor(name).length);
     if (!room) return;
@@ -31573,8 +31590,13 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
     await ingestVisitPhotoFiles(files);
   }
 
-  async function ingestVisitPhotoFiles(files){
-    if (!files.length) return;
+  async function ingestVisitPhotoFiles(picked){
+    if (!picked.length) return;
+    // 1.639.0 (Batch C, follow-up to #70.7): a file that isn't a picture says so, as Add photo does, before any
+    // resize or upload. Native camera picks are always JPEGs made from data URLs, so they pass.
+    const files = picked.filter(isPhotoFile);
+    if (!files.length){ toast(NOT_A_PHOTO_MSG); return; }
+    if (files.length < picked.length) toast(skippedFilesNote(picked.length - files.length).trim());
     // cap how many we can accept right now based on remaining slots
     const room  = Math.max(0, MAX_PHOTOS - photoSlots.length);
     const take  = files.slice(0, room);
@@ -42093,10 +42115,11 @@ function ProfileCard({config, onProfileChange}){
                     const clean = kept.slice(0, 30);
                     const what = [];
                     if (/\s/.test(gone)) what.push("spaces");
-                    const marks = Array.from(new Set(gone.replace(/\s/g, "").split(""))).join(" ");
-                    if (marks) what.push(marks);
+                    // Batch C (Media): each mark is its own list item ("spaces, ( and )"); "( )" read as empty brackets.
+                    Array.from(new Set(gone.replace(/\s/g, "").split(""))).forEach(m => what.push(m));
+                    const listed = what.length > 1 ? what.slice(0, -1).join(", ") + " and " + what[what.length - 1] : what.join("");
                     const parts = [];
-                    if (what.length) parts.push("Left out " + what.join(" and ") + ". Venmo usernames use only letters, numbers, dashes and underscores.");
+                    if (what.length) parts.push("Left out " + listed + ". Venmo usernames use only letters, numbers, dashes and underscores.");
                     if (kept.length > 30) parts.push("Venmo usernames are at most 30 characters.");
                     setMyVenmo(clean);
                     setVenmoNote(parts.length && clean ? "Saves as @" + clean + ". " + parts.join(" ") : parts.join(" "));
@@ -43903,8 +43926,16 @@ function ReplyThread({cfg, thread, toUserId, toName, subject, canReact, onChange
   // empties the box and shows them in the conversation as "Sending", and they go one after another in the order
   // typed. One that fails stays, marked "Not sent", with Try again and Remove: a tap is never lost. Closing the
   // sheet does not stop them. Road not taken: one at a time behind a greyed button, which is what dropped the tap.
-  const [queued, setQueued] = useState([]);           // [{key, body, failed}] on their way, or failed
+  const [queued, setQueuedState] = useState([]);      // [{key, body, failed, held}] on their way, failed or waiting
   const chain = useRef(Promise.resolve());
+  // 1.639.0 (Batch C, Media): "one", "two" (failed once, then Try again) and "three" read one, three, two, because
+  // "three" went while "two" waited for its retry. RULE: after a failure, the replies typed after it WAIT ("Waiting")
+  // until the failed one is sent or removed, then go in the order typed. Road not taken: sending the later ones and
+  // re-sorting by the time typed (the server stamps the time it receives, and the other phone would still see them
+  // out of order). queueRef mirrors the state so the send chain reads the current queue, not a stale render's.
+  const queueRef = useRef([]);
+  const holding  = useRef(false);
+  const setQueued = (fn) => { queueRef.current = fn(queueRef.current); setQueuedState(queueRef.current); };
   const base = (thread && thread.messages) || [];
   const msgs = base.concat(sentNow.filter(x => !base.some(b => b.id === x.id)));
   const tid = thread && thread.thread;
@@ -43922,6 +43953,10 @@ function ReplyThread({cfg, thread, toUserId, toName, subject, canReact, onChange
   const shown = folded ? msgs.slice(-tail) : msgs;
   function deliver(item){
     chain.current = chain.current.then(async ()=>{
+      if (holding.current){
+        setQueued(q => q.map(x => x.key === item.key ? Object.assign({}, x, { held: true }) : x));
+        return;
+      }
       try {
         const d = await sendReply(cfg, { to_user_id: toUserId, subject_kind: subject.kind,
           subject_key: subject.key, subject_title: subject.title, reaction: null, body: item.body });
@@ -43931,10 +43966,18 @@ function ReplyThread({cfg, thread, toUserId, toName, subject, canReact, onChange
         if (onChanged) onChanged();
       } catch(e){
         logMsg("ERROR", "reply send failed: " + (e && e.message));
+        holding.current = true;
         setQueued(q => q.map(x => x.key === item.key ? Object.assign({}, x, { failed: true }) : x));
         setErr((e && e.message) || "Could not send that. Try again.");
       }
     });
+  }
+  // The failed reply is sent or removed: the ones waiting behind it go, in the order typed.
+  function releaseHeld(){
+    holding.current = false;
+    const waiting = queueRef.current.filter(x => x.held);
+    setQueued(q => q.map(x => x.held ? Object.assign({}, x, { held: false }) : x));
+    waiting.forEach(deliver);
   }
   // The Send button and Enter: never waits on an earlier send.
   function send(){
@@ -43947,10 +43990,15 @@ function ReplyThread({cfg, thread, toUserId, toName, subject, canReact, onChange
   }
   function retry(item){
     setErr("");
+    holding.current = false;
     setQueued(q => q.map(x => x.key === item.key ? Object.assign({}, x, { failed: false }) : x));
     deliver(item);
+    releaseHeld();
   }
-  function drop(item){ setQueued(q => q.filter(x => x.key !== item.key)); }
+  function drop(item){
+    setQueued(q => q.filter(x => x.key !== item.key));
+    if (item.failed && !queueRef.current.some(x => x.failed)) releaseHeld();
+  }
   // A reaction chip is used once, so it keeps a short wait of its own and never holds up typed replies.
   async function react(id){
     if (reacting || reacted[id]) return;
@@ -44002,7 +44050,7 @@ function ReplyThread({cfg, thread, toUserId, toName, subject, canReact, onChange
                     <button type="button" style={linkBtn} onClick={()=> retry(q)}>Try again</button>{" \u00b7 "}
                     <button type="button" style={linkBtn} onClick={()=> drop(q)}>Remove</button>
                   </span>
-                ) : <span>{"You \u00b7 Sending\u2026"}</span>}
+                ) : <span>{q.held ? "You \u00b7 Waiting for the one above" : "You \u00b7 Sending\u2026"}</span>}
               </div>
             </div>
           ))}

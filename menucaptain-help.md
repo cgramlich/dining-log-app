@@ -1135,7 +1135,7 @@ it can open that menu page.
 
 Stuck on where to eat? From Home, tap **Looking for somewhere to eat?** and
 choose **Can't decide?** Pick
-up to eight places for the wheel. Your favorites are ticked to start, and you
+up to eight places for the wheel. Your loved places are ticked to start, and you
 can search to add or remove any others. Then tap **Spin**. The wheel is a
 ship's helm: tap **Spin** to set it turning, then tap **Stop** whenever you're
 ready and it coasts to rest on one of your places, dimming the rest. You get its
