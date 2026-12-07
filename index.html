@@ -2828,7 +2828,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.644.0";
+const APP_VERSION   = "1.645.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -3853,6 +3853,8 @@ like "medium rare".
 you're logging or editing a visit, it comes back the next time you open the app
 (within six hours) with what you'd typed, and a line saying so. Tap **Start
 over** for a blank form. Photos that hadn't finished adding need adding again.
+In a browser with the app open in two tabs, closing a visit in one tab doesn't throw away
+the other tab's unsaved visit.
 Your phone's **Back** button closes the screen you're on. On a visit you've
 typed into, it first asks **Leave without saving?**, and **Keep editing** takes
 you back to it.
@@ -30911,8 +30913,33 @@ function loadVisitDraft(){
     return d;
   } catch(e){ return null; }
 }
-function saveVisitDraft(d){ try { localStorage.setItem(VISIT_DRAFT_KEY, JSON.stringify(d)); } catch(e){} }
-function clearVisitDraft(){ try { localStorage.removeItem(VISIT_DRAFT_KEY); } catch(e){} }
+/* 1.645.0 (Batch I, from the live #63 test): the draft is one slot per browser, so with two tabs open a visit form
+   closing in one tab cleared the other tab's unsaved work, and a reload in one reopened the other's as "where you left
+   off". Each draft now carries the tab that wrote it (an id in sessionStorage, which survives that tab's reloads but
+   not a new tab or a relaunched Home Screen app). A closing form clears only its own draft or the one it reopened,
+   and a draft from another tab or an earlier launch says "from earlier". Road not taken: one slot per visit, which
+   changes what #66's six-hour recovery promises and is more than two tabs on one visit need. */
+function visitDraftTab(){
+  try {
+    let t = sessionStorage.getItem("mc_tab_id");
+    if (!t){ t = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); sessionStorage.setItem("mc_tab_id", t); }
+    return t;
+  } catch(e){ return ""; }
+}
+function saveVisitDraft(d){ try { localStorage.setItem(VISIT_DRAFT_KEY, JSON.stringify({ ...d, tab: visitDraftTab() })); } catch(e){} }
+// No argument: clear whatever is there (the person chose to, or the visit is gone). With {openedAt}: a form closing
+// clears the draft only if this tab wrote it, it has no tab (older versions), or it is the one this form reopened.
+function clearVisitDraft(only){
+  try {
+    if (only){
+      const d = JSON.parse(localStorage.getItem(VISIT_DRAFT_KEY) || "null");
+      if (d && d.tab && d.tab !== visitDraftTab() && !(only.openedAt && d.at === only.openedAt)) return;
+    }
+    localStorage.removeItem(VISIT_DRAFT_KEY);
+  } catch(e){}
+}
+// A draft another tab (or an earlier launch) wrote, rather than this tab before a reload.
+function visitDraftFromElsewhere(d){ return !!(d && d.tab && d.tab !== visitDraftTab()); }
 
 // The clash sheet's words for a visit's fields (1.632.0, #63; Media's check). VC_LABELS heads each box, VC_PHRASES
 // reads in the sentence ("You both changed the notes and the date."). Every field the sentence names gets a box with
@@ -31468,14 +31495,15 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
   useEffect(()=>{
     if (draftOpenedAs.current === null){ draftOpenedAs.current = draftJSON; return; }
     if (saving) return;
-    if (draftJSON === draftOpenedAs.current && !D){ clearVisitDraft(); return; }
+    if (draftJSON === draftOpenedAs.current && !D){ clearVisitDraft({ openedAt: null }); return; }
     const t = setTimeout(()=> saveVisitDraft({ at: Date.now(), meta: draftMeta || null, form: draftForm,
       photosPending: draftPending }), 300);
     return ()=> clearTimeout(t);
   // eslint-disable-next-line
   }, [draftJSON, saving]);
-  // However the form closes, the draft goes with it. A reload runs no cleanup, so a reload keeps it.
-  useEffect(()=> ()=> clearVisitDraft(), []);
+  // However the form closes, the draft goes with it. A reload runs no cleanup, so a reload keeps it. Only this tab's
+  // draft, or the one this form reopened (1.645.0): another tab's unsaved visit stays.
+  useEffect(()=> ()=> clearVisitDraft({ openedAt: draft ? draft.at : null }), []);
   // #62: Back with something typed asks first, rather than throwing the visit away like Cancel would.
   const [leaveAsk, setLeaveAsk] = useState(false);
   const dirtyRef = useRef(false);
@@ -32330,7 +32358,11 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
       </div>
       {D ? (
         <div className="vd-back" role="status">
-          <span>Picked up where you left off. This visit isn't saved yet.
+          {/* 1.645.0 (Media's Batch I note): on Edit visit the visit IS saved, only the changes aren't, so it says changes.
+              "From earlier" when another tab or an earlier launch wrote the draft (visitDraftFromElsewhere). */}
+          <span>{existing
+              ? (visitDraftFromElsewhere(draft) ? "Picked up changes you hadn't saved yet." : "Picked up where you left off. Your changes aren't saved yet.")
+              : (visitDraftFromElsewhere(draft) ? "Picked up a visit you started earlier. It isn't saved yet." : "Picked up where you left off. This visit isn't saved yet.")}
             {draft && draft.photosPending ? " Photos you'd added weren't kept, so add them again." : ""}</span>
           {onStartOver ? <button type="button" className="vd-over" onClick={onStartOver}>Start over</button> : null}
         </div>
@@ -38362,7 +38394,10 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
             </div>
             ) : null}
 
-            {code ? (
+            {/* 1.645.0 (Batch I, Media's note on 1.644.0): not until the order has loaded. With data still null after a
+                reload, an already-placed order showed "Placed the order?" with Mark as placed, and a tap there placed it
+                again and sent everyone the placed notice a second time. */}
+            {code && data ? (
               <div className="card">
                 <div className="between">
                   <div style={{minWidth:0}}>
