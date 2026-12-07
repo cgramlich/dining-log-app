@@ -1,6 +1,6 @@
 # MenuCaptain User Guide
 
-*Updated December 6, 2026*
+*Updated December 7, 2026*
 
 MenuCaptain is your private notebook for eating out. You log the places you go,
 scan their menus, remember which dishes you loved, and, if you want, get a
@@ -907,7 +907,8 @@ appears in **Sharing**, under **Shared with you**, with a banner on Home so you
 never miss it. **Sharing** is on the **You** tab and under the **+** button; it
 also holds your **Replies** and everything you have **Sent**. Something you have opened
 reads **Seen**; once you reply to it (a reaction counts) or save it, it clears itself,
-and the conversation stays under Replies. Photos in anything you share stay viewable
+and the conversation stays under Replies. To keep something without opening it first, tap **Log my visit** under
+a shared visit (Log a visit opens, filled in) or **Save place** under a shared place. Photos in anything you share stay viewable
 for as long as you keep them; delete one and it goes from the shared page too.
 
 **What a visit link shows.** When you share a visit as a link, **On the link** shows every photo the link will
@@ -1188,6 +1189,14 @@ people sharing one phone? After the first order is in, **Add someone else's orde
 person their own order, and the phone remembers it so they can change it later. If the phone opens the link again,
 it first asks **Is this you, Taylor?**, and **No, add my own** starts a separate order, so nobody's order is replaced. To enter an order for someone yourself,
 tap **Order for them** beside their name on your screen.
+
+**Pictures and what you had before.** Dishes on the link show the restaurant's photo or a food drawing when there
+is one; for the rest, **See what this looks like** shows similar dishes from the web. At the top, **Loved · Last
+time · Not again** shows what that person had here before: from their own log if they're signed in to MenuCaptain,
+otherwise from what that phone ordered through earlier links. Once you mark the order placed, guests without the
+app can tap **Loved** or **Not again** beside each dish they ordered, so next time they remember. That history is
+kept for a year on our side, tied only to their phone, never shown to you as host, and **Clear my history** on the
+link removes it. If they later join MenuCaptain on that phone, it comes into their log.
 
 **Ordering for yourself too?** Tap **Add my own order** on your screen. Marked dishes ordered tonight? They're
 ticked for you in your own order. Untick any that were for someone else.
