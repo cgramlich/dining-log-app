@@ -2828,11 +2828,21 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.645.0";
+const APP_VERSION   = "1.646.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
 const IS_NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+// In-app purchase in the store build (1.646.0, launch step 5). Apple and Google require their own payment for
+// Pro bought inside the app, so the store build sells Pro through RevenueCat (one SDK for both stores) and the
+// web keeps Stripe. RevenueCat tells the server through its webhook, and the server stays the only judge of Pro.
+// RULE: only RevenueCat PUBLIC SDK keys (they start "appl_" and "goog_") may ever go here. They are made to ship
+// inside apps, but this repo is public, so nothing else (no secret key, no webhook value) is ever written here.
+// RULE: an empty key means the store build shows NO purchase buttons, exactly as before 1.646.0. Fill a key in
+// only when that store's products, the webhook and the server table are all live.
+const RC_PUBLIC_KEY_IOS     = "";
+const RC_PUBLIC_KEY_ANDROID = "";
+const RC_ENTITLEMENT = "pro";   // the RevenueCat entitlement both products unlock (server checks the same name)
 // RULE (1.587.0): a link handed to OTHER people always points at the public site. Inside the store
 // app the page's own address is capacitor://localhost, which exists only on that one phone: Chris
 // found a group-order link reading "capacitor://localhost/?g=..." that did nothing (2026-11-08).
@@ -3453,7 +3463,7 @@ function signOutHard(){
       navigator.serviceWorker.controller.postMessage({ type:"clearCache" });
     }
   } catch(e){}
-  location.reload();
+  reloadAfterStoreSignOut();   // 1.646.0: store build tells RevenueCat first; elsewhere a plain reload
 }
 
 async function doRefresh(cfg){
@@ -5104,7 +5114,17 @@ generous monthly allowance that normal use will not reach, so scan menus and
 estimate plates freely. The Plan card simply says **Plenty left this month**; only if you get close does it say
 when your allowance resets (the 1st of each month).
 
-${IS_NATIVE ? "" : `**Have a code?** If you were given a friends & family code, enter it on the
+${IS_NATIVE ? (storeIapOn() ? `**Going Pro in the app.** The Plan card in Settings shows Pro's yearly and
+monthly prices from the App Store or Google Play. Tap one, then confirm with the store. Pro starts as soon as
+the store says yes, which can take a minute to show on the card.
+
+**Restore purchases**, on the same card, brings Pro back on a new phone or after you reinstall the app. Use
+the same store account you bought it with.
+
+To switch plans or cancel, tap **Manage subscription** on the Plan card. It opens the store's own
+subscription page. If you cancel, Pro keeps working until the end of the period you paid for.
+
+` : "") : `**Have a code?** If you were given a friends & family code, enter it on the
 Plan card in Settings ("Have a code?") and your account flips to Pro through
 the date shown, with no payment needed.
 
@@ -5183,7 +5203,7 @@ email when it arrives. Or email **support@menucaptain.com**.
   folder. If it still doesn't come, the email on the account may have a typo from
   sign-up. Reach out at the support address and we'll help sort it out.
 - **An AI feature says you've reached your limit.** Open the Plan card in
-  Settings. Free accounts include a set number of AI uses${IS_NATIVE ? "" : ", and upgrading to Pro removes the everyday limit"}. Everything that is not AI keeps working
+  Settings. Free accounts include a set number of AI uses${IS_NATIVE ? (storeIapOn() ? ", and Pro, from the same card, removes the everyday limit" : "") : ", and upgrading to Pro removes the everyday limit"}. Everything that is not AI keeps working
   regardless.
 - **A photo is slow to appear or won't load.** Photos load from your account
   the first time you view them, so the very first view can be slow; it is
@@ -5988,6 +6008,82 @@ function capPlugins(){
   return (typeof window !== "undefined" && window.Capacitor && window.Capacitor.Plugins) || {};
 }
 function hasNative(name){ return !!capPlugins()[name]; }
+
+/* ---- store purchases (RevenueCat, 1.646.0) -----------------------------
+   The Purchases plugin is native code; Capacitor puts it on window.Capacitor.Plugins at page start, so it is
+   read like every other plugin here. Nothing below runs on the web: storeIapOn() is false there (no Capacitor),
+   which keeps the web build exactly as it was. */
+function storePlatform(){
+  try { return (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || ""; }
+  catch(e){ return ""; }
+}
+function rcPublicKey(){
+  const p = storePlatform();
+  return p === "ios" ? RC_PUBLIC_KEY_IOS : (p === "android" ? RC_PUBLIC_KEY_ANDROID : "");
+}
+function storeIapOn(){ return IS_NATIVE && !!rcPublicKey() && !!capPlugins().Purchases; }
+function storeName(){ return storePlatform() === "android" ? "Google Play" : "the App Store"; }
+function storeAccountName(){ return storePlatform() === "android" ? "Google Play account" : "Apple Account"; }
+function rcErrText(e){ return (e && (e.message || e.errorMessage)) || String(e || "unknown error"); }
+// The plugin rejects a cancelled purchase with code "1" (PURCHASE_CANCELLED) and userCancelled set. A cancel is
+// the person changing their mind, never an error to show them.
+function rcCancelled(e){
+  return !!(e && (String(e.code) === "1" || e.userCancelled || (e.data && e.data.userCancelled)));
+}
+function rcHasPro(customerInfo){
+  return !!(customerInfo && customerInfo.entitlements && customerInfo.entitlements.active &&
+            customerInfo.entitlements.active[RC_ENTITLEMENT]);
+}
+
+// RULE: RevenueCat's user id is the Supabase user id, so the webhook can find the account. The SDK is set up
+// only once someone is signed in, and always with that id. Road not taken: setting it up anonymously at launch.
+// That makes "$RCAnonymousID" users, whose purchases the server ignores until a logIn merges them.
+let _rcUser  = null;   // the user id RevenueCat has now, in this page
+let _rcSetup = null;   // one shared promise, so a burst of callers set it up once
+function rcEnsureUser(userId){
+  if (!storeIapOn() || !userId) return Promise.resolve(false);
+  if (_rcUser === userId) return Promise.resolve(true);
+  if (_rcSetup) return _rcSetup.then(()=> rcEnsureUser(userId));
+  const Purch = capPlugins().Purchases;
+  _rcSetup = (async ()=>{
+    try {
+      // A page reload keeps the native SDK set up, so ask first. Set up again only when it is not.
+      const st = await Purch.isConfigured().catch(()=> ({ isConfigured:false }));
+      if (st && st.isConfigured) await Purch.logIn({ appUserID: userId });
+      else await Purch.configure({ apiKey: rcPublicKey(), appUserID: userId });
+      _rcUser = userId;
+      logMsg("IAP", "Store purchases ready");
+    } catch(e){
+      logMsg("IAP", "Store purchases could not start: " + rcErrText(e));
+    }
+  })().finally(()=>{ _rcSetup = null; });
+  return _rcSetup.then(()=> _rcUser === userId);
+}
+// Sign-out: tell RevenueCat first so the next person on this phone starts clean. Best effort with a short
+// limit: a slow store must never hold sign-out. Then reload, as sign-out always did.
+function reloadAfterStoreSignOut(){
+  if (!(storeIapOn() && _rcUser)){ location.reload(); return; }
+  const done = ()=> location.reload();
+  Promise.race([
+    capPlugins().Purchases.logOut().catch(e=> logMsg("IAP", "Store sign-out skipped: " + rcErrText(e))),
+    new Promise(r=> setTimeout(r, 1500)),
+  ]).then(done, done);
+  _rcUser = null;
+}
+// The store's own subscription page. RevenueCat gives the right link for this person when it can. If not,
+// each store's general subscriptions page does the same job.
+async function openStoreSubscriptions(){
+  let url = "";
+  try {
+    const r = await capPlugins().Purchases.getCustomerInfo();
+    url = (r && r.customerInfo && r.customerInfo.managementURL) || "";
+  } catch(e){ logMsg("IAP", "No management link from the store: " + rcErrText(e)); }
+  if (!url) url = storePlatform() === "android"
+    ? "https://play.google.com/store/account/subscriptions"
+    : "https://apps.apple.com/account/subscriptions";
+  logMsg("IAP", "Opening the store's subscription page");
+  window.open(url, "_blank");
+}
 
 /* A light tap on a real decision. Silent everywhere else. */
 async function buzz(style){
@@ -13981,6 +14077,9 @@ function App({openShare}){
   const [config, setConfig]     = useState(() => loadConfig());
   // 1.610.0: the live group order banner's store follows who is signed in.
   useEffect(()=> { liveGoSetCfg(configComplete(config) ? config : null); }, [config]);
+  // 1.646.0: the store build sets up RevenueCat with the Supabase user id as soon as someone is signed in
+  // (at launch, or right after sign-in). A no-op on the web and while the store keys are empty.
+  useEffect(()=> { if (config && config.userId) rcEnsureUser(config.userId); }, [config && config.userId]);
   // The new look's preview (1.593.1): App draws again when the switch, colourway or mode changes,
   // because a few screens are built differently in the new look (see isNewLook).
   const [, setLookTick] = useState(0);
@@ -42210,8 +42309,21 @@ function HelpView({onClose, onHome}){
   );
 }
 
+// What Pro gives. Shared by the web card and the store card so the two never drift.
+const PRO_PERKS = [
+  "Plenty of menu scans, calorie estimates & ordering help",
+  "Near me: discover places around you",
+  "Expense reports: turn a check into a clean PDF",
+];
+
 function ProCard({config}){
   const [bill,setBill] = useState(null);   // /api/billing/status payload
+  // 1.646.0 store build: the store's packages and prices (null = loading, false = could not load).
+  const [offer,setOffer]       = useState(null);
+  const [offerTick,setOfferTick] = useState(0);
+  const [storeMsg,setStoreMsg] = useState("");
+  const aliveRef = useRef(true);
+  useEffect(()=> ()=>{ aliveRef.current = false; }, []);
   const [busy,setBusy] = useState("");     // which button is working
   const [err,setErr]   = useState("");
   const [loadErr,setLoadErr]   = useState(false);  // status fetch failed -> show Try again, not a forever-spinner
@@ -42276,6 +42388,93 @@ function ProCard({config}){
     // eslint-disable-next-line
   },[loadTick]);
 
+  // 1.646.0: load the store's prices. RULE: prices always come from the store (they differ by country and
+  // currency), never from this file. Road not taken: written-in $3.99/$29.99, which would be wrong abroad.
+  useEffect(()=>{
+    if (!storeIapOn()) return;
+    let alive = true;
+    setOffer(null);
+    (async ()=>{
+      try {
+        if (!(await rcEnsureUser(config.userId))) throw new Error("store not ready");
+        const o = await capPlugins().Purchases.getOfferings();
+        const cur = o && o.current;
+        const pkgs = (cur && cur.availablePackages) || [];
+        const pick = (slot, type)=> (cur && cur[slot]) || pkgs.find(p=> p && p.packageType === type) || null;
+        const annual = pick("annual", "ANNUAL"), monthly = pick("monthly", "MONTHLY");
+        if (!annual && !monthly) throw new Error("no packages in the current offering");
+        if (alive) setOffer({ annual, monthly });
+      } catch(e){
+        logMsg("IAP", "Store prices did not load: " + rcErrText(e));
+        if (alive) setOffer(false);
+      }
+    })();
+    return ()=>{ alive = false; };
+    // eslint-disable-next-line
+  },[offerTick]);
+
+  // After a purchase or restore the store has said yes, but Pro is the SERVER's call (the webhook writes it).
+  // Ask the server every 2 seconds for up to 20 seconds, so the card and the app's gates flip together.
+  async function waitForServerPro(){
+    const until = Date.now() + 20000;
+    while (Date.now() < until && aliveRef.current){
+      try {
+        const d = await fetchBillingStatus(config);
+        if (aliveRef.current) setBill(d);
+        if (d && d.tier === "pro"){
+          try { window.dispatchEvent(new Event("mc-plan-changed")); } catch(e){}
+          return true;
+        }
+      } catch(e){ logMsg("IAP", "Plan check failed: " + rcErrText(e)); }
+      await new Promise(r=> setTimeout(r, 2000));
+    }
+    try { window.dispatchEvent(new Event("mc-plan-changed")); } catch(e){}
+    return false;
+  }
+
+  async function storeBuy(slot){
+    const pkg = offer && offer[slot];
+    if (!pkg || busy) return;
+    setErr(""); setStoreMsg(""); setBusy(slot);
+    logMsg("IAP", "Starting store purchase: " + slot);
+    try {
+      if (!(await rcEnsureUser(config.userId))) throw new Error("The store is not ready. Try again.");
+      const r = await capPlugins().Purchases.purchasePackage({ aPackage: pkg });
+      logMsg("IAP", "Store purchase done: " + slot);
+      if (!rcHasPro(r && r.customerInfo)) logMsg("IAP", "Store says the purchase went through without Pro yet");
+      const ok = await waitForServerPro();
+      if (!ok && aliveRef.current) setStoreMsg("Thanks! Your purchase went through. Pro can take a minute to show here.");
+    } catch(e){
+      if (rcCancelled(e)) logMsg("IAP", "Store purchase cancelled");
+      else { logMsg("IAP", "Store purchase failed: " + rcErrText(e)); if (aliveRef.current) setErr(rcErrText(e)); }
+    }
+    if (aliveRef.current) setBusy("");
+  }
+
+  // Apple requires a Restore button: it brings back Pro bought earlier with this store account, on a new
+  // phone or after a reinstall.
+  async function storeRestore(){
+    if (busy) return;
+    setErr(""); setStoreMsg(""); setBusy("restore");
+    logMsg("IAP", "Restoring store purchases");
+    try {
+      if (!(await rcEnsureUser(config.userId))) throw new Error("The store is not ready. Try again.");
+      const r = await capPlugins().Purchases.restorePurchases();
+      if (rcHasPro(r && r.customerInfo)){
+        logMsg("IAP", "Restore found Pro");
+        const ok = await waitForServerPro();
+        if (!ok && aliveRef.current) setStoreMsg("Pro is restored. It can take a minute to show here.");
+      } else {
+        logMsg("IAP", "Restore found nothing");
+        if (aliveRef.current) setStoreMsg("No Pro purchase found for this " + storeAccountName() + ".");
+      }
+    } catch(e){
+      logMsg("IAP", "Restore failed: " + rcErrText(e));
+      if (aliveRef.current) setErr(rcErrText(e));
+    }
+    if (aliveRef.current) setBusy("");
+  }
+
   async function go(kind){
     setErr(""); setBusy(kind);
     try {
@@ -42297,6 +42496,71 @@ function ProCard({config}){
     if (!iso) return "";
     try { return new Date(iso).toLocaleDateString(); } catch(e){ return ""; }
   };
+
+  // 1.646.0: the store build's Go Pro card. Apple Guideline 3.1.2 asks for the subscription's name, length and
+  // price, the auto-renew terms, and links to the Privacy Policy and Terms of Use, all next to the Subscribe
+  // buttons. Prices are the store's own strings (local currency).
+  function storeFreeBody(freeLine){
+    const a = offer && offer.annual, m = offer && offer.monthly;
+    const price = (pkg)=> (pkg && pkg.product && pkg.product.priceString) || "";
+    const terms = [a && ("yearly at " + price(a) + " a year"), m && ("monthly at " + price(m) + " a month")]
+      .filter(Boolean).join(" or ");
+    return (
+      <div>
+        <div className="tiny muted" style={{marginBottom:10}}>{freeLine}</div>
+        <div style={{marginBottom:12}}>
+          {PRO_PERKS.map((f,i)=>(
+            <div key={i} className="small" style={{display:"flex", gap:8, alignItems:"flex-start", marginBottom:5}}>
+              <span style={{color:"var(--accent)", fontWeight:700, lineHeight:1.4}}>✓</span>
+              <span style={{color:"var(--text-dim)", lineHeight:1.4}}>{f}</span>
+            </div>
+          ))}
+        </div>
+        {offer === null ? (
+          <div className="tiny muted" style={{marginBottom:10}}>Getting prices from {storeName()}...</div>
+        ) : offer === false ? (
+          <div style={{marginBottom:10}}>
+            <div className="tiny muted" style={{marginBottom:8}}>Couldn't get prices from {storeName()} just now.</div>
+            <button className="btn ghost sm" onClick={()=> setOfferTick(t=> t+1)}>Try again</button>
+          </div>
+        ) : (
+          <div id="store-buy">
+            {a ? (
+              <button className="btn primary" style={{marginBottom:8}} data-store="annual"
+                disabled={!!busy} onClick={()=> storeBuy("annual")}>
+                {busy === "annual" ? <span className="spin" /> : null}
+                Go Pro: {price(a)}/year
+              </button>
+            ) : null}
+            {m ? (
+              <button className="btn" data-store="monthly"
+                disabled={!!busy} onClick={()=> storeBuy("monthly")}>
+                {busy === "monthly" ? <span className="spin" /> : null}
+                {price(m)}/month
+              </button>
+            ) : null}
+          </div>
+        )}
+        <div style={{marginTop:10, display:"flex", justifyContent:"center"}}>
+          <button className="btn ghost sm" data-store="restore" disabled={!!busy} onClick={storeRestore}>
+            {busy === "restore" ? <span className="spin" /> : null}
+            Restore purchases
+          </button>
+        </div>
+        {storeMsg ? <div className="small" style={{marginTop:10, color:"var(--accent)"}}>{storeMsg}</div> : null}
+        <div className="tiny muted" style={{marginTop:12, lineHeight:1.5}}>
+          MenuCaptain Pro is a subscription{terms ? ", " + terms : ""}. Payment goes to your {storeAccountName()} when
+          you confirm. It renews on its own unless you turn off auto-renew at least 24 hours before the current
+          period ends. Manage or cancel any time in your {storeAccountName()} settings.
+        </div>
+        <div className="tiny" style={{marginTop:8, textAlign:"center"}}>
+          <a href="https://menucaptain.com/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>
+          {" \u00b7 "}
+          <a href="https://menucaptain.com/terms.html" target="_blank" rel="noopener">Terms of Use</a>
+        </div>
+      </div>
+    );
+  }
 
   let body;
   if (!bill){
@@ -42320,11 +42584,21 @@ function ProCard({config}){
   } else if (bill.tier === "pro"){
     // Store build: status only - no price, no Stripe portal (Apple/Google
     // forbid pointing at an external billing flow from inside the app).
-    body = IS_NATIVE ? (
+    // 1.646.0: Pro bought in the store shows its plan, its date and the store's own Manage page (allowed:
+    // that page is the store's, not ours). Pro from the web keeps the status-only line.
+    body = IS_NATIVE ? (storeIapOn() && bill.store ? (
+      <div>
+        <div className="tiny muted" style={{marginBottom:10}}>
+          {bill.store.plan ? (bill.store.plan === "yearly" ? "Yearly plan" : "Monthly plan") : "Pro"}
+          {bill.store.expires_at ? (bill.store.status === "cancelled" ? " \u00b7 ends " : " \u00b7 renews ") + fmtDate(bill.store.expires_at) : ""}
+        </div>
+        <button className="btn" onClick={openStoreSubscriptions}>Manage subscription</button>
+      </div>
+    ) : (
       <div className="tiny muted">
         Pro{bill.current_period_end ? (bill.cancel_at_period_end ? " \u00b7 ends " : " \u00b7 renews ") + fmtDate(bill.current_period_end) : ""}
       </div>
-    ) : (
+    )) : (
       <div>
         <div className="tiny muted" style={{marginBottom:10}}>
           {/* 1.641.0: the plan by name, no price. Prices change at the store launch (DECIDED 2026-12-05: $3.99/month,
@@ -42346,19 +42620,15 @@ function ProCard({config}){
     const freeLine = "Free plan: " + used + " of " + cap + " AI uses included.";
     // Store build: status line only - no checkout buttons, prices, sell-list,
     // or code redemption (all purchase surfaces live on the web only).
-    body = IS_NATIVE ? (
+    body = IS_NATIVE ? (storeIapOn() ? storeFreeBody(freeLine) : (
       <div className="tiny muted">{freeLine}</div>
-    ) : (
+    )) : (
       <div>
         <div className="tiny muted" style={{marginBottom:10}}>
           {freeLine}
         </div>
         <div style={{marginBottom:12}}>
-          {[
-            "Plenty of menu scans, calorie estimates & ordering help",
-            "Near me: discover places around you",
-            "Expense reports: turn a check into a clean PDF",
-          ].map((f,i)=>(
+          {PRO_PERKS.map((f,i)=>(
             <div key={i} className="small" style={{display:"flex", gap:8, alignItems:"flex-start", marginBottom:5}}>
               <span style={{color:"var(--accent)", fontWeight:700, lineHeight:1.4}}>✓</span>
               <span style={{color:"var(--text-dim)", lineHeight:1.4}}>{f}</span>
@@ -46549,7 +46819,7 @@ function SettingsView({config, profile, onProfileChange, onOpenConnections, pend
                 try { localStorage.removeItem(CFG_KEY); localStorage.removeItem(DATA_KEY);
                       localStorage.removeItem("dininglog_collections"); localStorage.removeItem("dininglog_collections_dirty"); localStorage.removeItem("dininglog_wines"); localStorage.removeItem("dininglog_wines_dirty"); } catch(e){}
                 clearGroupIdentity();   // 1.611.0 (MC-SEC-004): nothing of your group orders stays on the device
-                location.reload();
+                reloadAfterStoreSignOut();   // 1.646.0: store build tells RevenueCat first; elsewhere a plain reload
               }
             }}>Sign out</button>
           </div>
@@ -46982,8 +47252,10 @@ function SettingsView({config, profile, onProfileChange, onOpenConnections, pend
             <div className="small muted" style={{lineHeight:1.7,marginBottom:10}}>
               This permanently deletes your account: every visit, place, menu
               and photo, your friends, what you sent and the replies, and the
-              pages you published, on every device. Any subscription is canceled
-              immediately. This cannot be undone.
+              pages you published, on every device. {storeIapOn() ? <>
+              A subscription bought on the web is canceled at once. One bought in {storeName()} is
+              not: cancel it in your {storeAccountName()} settings first.{" "}</> : <>Any subscription is canceled
+              immediately. </>}This cannot be undone.
             </div>
             {/* What stays for other people (a menu shared at a place, a visit shared
                 with friends) is on the support page, kept in step with privacy.html. */}
