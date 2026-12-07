@@ -1,9 +1,9 @@
-# MenuCaptain - User Guide
+# MenuCaptain User Guide
 
-*Updated July 2, 2026*
+*Updated December 6, 2026*
 
 MenuCaptain is your private notebook for eating out. You log the places you go,
-scan their menus, remember which dishes you loved, and - if you want - get a
+scan their menus, remember which dishes you loved, and, if you want, get a
 rough idea of the calories on your plate. It is built to help you *remember and
 enjoy* what you eat, not to police it.
 
@@ -14,16 +14,16 @@ else's. Your places, visits, photos, and menus are yours alone.
 
 ## Getting set up
 
-Create an account with your email address and a password - tap **Create account**
-at the top of the sign-in screen. You're in right away - no confirmation email to
+Create an account with your email address and a password. Tap **Create account**
+at the top of the sign-in screen. You're in right away, with no confirmation email to
 chase down. Because your email is how you'd recover the account, the app shows it
 back to you once ("Is this your email?") before creating anything, so a typo
 can't lock you out later. That is the whole setup.
 
 If you ever forget your password, tap "Forgot password" on the sign-in screen
 and the app emails you a reset link (so it's worth getting your email right at
-sign-up). Signing in on a new phone or computer is just your email and password
-- your data follows your account.
+sign-up). Signing in on a new phone or computer is just your email and password.
+Your data follows your account.
 
 -----
 
@@ -32,11 +32,11 @@ sign-up). Signing in on a new phone or computer is just your email and password
 The app opens to **Home**, and there is a bar across the bottom with five spots.
 The one you are on is highlighted.
 
-- **Home** - your start screen, built around two doors. **Already at the
+- **Home**: your start screen, built around two doors. **Already at the
   restaurant?** is right on top: it's a two-step for when you've sat down. First
   it finds *where you are* (tap **See places near me** and it uses your location to list the
   spots right around you, or search / pick a saved place), then it walks you into
-  **getting the menu** for that place - so the menu always lands on a real,
+  **getting the menu** for that place, so the menu always lands on a real,
   Google-linked place instead of a name you typed. **Standing in one of your places?**
   Once you have let MenuCaptain use your location, Home names it: **At Pizza Italia?
   Open the menu** opens your saved menu in one tap, and **Somewhere else?** under it
@@ -57,7 +57,7 @@ The one you are on is highlighted.
   are only if you have already allowed it, and when nothing matches it says so and suggests adding the city or
   street. If a place has no menu yet, it walks you into
   getting one. If you have none but other
-  diners have already added one, it offers theirs first - with how old each is -
+  diners have already added one, it offers theirs first (with how old each is)
   and **Get a fresh menu instead** right underneath if it looks out of date. That same step also lets you
   **log a visit** right away, to save the memory of the meal. Behind that first door sits one of your own visit
   photos: from a visit you loved, or a place you score highly. A photo of a plate that you took at the table
@@ -65,13 +65,13 @@ The one you are on is highlighted.
   choose any of your photos instead, or **Choose for me** to let the app pick again; your choice follows your
   account to your other devices. The second door,
   **Looking for somewhere to eat?**, opens a find-a-place page: **Find a place by
-  name** (search your own places or anywhere on Google) at the top - it's ready to
-  type the moment it opens - and under **Not sure where to go?** the discovery
+  name** (search your own places or anywhere on Google) at the top (it's ready to
+  type the moment it opens), and under **Not sure where to go?** the discovery
   helpers: **Near me** (what's around you), **Not visited yet** (saved places you
-  haven't been to - mark one **Want to try** to pin it, or **Dismiss** it to
+  haven't been to, where you can mark one **Want to try** to pin it, or **Dismiss** it to
   clear it off the list), and **Can't decide?** (a pick from your saved places). Back on
   Home, any live group order leads in a brass banner at the very top, and below the two cards is a look at what
-  you've been up to lately - **Recently added** (your newest saved places, each saying what
+  you've been up to lately: **Recently added** (your newest saved places, each saying what
   happened last: a visit logged, from a friend by name, or added by you) and **Recent
   visits** (the meals you've logged). (Scanning is also on the **+** button and every
   place page.) **Settings** is behind the gear, top-right, beside the **chat bubble**
@@ -81,21 +81,21 @@ The one you are on is highlighted.
   Help me order &rarr; log the visit. **Looking somewhere else?** On the find-a-place
   page a **City (optional)** box appears once you start typing. Leave it blank and
   the search leans on where you are now; type a city (say, Austin) and it searches
-  there instead - handy for a spot in another city you can only half-remember
+  there instead, handy for a spot in another city you can only half-remember
   ("something with 'red' in Austin"). Each result shows its cuisine and address so
   you can spot the right one, and when you add a place its Google photo, rating,
   and hours come along automatically.
-- **Places** - your list of restaurants.
-- **The plus (+) button** - quick actions, not a page. **Already at the
-  restaurant** comes first - the same two-step as the card on Home. **Find places
+- **Places**: your list of restaurants.
+- **The plus (+) button**: quick actions, not a page. **Already at the
+  restaurant** comes first, the same two-step as the card on Home. **Find places
   near me** discovers spots around you, and **Find a place** searches your places or anywhere on
   Google. When some of the results are closed right now, an **Open now** switch above them hides
   those (places with unknown hours stay). Below them are the things you do once you're there: scan or find a
   menu, log a visit, split the check, or start a group order. **Find friends**
   is here too, so your connections are always one tap away; if someone has
   asked to connect, a badge shows the count.
-- **History** - everything you have logged, newest first.
-- **You** - the home for Your Year in Food, your Food
+- **History**: everything you have logged, newest first.
+- **You**: the home for Your Year in Food, your Food
   passport, dining companions, your published lists, your saved splits, and any
   active group orders.
 
@@ -122,14 +122,14 @@ whichever happened last), then **Everything else** in the order you chose. Each
 place appears once. Recent steps aside while you search.
 
 **Adding a place.** Add a restaurant with its name, cuisine, city, address,
-phone, website, and any notes. You can mark it as a favorite and give it a
-photo. Only the name is required - everything else is optional.
+phone, website, and any notes. You can mark it as loved and give it a
+photo. Only the name is required. Everything else is optional.
 
 **Find address.** When adding or editing a place, tap **Find address** under
 the address field and the app looks it up by name and city, fills in the
 address, and remembers its location for the map. When the place is well listed
-on the map, it also fills in any details it can find - phone, website, cuisine,
-and hours - but only for fields you have left blank, so it never overwrites
+on the map, it also fills in any details it can find (phone, website, cuisine,
+and hours), but only for fields you have left blank, so it never overwrites
 what you typed. It finds chains and well-mapped spots reliably; for a brand-new
 or tiny place it may come up empty (or with just the address), in which case
 just fill in the rest yourself.
@@ -160,7 +160,7 @@ Places you love show as solid pins, the rest as hollow rings. Tap a
 pin to see the name and a button to open that restaurant.
 
 The first time you open the map, any place that has an address but no pin yet
-is located automatically, one at a time - you will see them appear over a few
+is located automatically, one at a time. You will see them appear over a few
 seconds, with a "Locating your places" note at the bottom. Each place is only
 located once and then remembered, so it is instant after that. If you change a
 place's address later, the map quietly re-locates it.
@@ -177,18 +177,18 @@ the bottom of the map tells you how many are not mapped.
 wherever you are, and add the good ones to your places in a tap. Everyone gets a
 handful of free searches to try it, and **Near me** and **Find on Google** (searching
 a place by name) share those same free searches. Beyond that it is a **Pro**
-feature - open it from the **+** button and choose **Find places near me**.
+feature. Open it from the **+** button and choose **Find places near me**.
 
 The first time, your phone asks to share your location; allow it and the app
 finds what is nearby. Set how far to look (from half a mile up to 25 miles),
 choose what you are after (all food, or just restaurants, cafes, bars, or
 bakeries), and flip **Open now** if you only want places open right now. Tap
-**Search nearby** and the results come back as a list, nearest first - each with
+**Search nearby** and the results come back as a list, nearest first, each with
 its rating, price, distance, and whether it is open.
 
 **Open, closed, and closed for a while.** Anywhere the app lists a place from
-Google it now says how it is trading. **Closed** just means shut at this hour -
-worth ignoring if you are planning Saturday, which is why a closed place is
+Google it now says how it is trading. **Closed** just means shut at this hour.
+That is worth ignoring if you are planning Saturday, which is why a closed place is
 never hidden from a list. **Temporarily closed** is different and is shown in
 red: the restaurant itself has stopped for a stretch, so it is not somewhere to
 plan around. Open and closed are worked out from the restaurant's own posted
@@ -196,14 +196,14 @@ hours in its own local time, so they stay right no matter how long ago the
 place's details were fetched. The one place a closed spot is held back is
 **Can't decide?**, because that one picks for you.
 
-Tap any place to see its details - address, hours, phone, website, a link to
+Tap any place to see its details: address, hours, phone, website, a link to
 Google Maps, and a short blurb. From there, **Add to my places** saves it
 straight into your restaurants, already filled in (name, cuisine, address,
 phone, website, hours) and pinned on your map, so there is nothing to type. If a
 place is already in your list it is marked **In your places**, and tapping it
 opens the one you already have.
 
-Switch between **List** and **Map** any time - the map shows the results as
+Switch between **List** and **Map** any time. The map shows the results as
 solid pins with a blue dot for where you are; tap a pin to open that place. The
 list is sorted nearest-first, and the List/Map toggle is instant. Changing the
 distance or type starts a fresh search (tap **Search** again).
@@ -215,18 +215,18 @@ one Near me search, and a few quick taps in a row count as one.
 
 **Can't decide? Pick for me.** When the list of nearby spots leaves you stuck,
 tap **Can't decide? Pick for me** at the top and the app chooses one for you,
-with a one-line reason. It weighs your taste - the cuisines and dishes you tend
-to love across all your places - against each spot's rating and how close it is.
+with a one-line reason. It weighs your taste (the cuisines and dishes you tend
+to love across all your places) against each spot's rating and how close it is.
 In a brand-new area where it does not know your taste yet, it leans on rating and
-distance and says so. Want to steer it? Tap a **vibe** - Something light, Quick
-bite, Date night, Cheap eats, Treat myself, or Try something new - and it picks
+distance and says so. Want to steer it? Tap a **vibe** (Something light, Quick
+bite, Date night, Cheap eats, Treat myself, or Try something new) and it picks
 with that in mind. Not feeling the pick? Tap **Pick again**. (This is the
 nearby-spots version of the "Can't decide?" spinner further down. That spinner
-can build its wheel from your SAVED places - or, with "Discover nearby" on,
+can build its wheel from your SAVED places or, with "Discover nearby" on,
 from spots around you, which uses the same Google searches as Near me.)
 
-Near me is the one place in the app that reaches out to find somewhere new -
-everything else stays your own private record.
+Near me is the one place in the app that reaches out to find somewhere new.
+Everything else stays your own private record.
 
 -----
 
@@ -240,7 +240,7 @@ this menu** and **Delete this menu** are behind **•••** at the top right.
 **Translate** stays in view.
 
 **Scanning a menu.** Use "Scan or find a menu" and take or pick photos of the
-physical menu. The app reads it and turns it into a clean, digital menu -
+physical menu. The app reads it and turns it into a clean, digital menu:
 sections, dish names, descriptions, prices, and tags. A menu that needs several
 photos is read with all its pages at the same time, so four pages take about as
 long as one, and it still counts as one scan. This is what powers
@@ -251,15 +251,15 @@ seconds), the menu is read on our server, so you can tap **Done for now**,
 switch apps or lock your phone. When it's ready, a bar at the top of the app
 says so: tap **Review** to check it and save it. If you haven't come back within
 2 minutes of it finishing, we email you a link to it. A finished scan waits for
-you for up to 7 days. Prefer not to photograph it? **Nothing yet -
+you for up to 7 days. Prefer not to photograph it? **Nothing yet,
 find it for me** looks on the restaurant's website and reads the menu in for
-you - and if no website is on file, you can simply type it in. You can also
-paste a link straight to a menu page. A menu from a link or from **Nothing yet -
+you, and if no website is on file, you can simply type it in. You can also
+paste a link straight to a menu page. A menu from a link or from **Nothing yet,
 find it for me** is read on our server too: once the page is open (a few seconds), tap
 **Done for now** and the same bar, or the same email, brings you back to it.
 
 **Seen the menu on Google, Facebook or Yelp?** Those sites don't let apps read
-their listings, so pasting that link won't work - but you can see the menu, so
+their listings, so pasting that link won't work, but you can see the menu, so
 screenshot it. Add a menu, choose **I have the menu or a screenshot**, and pick
 the screenshot. It is read exactly like a photo of a paper menu. If you do paste
 one of those links, the app says so straight away and gives you the button.
@@ -285,7 +285,7 @@ and show you the two versions: **Keep mine**, **Use the one saved elsewhere**,
 or **Back to editing**. Everything else either of you changed is kept.
 
 **Fixing a scanned dish name.** If the scan misread a dish or two, open the menu
-and tap **Edit dishes** - each dish name becomes editable, so you can fix a
+and tap **Edit dishes**. Each dish name becomes editable, so you can fix a
 typo in place. Visits you already logged here with that dish are corrected too. Changes save as you go, and each dish keeps its price and tags.
 
 **More than one menu.** A place can have several menus (for example Dinner,
@@ -296,18 +296,18 @@ menus (any sections you give the same name merge back together). So a single
 scan of a long menu can be saved as separate Dinner, Brunch, and Drinks menus.
 
 **Where menus show.** On a place's page, each menu appears as a card in the
-**Menus** section - tap a card to open the full menu, with Help me order,
+**Menus** section. Tap a card to open the full menu, with Help me order,
 Explain the menu, and the calorie tools inside. With several menus, press and
 hold a card near the grip to drag it into the order you like.
 
 **How much of the menu you see.** Every menu has the same three options above
 it: **One at a time**, **Expand all** and **Collapse all**. One at a time is how
-menus start - you see the list of courses, and opening one closes whatever was
+menus start: you see the list of courses, and opening one closes whatever was
 open, so the list stays in reach and you never scroll a wine list to get to
 dessert. Expand all shows the whole menu, and you can still fold individual
 courses from there. Collapse all shuts everything and puts you back to one at a
 time. Whichever you pick is remembered on that device and used for every menu
-you open after it - your own menus, a group order, a shared visit, a shared
+you open after it: your own menus, a group order, a shared visit, a shared
 menu. Searching a menu always shows every match, whatever option is set. A menu
 with only one course opens with it showing. When a place has several menus, the
 line under its menu tabs says what this one holds: tap **See the dishes** to open
@@ -328,12 +328,12 @@ saved, so it is instant after that. The English sits under each original line,
 so you can still point at the menu when you order, and searching finds dishes
 by their English too. Tap **Show English** again to hide it; your choice is
 remembered on this device. A small flag marks each pair: the restaurant's country on
-the original, the US flag on the English - on the dish name when the name was
+the original, the US flag on the English. Each flag sits on the dish name when the name was
 translated, otherwise on the description. Help me order and Explain the menu always answer in
 English, whether or not you have translated. When a menu prints its own English
 (a board with Spanish on top and English below, say), scanning it keeps one copy
-in the local language and uses the restaurant's English for Show English - no
-translation needed, and it says so. Dishes everyone orders by their own name (paella,
+in the local language and uses the restaurant's English for Show English, so no
+translation is needed, and it says so. Dishes everyone orders by their own name (paella,
 crema catalana) keep it; when such a dish has no description, a short **Usually:** line
 says what it generally is ("Catalan custard with a burnt-sugar top"). A menu translated
 before October 16, 2026 offers **Update English** to add those lines (it uses an AI request).
@@ -351,7 +351,7 @@ currency instead. A price is only converted when it is clearly a price: a range
 like 14-18, a size, or "8 / 32" with no currency mark is left as printed rather
 than guessed at. The switch is remembered on this device.
 
-**In their words.** Some restaurants print a page about themselves - who they
+**In their words.** Some restaurants print a page about themselves: who they
 are, what they cook and why. Scanning a menu that includes one keeps it, word
 for word, in an **In their words** card on the place. If it is a separate page,
 open the place and tap **Add their story from a photo** (or **Replace from a
@@ -366,22 +366,22 @@ from the same restaurant, like dinner and drinks, are what **Customize each
 section** is for.
 
 **Splitting a menu up.** A single pull from a restaurant's website often brings
-back their whole page at once - dinner, lunch, drinks and brunch in one menu.
+back their whole page at once: dinner, lunch, drinks and brunch in one menu.
 Open the menu, tap **•••** and then **Split** to move sections out: tick
 the ones to move, then tap one of the place's other menus or name a new one, and
 the rest stay put. To move just one section, tap the small split icon beside its
 heading: tap one of the place's menus to send it there, or type a new name (it
 starts as the section's own). The same icon can remove a section you do not need
-- one that was scanned twice, say: tap **Delete this section instead**, and it
+(one that was scanned twice, say): tap **Delete this section instead**, and it
 asks once before it goes. To put a menu back, open it, tap **•••** and
 **Move into another menu**: pick the menu it should join, and all its sections
 move there and the empty menu is removed. Typing the name of a menu you already
 have does the same as tapping it.
-You cannot move every section out, because that would leave an empty menu - rename
+You cannot move every section out, because that would leave an empty menu. Rename
 it instead.
 
 **Renaming a menu.** Tap the menu's name at the top of its page (the one with
-the small pencil beside it), or **•••** and **Rename**, and type a new one - **Dinner**, **Brunch**,
+the small pencil beside it), or **•••** and **Rename**, and type a new one: **Dinner**, **Brunch**,
 **Wine list**. Do it any time, not just right after you add it. Menu names and
 section headings printed in capitals show in ordinary case (BEER TAPS becomes
 Beer Taps); a menu name you type here shows exactly as you typed it.
@@ -394,14 +394,14 @@ To fix just one heading, tap the small icon beside a section and type its new na
 Dishes keep their order, photos, stars and diet tags either way.
 
 **Re-scanning and deleting.** Open a menu and tap **Refresh** beside the date it was
-captured (it is under **•••** at the top too) to replace it with a fresh version - photograph it again or pull it from a
+captured (it is under **•••** at the top too) to replace it with a fresh version: photograph it again or pull it from a
 link. It asks first, so a stray tap does nothing. **Delete this menu** is there too. Refreshing replaces the
 old copy in place (no duplicate) and takes today's date, so any estimates saved
 on the old items are not carried over.
 
 **Adding a menu that already exists.** If you go in through **Get the menu**
 rather than Refresh and give it a name the place already uses, the review screen
-says so and asks which you meant: **Replace it** (the usual answer - a matching
+says so and asks which you meant: **Replace it** (the usual answer, since a matching
 name almost always means a fresher copy of the same menu) or **Keep both**.
 
 **A page that carries on another.** When a page you scan is headed "(Cont.)" or
@@ -461,9 +461,9 @@ Bistro or Chalkboard. Your choice stays with that menu on all your devices.
 **Pull a menu from a link.** You do not have to scan a paper menu. When adding a
 menu you can paste the address of the restaurant's online menu and the app reads
 it into a clean digital menu for you. If you are not sure of the link, tap **Nothing
-yet - find it for me** and the app looks on the restaurant's website for it. This
+yet, find it for me** and the app looks on the restaurant's website for it. This
 works on regular web menus, on the big online-ordering pages (Toast, Square, and
-similar), and on **PDF menus** that have real text in them - including sites
+similar), and on **PDF menus** that have real text in them, including sites
 (common on Squarespace and Wix) whose menu page just links to a menu PDF: the app
 follows through to the PDF and reads it. If the site has **several menus** (say
 dinner, drinks, and dessert), the app lists them so you can add each one. A menu
@@ -472,10 +472,10 @@ it with the camera instead.
 
 **Sharing a place or its menus.** Every way to share lives under one **Share**
 button on the place page. Tap it and pick:
-- **Send to a friend** - drop the place and its menu into a friend's "Shared
+- **Send to a friend**: drop the place and its menu into a friend's "Shared
   with you" inbox (in-app, for people you're connected with).
-- **Share a link** - a link anyone can open, no account needed.
-- **Add to the community** - contribute your menu(s) so other diners at
+- **Share a link**: a link anyone can open, no account needed.
+- **Add to the community**: contribute your menu(s) so other diners at
   this place can skip scanning. You choose which menus to share; only the menu is
   shared, never your visits, notes, or ratings.
 
@@ -498,11 +498,11 @@ the app tidies up your old copy so there's no stale duplicate.
 
 Things a menu will not tell you, kept on the place where you need them.
 
-**In their words.** Some menus print a story about the restaurant itself - who
+**In their words.** Some menus print a story about the restaurant itself: who
 founded it, where the recipes come from. When you scan a menu like that, the app
 keeps the story word for word on the place, under **In their words**. It is kept
-apart from **About this place**, which is your own take, and it stays private -
-it is not included when you share the place. Tap the small info icon beside either
+apart from **About this place**, which is your own take, and it stays private.
+It is not included when you share the place. Tap the small info icon beside either
 heading for a reminder of what it is.
 
 **Signature dishes.** A menu lists forty things and does not say which one
@@ -513,14 +513,14 @@ at the moment you are choosing rather than after you have ordered.
 
 **Specials and things not on the menu.** These belong to the visit you had them
 on, not to the place. When you log a visit, type the name under **What you had**,
-tap **Add**, and tap **Mark as special** under it if it was one - see **Something
+tap **Add**, and tap **Mark as special** under it if it was one. See **Something
 not on the menu** under Logging a visit.
 
 **About this place, drafted for you.** In a place's Edit screen, under **About
 this place**, tap **Suggest from the web**. It searches the web and drafts two
-short parts: **In their own words** - what the place says about itself - and
-**What people are saying** - what diners, local press, Reddit and social posts
-single out, including dishes people keep naming. It is added to whatever you
+short parts: **In their own words** (what the place says about itself) and
+**What people are saying** (what diners, local press, Reddit and social posts
+single out, including dishes people keep naming). It is added to whatever you
 had already written, never in place of it, and nothing is saved until you save
 the place. The sources it used are listed under the About card with the date,
 so you can see where every claim came from. If little has been written about a
@@ -531,20 +531,20 @@ allowance, because a web search costs about three ordinary AI requests.
 
 ## Help me order
 
-On any digitized menu you can ask a plain-English question - things like
+On any digitized menu you can ask a plain-English question, such as
 "something healthy," "not too heavy," "best value," "what did I love here?," or
 "what do I usually get?" The app answers using that restaurant's actual menu, and
-it draws on your own history there - which dishes you marked Loved, Again, or Skip, how
-often you've ordered them, and what you've paid - so the more you log, the more
-personal the answers get. When a menu item has calories on it - whether printed
-on the menu or estimated - the answers factor those in too, so a question like
+it draws on your own history there (which dishes you marked Loved, Again, or Skip, how
+often you've ordered them, and what you've paid), so the more you log, the more
+personal the answers get. When a menu item has calories on it (whether printed
+on the menu or estimated), the answers factor those in too, so a question like
 "something lighter" can weigh the actual numbers. Prices work the same way: ask
 for "best value" or "something cheap" and it weighs what dishes cost, leaning on
 the real prices it has learned from your scanned checks. It stays easygoing about
 it: the numbers inform the suggestion, they are never treated as a budget or a rule.
 
-It also keeps a light read on your broader taste - the kinds of dishes you have
-loved (and the ones you have skipped) across all your restaurants - and uses it
+It also keeps a light read on your broader taste, the kinds of dishes you have
+loved (and the ones you have skipped) across all your restaurants, and uses it
 as a gentle hint. That is most helpful at a place you have barely been to, where
 there is little history yet, so even a first visit gets a personal suggestion. It
 never overrides what you actually asked for. When you are done, tap **Start over**
@@ -570,7 +570,7 @@ something you hadn't marked? **Something else** searches every menu here and Off
 adds the dish if it isn't printed. Maybes are for tonight only.
 
 **I ordered this** puts the dish on today's visit at that restaurant. If you have not logged
-anything there today, one is started for you with just that dish on it - your rating and notes
+anything there today, one is started for you with just that dish on it. Your rating and notes
 stay empty, so the record says only what is actually known. A dish is never listed twice. The
 menu shows **Ordered tonight** beside it. Changed your mind? Its card has **Not ordered after all**.
 
@@ -602,7 +602,7 @@ Tap the plus button and choose "Log a visit." You can fill in as much or as
 little as you like:
 
 **Date and rating.** Pick the date, then rate the place on three things:
-**Food**, **Service** and **Atmosphere**. Rate one, two or all three - whatever
+**Food**, **Service** and **Atmosphere**. Rate one, two or all three, whatever
 you have an opinion about. Each is in half-stars: tap the left side of a star
 for a half, the right side for a whole, and tap the rating you already have to
 clear it.
@@ -610,7 +610,7 @@ clear it.
 Those three combine into your single score for the place: it orders the Places
 list when you sort by **Highest rated**, picks your "highest-rated place" and shows
 on a shared card. (The star rating on each Places card is Google's.) **Food counts for half of it,
-service for 30%, atmosphere for 20%** - a meal is mostly the food. If you rate
+service for 30%, atmosphere for 20%**, because a meal is mostly the food. If you rate
 only some of them, the ones you skipped are not counted against the place: rate
 Food four stars and nothing else and the place scores four, not two.
 
@@ -621,9 +621,9 @@ three, and then the new one takes over.
 
 **If you split the check, the dishes are already known.** Splitting records
 which item each person was ticked under, so a visit with a split offers **Bring
-in what the table ordered**. It asks which of the names on the check is you -
-a check is written in whatever shorthand suited the table, so the app will not
-guess - then puts your items into what you had and lists everyone else's below.
+in what the table ordered**. It asks which of the names on the check is you
+(a check is written in whatever shorthand suited the table, so the app will not
+guess), then puts your items into what you had and lists everyone else's below.
 Their items are not added to your dishes, because what you had is yours.
 
 Names on a check are often surnames when the visit has full names. The app
@@ -637,16 +637,16 @@ new one). The search looks through every menu saved for the place, not just the
 main one, and each result says which menu it is on. It also looks in the
 descriptions, so typing an ingredient finds the drink, and in the section headings,
 so "flauta" finds every dish under Flautas (marked "In Flautas"); it ignores accents.
-**Your usuals here** is a row of one-tap chips - the dishes you have
-ordered at this place before, your favorites first - so a repeat visit is a couple
+**Your usuals here** is a row of one-tap chips: the dishes you have
+ordered at this place before, the ones you loved first, so a repeat visit is a couple
 of taps with no hunting. And the full menu is there too: if it is long it tucks
 behind a **Browse the full menu** button so it does not fill the screen; tap to
 open it and tap any item to add it. Adding a dish by tapping it from the menu is
-the better habit - it makes the rest of the features line up correctly (see the
+the better habit. It makes the rest of the features line up correctly (see the
 photo estimate below).
 
 **Something not on the menu.** Tonight's special, something they made because
-you asked, a dish the scan missed - type it under **What you had** and tap
+you asked, a dish the scan missed: type it under **What you had** and tap
 **Add** (the list also offers **Add "whatever you typed"**). It goes on the visit
 like any other dish, so a friend you share the visit with sees it in what you
 had, and it is offered again the next time you log a visit at that place. If it
@@ -655,31 +655,31 @@ was a special, tap **Mark as special** under the dish: it gets a small gold
 for it on the regular menu. Tap it again to unmark it.
 
 **Two dishes with the same name.** Some places list one dish under several
-headings - a pancake house might have the same berry special as a pancake, a
+headings: a pancake house might have the same berry special as a pancake, a
 waffle, french toast and a crepe. Those are different dishes, so the app keeps
 all of them and tags each with its section, like *Signature Berry Bliss (Belgian
 Waffles)*, so your log records the one you actually ate.
 
 **Loved, Again, or Skip.** Each dish has three buttons. Tap **Loved** for a
 standout you adored, **Again** for something solid you would order again, or
-**Skip** for something you would not. This is the heart of the app - it is how
+**Skip** for something you would not. This is the heart of the app. It is how
 you remember what is worth getting next time. The most recent verdict always
 wins, so you can change your mind later.
 
-**Rename a dish.** Tap any dish's name to rename it - useful when a
+**Rename a dish.** Tap any dish's name to rename it, handy when a
 free-typed name needs tidying up. The dish keeps its price, verdict, and any
 estimate. This works while logging and later, from any past visit.
 
 **Add a note to a dish.** Each dish has an **Add a note** button for the little
-details worth remembering - a substitution or a special request, like "added
+details worth remembering: a substitution or a special request, like "added
 mushrooms," "no onions," or "well done." Your note shows under the dish and is
 saved with the visit, so when you look back later you see exactly how you had it.
 
 **Scan the check.** When the bill arrives, tap "Scan the check" (under the
 dish list) and snap a photo of the receipt. The app reads it and opens a
-"Which were yours?" editor: each line has a round checkbox - tap the ones you
+"Which were yours?" editor: each line has a round checkbox. Tap the ones you
 ordered (or use Select all / Clear), and tap Done to add them as dishes with
-their prices. When a line has more than one of an item, a small - / + stepper
+their prices. When a line has more than one of an item, a small -/+ stepper
 lets you say how many of them were yours ("2 of 3"). When a line matches the
 restaurant's digitized menu, the dish takes the menu's proper name, with a
 small note showing how it appeared on the check. The editor works both ways:
@@ -688,17 +688,17 @@ shows your current picks already ticked, so you can add or remove items later
 without paying for another scan. (The scan buttons themselves read "Scan or
 upload itemized check" and "Scan or upload final / total receipt"; once the
 total is captured, that section folds away.) The receipt itself stays attached to the visit behind
-a quiet "Show receipt" link - it never appears in your photo strip or Food
+a quiet "Show receipt" link. It never appears in your photo strip or Food
 passport.
 
 **Final receipt (for expenses).** The check you scan is the *itemized* one. The
-*final* receipt - the payment slip with tip and total - is what an expense report
+*final* receipt (the payment slip with tip and total) is what an expense report
 needs, so there's a separate **Add final receipt** slot. Scan it or upload a photo
 (the picker offers both), and when you create an expense item from the visit, the
 **Share** attaches that final receipt automatically.
 
-**Shared a dish?** If you split something - half a sea bass, a third of a
-seafood tower - tap "Was this shared?" under that line in the picker and set
+**Shared a dish?** If you split something (half a sea bass, a third of a
+seafood tower), tap "Was this shared?" under that line in the picker and set
 your share. It starts at 50 percent, with quick 1/2, 1/3, and 1/4 taps, or
 type any percent. Your price becomes just your share of the line (30 percent of
 a $44 fish is $13.20), and the dish shows the percent beside its name. If you
@@ -706,13 +706,13 @@ estimate that dish's calories from the menu description, the number is scaled
 to your share too; a photo of your own plate is already your portion, so it is
 left as is.
 
-**Prices.** A dish can carry a price - typed in or picked up from a scanned
+**Prices.** A dish can carry a price, typed in or picked up from a scanned
 check. Priced dishes show it beside the name in History and on the
 restaurant page.
 
 **Spending.** Once your visits carry prices, a quiet **Spending** link appears
 on a restaurant's page and inside Your Year in Food. Tap it to see what you
-have spent there (or that year) - it stays tucked away by default. When a
+have spent there (or that year). It stays tucked away by default. When a
 visit has a scanned check, the total is the real one, tax and tip included;
 otherwise it is a "~" estimate added up from your dish prices. Like the
 calorie numbers, it is a memory, never a budget.
@@ -726,24 +726,24 @@ already saved stay where they are.
 **Estimate a dish from a photo.** With Calorie estimates on, under each dish is
 an "Estimate from a photo" button. When the food arrives, tap it and snap a picture of that dish. If you
 have already added a photo of that dish, the button says "Estimate from your
-photo" and uses it - the newest one if there are several - so there is no need
+photo" and uses it (the newest one if there are several), so there is no need
 to take it again. The app
 estimates the calories and macros for it. If that dish is on the restaurant's
 digitized menu, the estimate (and a thumbnail of your photo) is saved onto the
-menu item too - so the next time you open that menu, the picture and the
+menu item too, so the next time you open that menu, the picture and the
 numbers are already there. If that menu item already had an estimate, the app
 asks whether to keep the old one or use your new photo. Estimating works best
 when you added the dish by tapping it from the menu, so the names match.
 
 **Estimate without a photo.** Did not snap a picture? Each dish also has an
-"Estimate without a photo" option that estimates from the dish name - grounded
+"Estimate without a photo" option that estimates from the dish name, grounded
 by the menu description when you tapped the dish from the menu, so it is a
 better guess than the name alone. Tap "Redo" on any estimate to clear it and
 choose either method again.
 
 **Running total.** Once you have estimated a dish, a calm total appears in the
-visit ("~610 cal total - 31P / 63C / 22F across 2 dishes") so you can watch it
-add up as you log - a number for memory, never a budget.
+visit ("~610 cal total, 31P / 63C / 22F across 2 dishes") so you can watch it
+add up as you log. It's a number for memory, never a budget.
 
 **Estimate the whole plate.** If your meal is not on a menu, there is also a
 "Estimate from a photo" option for the whole plate, which gives one set of
@@ -753,13 +753,13 @@ figures.
 
 **Photos and notes.** Attach up to fifteen photos of the visit and jot down any notes.
 
-**Which photo leads.** The first photo is the **Cover** - the one that heads the
+**Which photo leads.** The first photo is the **Cover**: the one that heads the
 visit, and the one somebody sees first when you share it. Every other photo has
 a **Make cover** button, so putting the right one in front is a single tap. This
 works on a visit you saved months ago, not just a new one.
 
 **Photos on a single dish.** Separate from the visit photos, each dish has its
-own **Add a photo** - up to three, purely as pictures, with no estimate
+own **Add a photo**: up to three, purely as pictures, with no estimate
 involved. Use it for the plate itself when the visit photos are of the table and
 the people. If you *do* estimate calories from a photo, that picture is kept on
 the dish too rather than being used and discarded.
@@ -773,7 +773,7 @@ entry shows the rating, the dishes (color-coded by your Loved/Again/Skip verdict
 with the estimated calories beside each one when you have them), any nutrition
 summary, your notes, and your photos. When you have estimated two or more
 dishes on a visit, the entry also shows a calm running total (for example
-"~1,240 cal total across 3 dishes") - a number for memory, never a budget.
+"~1,240 cal total across 3 dishes"). It's a number for memory, never a budget.
 
 -----
 
@@ -783,11 +783,11 @@ As your lists grow you can filter them quickly:
 
 - On **History**, the search box at the top filters your visits by restaurant
   name, by dish, or by anything in your notes. A **Sort** row lets you order them
-  by newest, oldest, highest rated, or restaurant - and the sort and search work
+  by newest, oldest, highest rated, or restaurant, and the sort and search work
   together.
 - On **Places**, the search box filters your restaurants by name, cuisine, or
   city, and works alongside the city filter chips. A **Sort** row lets you order
-  them alphabetically (A-Z), by recently added, or favorites first - and the
+  them alphabetically (A-Z), by recently added, or loved first. The
   sort and search both work within whichever city you have selected.
 
 Type to filter instantly; tap the (x) to clear it and see the whole list again.
@@ -799,9 +799,9 @@ Type to filter instantly; tap the (x) to clear it and see the whole list again.
 Once you have rated a few dishes at a place, its restaurant page shows a
 picks card with two parts:
 
-- **You've loved these here** - the dishes you have marked Again, so you can
-  reorder your favorites without thinking.
-- **Last time** - a quick reminder of your most recent visit.
+- **You've loved these here**: the dishes you have marked Again, so you can
+  reorder the ones you loved without thinking.
+- **Last time**: a quick reminder of your most recent visit.
 
 Marking a dish Skip just keeps it off the loved list. Not ordering something
 again does not count against it.
@@ -812,28 +812,28 @@ again does not count against it.
 
 **How your most loved is picked.** A dish counts when you mark it **Loved** or
 **Would order again** on a visit. It becomes your most loved only once you have
-done that on **two separate visits** - a single tick means you liked something,
+done that on **two separate visits**. A single tick means you liked something,
 not that it is your favourite. Until something repeats, the card lists what you
 liked without naming a winner. Drinks are counted separately from food, using
 the section they sit in on the menu, so a cocktail competes to be your most
 loved drink rather than your most loved dish.
 
 **Who you shared a visit with.** In History, a visit you have shared shows who
-you sent it to in the app, and - for a link - how many times it has been opened
+you sent it to in the app, and (for a link) how many times it has been opened
 and saved. Link counts are anonymous: the app never records who opened a link,
 only how many times. Counting began on 8 October 2026.
 
 **Everything you have sent.** Open **Sharing** and scroll to **Sent**: each
 place or visit you have sent to friends inside the app, who it went to, and
 when. A send to three or more friends shows how many; tap it to see every name. **Remove from this list** takes it off
-your list only - your friends keep what you sent. The list began on 13 October
+your list only. Your friends keep what you sent. The list began on 13 October
 2026, with whatever was still waiting in a friend's inbox that day; anything a
 friend had already saved or dismissed before then is not in it. It does not
 record whether a friend opened or saved what you sent.
 
 Open **Your Year in Food** from the **You** tab, or from
-**Settings** - either way you get a recap built entirely from what you have
-logged - a calm look back rather than a scoreboard.
+**Settings**. Either way you get a recap built entirely from what you have
+logged, a calm look back rather than a scoreboard.
 
 At the top you can switch between any year you have visits in, plus **All
 time**; it opens on your most-logged year so there is always something to see.
@@ -842,14 +842,14 @@ The recap can include:
 - how many visits you logged, and how many different places they were
 - new spots you discovered that year
 - the cities you ate in
-- your #1 spot - where you went the most
+- your #1 spot (where you went the most)
 - your top cuisine
 - your most-loved dish, with the other dishes you marked Again
 - your highest-rated visit
 - your busiest month
 
 Each card only appears when there is something to show, so a quiet year stays
-short. There is no calorie total here, on purpose - in keeping with the spirit
+short. There is no calorie total here, on purpose. In keeping with the spirit
 of the app, the recap is about places, dishes, and memories, not a number to
 measure yourself against.
 
@@ -860,7 +860,7 @@ app renders the year you are viewing onto a card you can text or post.
 
 ## Your food passport
 
-**Food passport** is a photo gallery of everywhere you have eaten - open it from
+**Food passport** is a photo gallery of everywhere you have eaten. Open it from
 the **You** tab, or from **Settings**. Every photo you have
 added, whether to a whole visit or to a single dish, shows up as a tile, grouped
 by month with the newest first. Tap any photo to jump straight to that visit.
@@ -873,22 +873,22 @@ not cached yet load over a few seconds, and are quick to view after that.
 
 ## Your badges
 
-Open the **You** tab to find **Your badges** - a small set of stamps the
+Open the **You** tab to find **Your badges**, a small set of stamps the
 app awards as you use it. They are milestones, not a scoreboard: there is nothing
 to chase and nothing you can lose. A badge you have earned shows in full color
 with a note of what you did; one you have not earned yet sits quietly greyed
 out with a hint of how to get it. Next to each badge is a quiet button that
-opens the thing it is about - tap **Add a menu** beside First Menu, **Publish a
-list** beside First List, and so on - so a badge doubles as a shortcut, never a
+opens the thing it is about (tap **Add a menu** beside First Menu, **Publish a
+list** beside First List, and so on), so a badge doubles as a shortcut, never a
 nag.
 
 The starting set:
 
-- **First Menu** - save your first menu, scanned or found.
-- **Ten Visits** - log ten visits.
-- **Five Cities** - eat in five different cities.
-- **First List** - publish a list.
-- **Five Shares** - share the app five times (see below).
+- **First Menu**: save your first menu, scanned or found.
+- **Ten Visits**: log ten visits.
+- **Five Cities**: eat in five different cities.
+- **First List**: publish a list.
+- **Five Shares**: share the app five times (see below).
 
 When you earn one, a brief note slides in to mark the moment. Anything you
 earned before badges arrived simply shows as already earned, without a fuss.
@@ -898,8 +898,8 @@ earned before badges arrived simply shows as already earned, without a fuss.
 ## Friends
 
 MenuCaptain has a light social layer built around your **@handle** (set it in
-Settings, under Your profile). Open **Friends** - at the top of the
-**You** tab, or from the **+** button - to find friends by their handle
+Settings, under Your profile). Open **Friends** (at the top of the
+**You** tab, or from the **+** button) to find friends by their handle
 and send or accept requests. **Remove** on a friend asks first. They aren't told, you both leave each other's
 friends, and either of you can send a new request to connect again. Once connected you can send a place, a menu, or a
 visit straight to a friend from any Share sheet, and anything they send you
@@ -923,7 +923,7 @@ stays hidden from you. Undo it any time under Settings, Blocked people.
 
 **Getting paid back.** Add **Your Venmo** to your profile and your friends'
 apps learn it automatically, so when someone splits a check with you they can
-send your share in one tap - no more asking for handles. Only people whose
+send your share in one tap, no more asking for handles. Only people whose
 requests you have accepted can see it, and you can clear it any time.
 
 **Your invite link.** Under Add by username, **Copy my invite link** copies your own link. Send it to anyone:
@@ -933,13 +933,13 @@ when they open it, they are offered to add you as a friend in one tap.
 someone. On any friend, tap **+ Add your name for them** and type the name you
 know them by, so "@ashuttles" simply reads "Ashley Williams". It is your own
 address book: their account and handle never change, and nobody else sees it.
-The name follows them everywhere - your friends list, the people you tag on
+The name follows them everywhere: your friends list, the people you tag on
 visits (including visits you logged before the rename), split-the-check
 suggestions, group-order invites, and Venmo requests. Clear it and they go
 back to their own name.
 
 **Sharing a visit.** Right after you save a new visit, the **Visit logged** message
-at the bottom has a **Share it** button - the quickest way. Later, open a logged
+at the bottom has a **Share it** button, the quickest way. Later, open a logged
 visit and tap **Share your visit**, or tap **Share this visit** on the visit's
 card on its place page. One
 sheet, two ways: **Send to a friend** puts it in another MenuCaptain user's
@@ -947,7 +947,7 @@ sheet, two ways: **Send to a friend** puts it in another MenuCaptain user's
 works for people who have never heard of the app. Either way it carries the
 place, your star rating alongside Google's, what you had, the photos, who you
 were with, and the menu. It never carries your private notes or what you spent,
-and the dish list is names only - no per-dish notes and no prices you paid.
+and the dish list is names only, with no per-dish notes and no prices you paid.
 
 **Sending something again.** Friends who already have the visit or place are marked
 **Sent** with when, stay unticked, and are left out of **Select everyone who doesn't have
@@ -957,7 +957,7 @@ who was there too.
 
 **Sending to several friends at once.** In the list of friends, tick as many as
 you like, or tap **Select all** at the top; tap it again to clear them. The
-button says how many will get it - **Send to 10** - before you press it. The
+button says how many will get it (**Send to 10**) before you press it. The
 same list appears when you send a place and when you invite friends to a group
 order.
 
@@ -967,7 +967,7 @@ default: your About this place (with its sources), the signature dish, and
 the restaurant's own story, each labelled by whose words it is. Untick it to send just the meal.
 
 **Say something about it.** The share sheet has a note field, and whatever you
-write sits at the top of the page they open - "loved going to dinner after mass
+write sits at the top of the page they open, like "loved going to dinner after mass
 with the family". It is the one part written for the reader rather than for you,
 so it leads. This is not the private note on the visit; that one never leaves
 your phone.
@@ -980,11 +980,11 @@ conversation is about one shared thing, and they are all kept under **Replies**
 at the top of Sharing, even after you save or dismiss the item itself.
 Replies about a place or its menu also show on that place's page, for both of
 you. And if you saved something a friend sent before saying anything, the saved
-place (or the visit, if you were there too) shows **shared this with you - Reply**
-so you can still start.
+place (or the visit, if you were there too) shows **shared this with you**
+with **Reply** beside it, so you can still start.
 Only friends can reply to each other. The first reply also sends an email; after
 that it stays quiet until the conversation has been read. To remove a
-conversation, swipe it or open it and tap **Delete this conversation** - it goes
+conversation, swipe it or open it and tap **Delete this conversation**. It goes
 for both of you. The &#8942; beside any reply reports it to us.
 
 **They can connect back to you.** A link you share carries your name (and your
@@ -994,7 +994,7 @@ the page reads "Alex Rivera" instead of "@alexrivera", including the line
 under your stars, which otherwise has to say "the sharer". If the visit is one you were both at, their request also books their place
 at it: the moment you accept, the visit appears in their diary with the date,
 the people, and your photos. Until you accept they see "Waiting on you" and
-nothing happens - being friends is what stops a forwarded link from letting a
+nothing happens. Being friends is what stops a forwarded link from letting a
 stranger write into your visit.
 
 **Two ratings, clearly labelled.** Your stars rate the PLACE, not that one meal,
@@ -1010,7 +1010,7 @@ read "Shared visit with ..." so you can see at a glance who you were with. When
 someone joins your visit you hear about it in **Sharing** and by email, and **See
 the visit** opens it. What
 you ate, your notes, and what you spent stay yours alone, and your ratings stay
-separate - you are welcome to disagree about the food. If you were not there, **Want to
+separate, so you are welcome to disagree about the food. If you were not there, **Want to
 try** still saves it as a recommendation instead.
 
 **A weak signal.** Scanning a menu where the signal is poor? The photos are saved on
@@ -1034,19 +1034,19 @@ in the app.
 **When one person shows up twice.** Somebody you tagged by first name for
 months, who later joins MenuCaptain, can appear as two people: the old visits
 under the name you typed, the newer ones under their account. Open **Dining
-companions** and the older entry offers **Same person as [their name]?** - tap
+companions** and the older entry offers **Same person as [their name]?** Tap
 **Merge them** and those visits are re-tagged to their account. You can also
 open anyone and tap **Same person as...** to pick from the list yourself. It
 asks first, because it edits saved visits and undoing it means re-tagging by
-hand. It only ever suggests a merge, never does one on its own - two people
+hand. It only ever suggests a merge, never does one on its own, because two people
 really can share a first name.
 
-The names you tag build your **dining companions** view in the You tab - who you eat
+The names you tag build your **dining companions** view in the You tab: who you eat
 with most, and every meal you've shared. Tagging a connection links the visit
 to their handle.
 
 **Explain the menu.** On any digitized menu, tap **Explain the menu**, then **Explain specific dishes**, and pick
-the dishes you want decoded - the AI explains unfamiliar dishes and terms in
+the dishes you want decoded. The AI explains unfamiliar dishes and terms in
 plain language, using what is actually on the menu. Under the explanation, each
 dish you picked has a photo button: **See your photo** if
 you have one, **See the restaurant's photo** if their online menu had one, and
@@ -1066,10 +1066,10 @@ this**, or to take it off the list.
 
 In the **You** tab, the **Five Shares** badge sits beside a **Share the
 Love** button. If you are enjoying
-MenuCaptain, tap it to pass the app along to someone who would like it too - it
+MenuCaptain, tap it to pass the app along to someone who would like it too. It
 opens your phone's share sheet with a link to a short page that shows them what
 MenuCaptain is. Do that five times and you earn the Five Shares badge. That
-is the whole of it: no one to invite, no rewards beyond the stamp - just handing
+is the whole of it: no one to invite, no rewards beyond the stamp, just handing
 a friend something you like.
 
 -----
@@ -1079,21 +1079,21 @@ a friend something you like.
 On a place's page, tap the **share** icon at the top to open the Share sheet.
 It offers these ways to share:
 
-- **Send this place to a friend** - a recommendation, straight to a MenuCaptain
+- **Send this place to a friend**: a recommendation, straight to a MenuCaptain
   friend's "Shared with you": the place, your star rating beside Google's, the
   dishes you loved, and its menu to browse. Photos from your
   visits there go too unless you untick the box. It does not include what you
   had on a particular night or who you were with.
-- **Share your visit** - shown when you have been there. This is the one with
+- **Share your visit**: shown when you have been there. This is the one with
   the photos, your stars, what you had and who you were with, from your most
   recent visit. Share an earlier visit from History.
-- **Share a link** - a recommendation link anyone can open, app or not: the
+- **Share a link**: a recommendation link anyone can open, app or not: the
   place, its menu to browse, and a few dishes you loved. Signed-in friends can
   save the place to their own list in one tap.
-- **Share a photo card** - a picture of the place (photo, name, your rating,
+- **Share a photo card**: a picture of the place (photo, name, your rating,
   loved dishes) handed to your phone's share sheet. Just an image, so it works
   for anyone.
-- **Add to the community** - contribute the digitized menu so other diners at
+- **Add to the community**: contribute the digitized menu so other diners at
   that place can pull it.
 
 -----
@@ -1101,23 +1101,23 @@ It offers these ways to share:
 ## Sharing a menu
 
 Once a restaurant has a digitized menu, you can send that menu to someone who
-does not have MenuCaptain at all - handy for the "I am at the restaurant, what
+does not have MenuCaptain at all, handy for the "I am at the restaurant, what
 do you want me to bring home?" moment.
 
 Open the menu and tap the **share** icon in the row next to re-scan and delete.
 (You reach that row by tapping a menu, or by tapping **Manage** on a place that
-has just one menu - and on a single-menu place there is also a quick **Share**
+has just one menu, and on a single-menu place there is also a quick **Share**
 button right beside **Manage**.) The app builds a small public page for the menu
 and hands the link to your share sheet, so you can text it like any other link.
 
-Whoever you send it to opens the menu right in their browser - no app, no
+Whoever you send it to opens the menu right in their browser, with no app, no
 account, no access to anything else of yours. They see the restaurant's menu:
 the sections, the dishes, descriptions, prices, and tags. They can **tap the
 dishes they would like**, which gather into a "your picks" strip at the bottom.
 Each dish they pick gets a small **note** field too, so they can add special
 instructions ("no onions," "dressing on the side"). They then tap **Send my
 picks** to fire their own share sheet with the list ready to text back to you,
-each note in parentheses - "Avocado Toast (no onions)". No account, just a quick
+each note in parentheses, like "Avocado Toast (no onions)". No account, just a quick
 answer back.
 
 **When the menu came from a friend inside the app.** Open it from **Sharing**,
@@ -1127,7 +1127,7 @@ app, notes included, and show up under **Replies** for both of you. **or send by
 text** is still there underneath. A reply holds about 500 characters, so a very
 long list ends with "and 4 more".
 
-The shared page is only the menu - your own private calorie estimates are never
+The shared page is only the menu. Your own private calorie estimates are never
 part of it. As with a published list, treat the link as public: anyone who has
 it can open that menu page.
 
@@ -1149,7 +1149,7 @@ way to settle the "I don't care, you pick" stalemate.
 ## Group order
 
 When you are out with a group, a **group order** is the live version of "what
-do you want me to bring home?" - instead of everyone texting you separately,
+do you want me to bring home?" Instead of everyone texting you separately,
 they all add to one shared order you watch come together.
 
 **You won't miss it.** While a group order you're hosting, invited to or in is open, a brass banner at the top of
@@ -1161,17 +1161,18 @@ order closes.
 You can start a group order three ways: from the **restaurant page** (tap
 **Group order**), from the **+** button (**Start a group order**), or from any
 open menu (tap **Start a group order** at the foot of **Help me order**). If the place has more than one menu,
-you pick which menus to include - all of them by default - so your group can
+you pick which menus to include (all of them by default), so your group can
 order across several at once (say pasta and pizza in one list); a place with a
-single menu jumps straight in.
+single menu jumps straight in. Started with one menu and want another? Open the order and tap **Add or change
+menus**, tick the extra menu and tap **Save menus**. Everyone's link shows it, and orders already in stay as they are.
 
 **No menu? Order free-form.** A group order doesn't need a menu. When you start
 one, choose **Just a quick order** to name the place, or on the "Which menus?"
-screen tap **start a no-menu order** - and for a saved place with no menu
+screen tap **start a no-menu order**. For a saved place with no menu
 scanned yet, it offers this automatically. Enter the restaurant name, an
-optional **note to everyone** (deadlines, details - it appears at the top when
+optional **note to everyone** (for deadlines and details, shown at the top when
 they open the link), and, if you like, a list of **options they can pick from**
-(one per line - think a catering run: Ham/Cheddar, Turkey/Swiss...). Share the
+(one per line, think a catering run: Ham/Cheddar, Turkey/Swiss...). Share the
 link: with options, everyone taps their choice (quantity and a note work as
 usual) and can still **write in their own words** below; without options, they
 just type their order in a single **Your order** box. Same live tally on your
@@ -1194,17 +1195,17 @@ ticked for you in your own order. Untick any that were for someone else.
 **Not hungry? Anyone can pass.** Near the top of their page there's an **I'm not
 eating** button, so someone who isn't ordering can bow out in one tap instead of
 leaving you wondering. They add their name so you know who it is,
-and it's reversible - an **"Actually, I'm in"** button brings them back if they
+and it's reversible: an **"Actually, I'm in"** button brings them back if they
 change their mind.
 
-On your screen the order builds **live** - the people who have ordered show up
+On your screen the order builds **live**: the people who have ordered show up
 first under **Who's ordered**, with a combined bring-home tally below ("2x
-Avocado Toast, 1x Pollo - no onions"). Friends you invited show as waiting until they order or pass. Need to fix an order? Tap **Edit** on their card to change quantities or items,
-or **Remove** to take them off - the tally updates. Step away any time with
+Avocado Toast, 1x Pollo (no onions)"). Friends you invited show as waiting until they order or pass. Need to fix an order? Tap **Edit** on their card to change quantities or items,
+or **Remove** to take them off, and the tally updates. Step away any time with
 **Leave open** (the order keeps collecting, stays in the banner on Home, and waits under Active group orders on **You**);
-tap **Close order** only when you are done - it stops new picks and also closes
+tap **Close order** only when you are done. It stops new picks and also closes
 itself after a day. The shared link shows only the menu and the
-table's own picks - nothing else of yours.
+table's own picks, nothing else of yours.
 
 **Never miss a change.** With notifications on, everyone signed in to MenuCaptain who is
 in the order (you as host, the friends you invited and anyone who joined with their account)
@@ -1220,20 +1221,20 @@ the changes when they look at the link again.
 **Turning the order into a visit.** A closed order already knows where you were,
 who was there and what each of them ordered, so closing offers **Close and log
 this as a visit**. It opens your usual visit form with the place, the date,
-everyone who picked and every dish already filled in - check it over and save,
+everyone who picked and every dish already filled in. Check it over and save,
 or change anything first. Nothing is written to your diary unless you save it,
 because plenty of orders get closed without anybody eating.
 
 **How long an order is kept.** A group order lives for a day, then stops
-collecting. The session and everything on it - the picks, the ballots and your
-guests' names - are deleted thirty days after that. Log the visit before then if
+collecting. The session and everything on it (the picks, the ballots and your
+guests' names) are deleted thirty days after that. Log the visit before then if
 you want to keep it.
 
 **Knowing who you are still waiting on.** Optionally, add the people you are
 expecting under **Who's in on the order?** on your host screen. As orders arrive,
 each name is marked **ordered**, **passed**, or **waiting**, with a clear "Still
 waiting on: Quinn" line until everyone is in. Someone who taps **pass** counts as
-responded and drops off the waiting list (shown as **passed - not ordering**), so
+responded and drops off the waiting list (shown as **passed** and **Not ordering**), so
 you are never left waiting on a person who was never going to order. Matching is
 by name, so it lines up when a person types the same name you listed; anyone who
 orders under a name not on your list still shows up under **Also ordered**, so no
@@ -1241,18 +1242,18 @@ order is ever missed. If that order is really from someone you listed (you wrote
 **Avery**, they typed **A**), tap **Who is this?** under it and pick their name: the
 order becomes theirs, under the name you know them by, and their phone is remembered
 for next time. A first initial on its own also gets the "Is this the same
-person?" question. The roster is yours alone - guests never see it. Leave it
+person?" question. The roster is yours alone. Guests never see it. Leave it
 empty and the order works exactly as before.
 
 **Getting back to a running order.** Any group order you start also appears under
 **Active group orders** at the top of your **You** tab, with how many people
-have ordered and when it expires - tap it to jump straight back into the live
+have ordered and when it expires. Tap it to jump straight back into the live
 view. Because that list lives with your account, you can start an order on one
 device and pick it up on another.
 
 **Splitting the check.** Open **Split the check** on your host screen to see who
 owes what. Tap **Scan the receipt** and the app reads the real total, assigns
-each line to whoever ordered it, and spreads tax and tip across everyone - so
+each line to whoever ordered it, and spreads tax and tip across everyone, so
 the per-person amounts add up to the actual check. Anything it can't match to a
 person is split evenly and labeled. Before the bill arrives it shows an estimate
 from menu prices (before tax), and you can switch to an even split any time.
@@ -1276,7 +1277,7 @@ be happy to go to, not just their favourite, so the winner is the place most
 people can live with rather than the one that scraped a plurality while half the
 group quietly hated it. Nobody needs the app or an account to vote.
 
-**Nobody sees the tally while it runs**, on purpose - if people could watch it,
+**Nobody sees the tally while it runs**, on purpose. If people could watch it,
 late voters would follow the leader and one early tick would steer dinner. The
 result appears when the vote closes, which happens on its own after the time you
 set, or when you tap to close it early. Only you, the host, can close it or
@@ -1301,7 +1302,7 @@ places that split the travel, rather than the ones nearest whoever happened to
 be organising.
 
 If somebody votes under a name you do not recognise, the app asks you once who
-it was and remembers the answer. It never guesses - two people called Mark at
+it was and remembers the answer. It never guesses. Two people called Mark at
 one table is ordinary, and a wrong guess would quietly file somebody's dinner
 under the wrong person for good.
 
@@ -1309,7 +1310,7 @@ under the wrong person for good.
 
 ## Splitting a check (no group needed)
 
-Sometimes everyone's at the table and you just want to split the bill - no group
+Sometimes everyone's at the table and you just want to split the bill, no group
 order required. Tap the **+** button and choose **Split a check**.
 
 Scan the receipt (or tap **Enter by hand**) and the app reads the line items and
@@ -1318,7 +1319,7 @@ the total. Type in who's at the table, and it asks **How are you splitting?**:
 **By item** (tap who had each item; anything you leave untapped is shared by
 everyone, and tax and tip follow what each person had). A switch at the top lets you
 change your mind, and your taps are kept. The summary starts by saying which you used.
-There are **Tax** and **Tip** fields - each can be a dollar amount or a percent -
+There are **Tax** and **Tip** fields (each can be a dollar amount or a percent),
 and the **Total** updates as you go, or you can type your own to hard-code it. A
 scanned check keeps its printed total, and a tip you add goes on top of it, since
 most checks are printed before the tip. A percent tip is of the whole check before tax, so dishes the scan missed count too.
@@ -1340,13 +1341,13 @@ several of the same item (like **3 GL Prisoner** at one price), a **Split into 3
 button breaks it into separate per-unit rows so you can give each one to a
 different person.
 
-Tap **See the split summary** and you get each person's total - their items plus a
-proportional share of tax and tip - adding up exactly to the real check. **Share**
+Tap **See the split summary** and you get each person's total (their items plus a
+proportional share of tax and tip), adding up exactly to the real check. **Share**
 hands a plain-text breakdown to your phone so you can drop it in the group chat.
 
 **Save split** keeps it: give the split a name and it lands under **You ->
 Your splits**, where you can tap it to reopen and edit it later, or delete it.
-Saved splits are their own thing - they live separately from your visits and
+Saved splits are their own thing. They live separately from your visits and
 don't touch your History. (Don't need to keep it? Just **Share** or tap **Done**
 and nothing is saved.)
 
@@ -1354,11 +1355,11 @@ You can also attach a split to a visit you've already logged: open the
 visit (in History or on the restaurant page) and tap **Split the check**. It opens
 already filled in with that visit's dishes and total, and a **Show receipt** link
 lets you check the prices against the actual check. Add who was there, tap **Save
-split**, then **Save to this visit** - it is stored right on that visit (you'll
+split**, then **Save to this visit**. It is stored right on that visit (you'll
 see a **Check split** line in History) without touching the rest of the meal.
 
 You can also split while you are logging: under the scanned receipt in **Log a
-visit**, tap **Split the check**, build the split, and tap **Use this split** - it
+visit**, tap **Split the check**, build the split, and tap **Use this split**. It
 rides along on the visit and is saved when you save the visit.
 
 ## Collections
@@ -1382,7 +1383,7 @@ Table.
 
 **The collection page** opens on a cover photo (picked from your meal photos,
 never a plate photo you took at the table unless you choose it; tap it to choose
-another from the collection's own pictures), then your favorite places and the dishes you
+another from the collection's own pictures), then your top-rated places and the dishes you
 loved, then every meal day by day with its photos. **Map** shows every place in
 it. Tap a meal to open it.
 
@@ -1435,11 +1436,11 @@ fit you better.
 
 ## Publishing a list
 On the **You** tab under **Your lists**, tap **Publish a list**, give it a title,
-and tick the restaurants to include (your favorites and
-highest-rated are listed first). Tap **Create link**, then **Copy** or **Share**.
+and tick the restaurants to include (your loved and
+highest-rated places are listed first). Tap **Create link**, then **Copy** or **Share**.
 
 When you publish, the app creates a small public page for the list and gives
-you a short link to it - and when you text that link, it shows a proper
+you a short link to it, and when you text that link, it shows a proper
 preview card with your list's name instead of a random web address. The first
 time a particular list is published, its page can take up to a minute to go
 live; anyone who taps right away sees a brief "almost ready" note that opens
@@ -1451,27 +1452,27 @@ if you want a tidier one.
 
 **One-tap city share.** If you have a city selected in the Places filter, a
 **Share my [city] spots** button appears. Tap it and the app builds a list of
-just that city's places and opens your share sheet straight away - no titling or
+just that city's places and opens your share sheet straight away, with no titling or
 ticking needed.
 
 **My lists.** Once you have published at least one list, a **My lists** entry
 appears under **Your lists** on the **You** tab, next to **Publish a list**. It keeps every list you
 have published so you can re-share or copy its link, **favorite** one to pin it
 to the top, sort them (recent, newest, A-Z, or most places), and **refresh** a
-list to rebuild it from your current places - handy when you have added or
+list to rebuild it from your current places, handy when you have added or
 renamed spots since you first shared it (refreshing can produce a new link).
 Deleting a list here just removes your saved copy; the public page stays up, so
 links you already sent keep working.
 
 The whole list is public once shared, so whoever you send it to just taps it
-and sees your picks - each place with its city, cuisine, your rating, the
+and sees your picks: each place with its city, cuisine, your rating, the
 dishes you loved there, and the address with a **Directions** link that opens
 their maps app. They do not need the app, an account, or any access to your
 private data. Treat anything you publish as public: the link can be opened by
 anyone who has it, the published page is hosted publicly, and it includes the
 street address of each place you share.
 
-The shared view is text-only - no photos or private notes - so it stays light
+The shared view is text-only (no photos or private notes), so it stays light
 and loads instantly.
 
 -----
@@ -1480,20 +1481,20 @@ and loads instantly.
 
 A few small labels show up wherever calories appear:
 
-- **~320 cal** - the "~" means this is an estimate.
-- **850 cal, per menu** - a real number printed on the menu (no "~").
-- **EST** - short for estimated.
-- **9P / 22C / 22F** - grams of protein, carbs, and fat.
+- **~320 cal**: the "~" means this is an estimate.
+- **850 cal, per menu**: a real number printed on the menu (no "~").
+- **EST**: short for estimated.
+- **9P / 22C / 22F**: grams of protein, carbs, and fat.
 
 A small tag also shows where a number came from. From most reliable to least:
 
-- **per menu** - the real number printed on the menu. Always the most trustworthy.
-- **your photo** - estimated from a picture you took of the actual plate.
-- **menu photo** - estimated from the restaurant's own photo of the dish (the one
+- **per menu**: the real number printed on the menu. Always the most trustworthy.
+- **your photo**: estimated from a picture you took of the actual plate.
+- **menu photo**: estimated from the restaurant's own photo of the dish (the one
   that came in when you pulled the menu from the web).
-- **description** - estimated from the dish description alone, no picture. The
+- **description**: estimated from the dish description alone, no picture. The
   roughest guess.
-- **edited** - a number you typed in by hand.
+- **edited**: a number you typed in by hand.
 
 That order is why, when a dish has a real photo, the app leans on it before the
 description, and why you can always redo an estimate from a better source.
@@ -1502,27 +1503,27 @@ description, and why you can always redo an estimate from a better source.
 
 ## Your plan and the AI features
 
-The AI features - menu scanning, "Help me order," Wine for me, reading a wine
-label, and the calorie and macro estimates - are built in. There is nothing to configure and no key to manage.
+The AI features (menu scanning, "Help me order," Wine for me, reading a wine
+label, and the calorie and macro estimates) are built in. There is nothing to configure and no key to manage.
 
 Every account starts on the **free plan**, which includes a taste of the AI
 features so you can try everything. The Plan card in **Settings** shows how
 many AI uses you have left. **Pro** removes the everyday limit, with a
-generous monthly allowance that normal use will not reach - scan menus and
+generous monthly allowance that normal use will not reach, so scan menus and
 estimate plates freely. The Plan card simply says **Plenty left this month**; only if you get close does it say
 when your allowance resets (the 1st of each month).
 
 **Have a code?** If you were given a friends & family code, enter it on the
 Plan card in Settings ("Have a code?") and your account flips to Pro through
-the date shown - no payment needed.
+the date shown, with no payment needed.
 
 Upgrading, switching plans, and canceling all happen from the Plan card in
 Settings. Payments are handled securely by Stripe; the app never sees your
 card details. If you cancel, Pro keeps working until the end of the period you
-paid for - the card shows the exact date.
+paid for, and the card shows the exact date.
 
-Everything that is not AI - logging visits, rating dishes, places, the map,
-History, Year in Food, the passport, your wine profile and notes, and sharing - is free and unlimited on
+Everything that is not AI (logging visits, rating dishes, places, the map,
+History, Year in Food, the passport, your wine profile and notes, and sharing) is free and unlimited on
 every plan.
 
 -----
@@ -1530,7 +1531,7 @@ every plan.
 ## Keeping the app up to date
 
 When a new version is published, the app notices on its own and shows an
-"Update available" banner - tap it to refresh to the latest version. You can
+"Update available" banner. Tap it to refresh to the latest version. You can
 also check any time from Settings with "Check for updates." This is what spares
 you from the usual home-screen app trick of having to clear it and re-add it to
 get the newest changes.
@@ -1542,26 +1543,26 @@ get the newest changes.
 You can take your whole dining log with you. In **Settings**, under **Your
 data**, tap **Export your history** for two ways to get it out:
 
-- **Spreadsheet (CSV)** - every visit and dish in full detail: date, place,
+- **Spreadsheet (CSV)**: every visit and dish in full detail: date, place,
   city, cuisine, your rating, each dish with its Loved/Again/Skip verdict, price, and
   any calories and macros. It opens in Excel, Numbers, or Google Sheets. On a
   phone, your share sheet pops up so you can save it to Files or email it to
   yourself; on a computer it downloads.
-- **Printable** - a clean page grouped by visit, newest first. Tap **Print /
-  Save PDF** to save it as a PDF or print it on paper - a nice keepsake.
+- **Printable**: a clean page grouped by visit, newest first. Tap **Print /
+  Save PDF** to save it as a PDF or print it on paper, a nice keepsake.
 
-Photos are not included in either one - both are text only. The export is built
+Photos are not included in either one. Both are text only. The export is built
 right on your device from what you have already logged.
 
 ## Your data and privacy
 
 Your logs, menus, and photos are stored privately in your MenuCaptain account.
 They are not shared with anyone else, they are never used for advertising, and
-nobody else can see them - sharing only ever happens when you explicitly share
+nobody else can see them. Sharing only ever happens when you explicitly share
 or publish something yourself.
 
 Your password is never stored in readable form, and signing in on a new device
-needs only your email and password - your data follows your account, not your
+needs only your email and password. Your data follows your account, not your
 phone.
 
 Questions or trouble? Tap the **chat bubble** at the top right of Home, Places, History or You
@@ -1578,27 +1579,27 @@ email when it arrives. Or email **support@menucaptain.com**.
   connection the app waits for it to come back. Keep the screen open. If it
   still cannot finish, the Save button returns with everything you entered
   still there; tap Save again and only the photos that are missing are sent.
-- **You signed up but never got a confirmation email.** There isn't one - your
+- **You signed up but never got a confirmation email.** There isn't one. Your
   account works the moment you create it. If the app asks you to sign in again,
   you probably created the account in your browser (from a link someone sent) and
   then opened the app from your home screen; on iPhone those two keep separate
   sign-ins. Sign in with the same email and password and you're in.
 - **You can't sign in.** Tap "Forgot password" on the sign-in screen and use
   the reset link the app emails you. If the email doesn't arrive within a
-  minute or two, check your spam folder - and note the app sends at most one
+  minute or two, check your spam folder, and note the app sends at most one
   email per minute to the same address, so give it a moment before retrying.
 - **The password-reset email never arrived.** Wait a minute and check your spam
   folder. If it still doesn't come, the email on the account may have a typo from
-  sign-up - reach out at the support address and we'll help sort it out.
+  sign-up. Reach out at the support address and we'll help sort it out.
 - **An AI feature says you've reached your limit.** Open the Plan card in
-  Settings - free accounts include a set number of AI uses, and upgrading to Pro removes the everyday limit. Everything that is not AI keeps working
+  Settings. Free accounts include a set number of AI uses, and upgrading to Pro removes the everyday limit. Everything that is not AI keeps working
   regardless.
 - **A photo is slow to appear or won't load.** Photos load from your account
   the first time you view them, so the very first view can be slow; it is
   quick after that. If one refuses to load, it may not have finished
-  uploading - try again on a good connection.
+  uploading. Try again on a good connection.
 - **Your data looks out of date on this device.** Open Settings and tap
-  "Sync now." If something still looks wrong, sign out and back in - your
+  "Sync now." If something still looks wrong, sign out and back in. Your
   data lives in your account, so nothing is lost.
 - **A dish photo estimate didn't show up on the menu.** The dish name has to
   match a menu item exactly. Adding the dish by tapping it from the menu
@@ -1609,10 +1610,10 @@ email when it arrives. Or email **support@menucaptain.com**.
 
 ## The spirit of the app
 
-The calorie and macro numbers are here for curiosity and memory - a record of
+The calorie and macro numbers are here for curiosity and memory: a record of
 what you ate, not a budget to stay under. The app will never scold you, warn
 you, or tell you that you "blew" anything. If the numbers ever start to feel
-like pressure rather than interest, ignore them - the dish ratings and the
+like pressure rather than interest, ignore them. The dish ratings and the
 memories are the real point.
 
 -----
