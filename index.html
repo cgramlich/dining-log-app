@@ -2555,6 +2555,8 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .go-pic{ flex:none; width:64px; display:flex; flex-direction:column; align-items:center; gap:4px; }
     .go-pic-sq{ width:64px; height:64px; border-radius:10px; overflow:hidden; border:1px solid var(--line-soft); background:var(--surface-2); flex:none; }
     .go-pic .mitem-src{ max-width:70px; }
+    .go-pic-lbl{ font-size:11px; line-height:1.2; color:var(--text-faint); margin-top:-2px; }
+    :root[data-look="new"] .go-pic-lbl{ color:var(--n-dim); font-family:'Outfit',sans-serif; }
     .go-look{ background:none; border:0; padding:0; margin-top:7px; font:inherit; font-size:12.5px; color:var(--accent);
       display:inline-flex; align-items:center; gap:5px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
     .go-linkbtn{ background:none; border:0; padding:0; font:inherit; color:var(--accent); text-decoration:underline; cursor:pointer; }
@@ -2825,7 +2827,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.641.0";
+const APP_VERSION   = "1.642.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -4767,10 +4769,11 @@ it first asks **Is this you, Taylor?**, and **No, add my own** starts a separate
 tap **Order for them** beside their name on your screen.
 
 **Pictures and what you had before.** Dishes on the link show the restaurant's photo or a food drawing when there
-is one; for the rest, **See what this looks like** shows similar dishes from the web. At the top, **Loved · Last
+is one (a drawing is marked **Drawing**); for the rest, **See what this looks like** shows similar dishes from the web. At the top, **Loved · Last
 time · Not again** shows what that person had here before: from their own log if they're signed in to MenuCaptain,
-otherwise from what that phone ordered through earlier links. Once you mark the order placed, guests without the
-app can tap **Loved** or **Not again** beside each dish they ordered, so next time they remember. That history is
+otherwise from what that phone ordered through earlier links; a dish had more than once says how often and when last.
+Once you mark the order placed, guests without the app see **After your meal: how was it?** and can tap **Loved** or
+**Not again** beside each dish they ordered, so next time they remember. That history is
 kept for a year on our side, tied only to their phone, never shown to you as host, and **Clear my history** on the
 link removes it. If they later join MenuCaptain on that phone, it comes into their log.
 
@@ -24390,7 +24393,7 @@ function ShareOwnerBackfillCard({ config }){
     <div className="card" style={{marginTop:12}}>
       <div style={{fontWeight:600}}>Tag older shared pages</div>
       <div className="tiny faint" style={{marginTop:4, lineHeight:1.5}}>
-        Marks who published older shared pages, proven by their photos, so deleting an account finds them too.
+        Older shared menus and visits don't say who shared them. This links each one to its owner, so deleting an account finds them too.
       </div>
       {count ? (
         <div style={{marginTop:10, fontSize:14, lineHeight:1.5}}>
@@ -39609,7 +39612,11 @@ function goDay(dateish){
   try { return d.toLocaleDateString("en-US", o); } catch(e){ return s.slice(0, 10); }
 }
 // When, for one gallery entry: the day for a dish had once, "3 times" for one had more often (the owner's card).
-function goWhen(dateish, times){ return (times || 0) > 1 ? times + " times" : goDay(dateish); }
+// 1.642.0 (Media): "3 times, last Dec 1", so a dish had often still says when.
+function goWhen(dateish, times){
+  const day = goDay(dateish);
+  return (times || 0) > 1 ? times + " times" + (day ? ", last " + day : "") : day;
+}
 const GO_HIST_EMPTY = { loved:[], notAgain:[], last:null };
 // The phone's history at this place from the server: {last_time:{date, dishes:[{dish, rating}]}, loved, not_again}.
 // Both sources (this and goHistFromLog) end up as {loved, notAgain, last:{date, dishes}}, so one pill and one sheet
@@ -39854,7 +39861,9 @@ function GoLookSheet({name, res, busy, err, spent, onClose}){
 function GoRateCard({dishes, rates, onRate, err, onClear, note}){
   return (
     <div className="card go-rate" style={{margin:"0 0 16px"}}>
-      <div style={{fontWeight:600, marginBottom:4}}>How was it?</div>
+      {/* 1.642.0 (Media): "After your meal" says when this is for; the placed line above no longer says
+          "It's on the way.", which wasn't ours to promise (pickup, delivery or the table). */}
+      <div style={{fontWeight:600, marginBottom:4}}>After your meal: how was it?</div>
       {dishes.map(d => {
         const k = d.toLowerCase(), v = rates[k] || null;
         return (
@@ -40148,15 +40157,16 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
     // exactly what is missing ("You haven't picked anything yet"), not just that it wasn't added.
     const nothing = freeForm ? !freeText.trim() : (!selected.length && !freeText.trim());
     if (nothing){
-      setErr(freeForm ? "Nothing added yet: you haven't written your order. Type it in the box above."
-           : quickOpts ? "Nothing added yet: you haven't picked anything. Tap an option above, or write your order."
-           : "Nothing added yet: you haven't picked anything. Tap a dish above, or write in what you want.");
+      setErr(freeForm ? "Your order isn't in yet: you haven't written your order. Type it in the box above."
+           : quickOpts ? "Your order isn't in yet: you haven't picked anything. Tap an option above, or write your order."
+           : "Your order isn't in yet: you haven't picked anything. Tap a dish above, or write in what you want.");
       return;
     }
     // 1.641.0 (Media): the line above the name box already says to add a name (it turns red here), so the error
-    // under the button says only "Nothing added yet." and the name box takes the focus.
+    // under the button says only "Your order isn't in yet." (1.642.0, Media: says what matters, that nothing was
+    // sent) and the name box takes the focus.
     if (!nm){
-      setErr("Nothing added yet.");
+      setErr("Your order isn't in yet.");
       try { const box = nameBoxRef.current && nameBoxRef.current.querySelector("input"); if (box) box.focus(); } catch(e){}
       return;
     }
@@ -40573,7 +40583,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
         <div className="go-placed">
           <span className="ring"><Icon name="check" size={14} color="var(--n-ink)" /></span>
           <div style={{minWidth:0}}>
-            <div className="t">{data.host_name ? data.host_name + " placed the order." : "The order's been placed."} It's on the way.</div>
+            <div className="t">{data.host_name ? data.host_name + " placed the order." : "The order's been placed."}</div>
             {lockedPlaced ? (
               <div className="s">Orders can't be added or changed now. Ask {data.host_name || "the host"} if something needs to change.</div>
             ) : null}
@@ -40583,7 +40593,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
         <div style={{margin:"0 0 16px", padding:"10px 14px", borderRadius:12, textAlign:"center",
              background:"rgba(127,170,107,0.14)", color:"#a6c98f", border:"1px solid rgba(127,170,107,0.4)",
              fontWeight:600}}>
-          &#10003; {data.host_name ? data.host_name + " placed the order" : "The order's been placed"}. It's on the way!
+          &#10003; {data.host_name ? data.host_name + " placed the order" : "The order's been placed"}.
           {lockedPlaced ? (
             <div className="tiny" style={{fontWeight:400, marginTop:4}}>
               Orders can't be added or changed now. Ask {data.host_name || "the host"} if something needs to change.
@@ -40778,7 +40788,8 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
                           </>
                         )}
                         {/* 1.641.0: no photo and no drawing. Look-alikes only on a tap, never on their own. */}
-                        {showPics && !pic && illusDone && it.name ? (
+                        {/* 1.642.0 (Media): hidden on every dish once the searches are used up, not only the one that hit it. */}
+                        {showPics && !pic && illusDone && it.name && !lookSpent ? (
                           <button type="button" className="go-look" onClick={(e)=>{ e.stopPropagation(); openLook(it.name); }}>
                             <Icon name="search" size={12} />See what this looks like</button>
                         ) : null}
@@ -40787,7 +40798,9 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
                         <div className="go-pic" aria-hidden="true">
                           <div className="go-pic-sq"><DishPic cfg={cfg} pic={pic} /></div>
                           {isNewLook() && pic.kind === "ill"
-                            ? <span className="mitem-src ill" title="Illustration, not the real dish"><Icon name="brush" size={16} /></span>
+                            ? <><span className="mitem-src ill" title="Illustration, not the real dish"><Icon name="brush" size={16} /></span>
+                                {/* 1.642.0 (Media): the word too, so a guest never takes a drawing for a photo. */}
+                                <span className="go-pic-lbl">Drawing</span></>
                             : <span className={"mitem-src" + (pic.kind === "ill" ? " ill" : "")}>{dishPicShort(pic)}</span>}
                         </div>
                       ) : null}
@@ -42271,7 +42284,8 @@ function ProCard({config}){
           {/* 1.641.0: the plan by name, no price. Prices change at the store launch (DECIDED 2026-12-05: $3.99/month,
               $29.99/year) while existing subscribers keep theirs, so one written-in price would be wrong for
               someone. Manage subscription shows each person's real price. */}
-          Pro{bill.plan ? " \u00b7 " + (bill.plan === "yearly" ? "yearly plan" : "monthly plan") : ""}
+          {/* 1.642.0 (Media): the plan alone; the card already says this is Pro. */}
+          {bill.plan ? (bill.plan === "yearly" ? "Yearly plan" : "Monthly plan") : "Pro"}
           {bill.current_period_end ? (bill.cancel_at_period_end ? " \u00b7 ends " : " \u00b7 renews ") + fmtDate(bill.current_period_end) : ""}
         </div>
         <button className="btn" disabled={!!busy} onClick={()=>go("portal")}>
@@ -46057,8 +46071,10 @@ function ShareInbox({config, onClose, onHome, onLogVisit, onKeepDoor, onOpenVisi
                       only, there is no one obvious thing to add. */}
                   {(s.kind !== "list" && s.kind !== "collection") ? (
                     <button type="button" className="btn ghost sm inbox-add"
-                      style={{marginTop:6, padding:"3px 10px", minHeight:0}}
+                      style={{marginTop:6}}
                       onClick={(e)=>{ e.stopPropagation(); openShare(s, true); }}>
+                      {/* 1.642.0 (Media): the normal small-button padding, so it matches Dismiss beside it (it was
+                          squeezed to 3px, which looked like a tag, not a button). */}
                       <span className="row" style={{gap:5}}><Icon name="plus" size={13} />{s.kind === "visit" ? "Log my visit" : "Save place"}</span>
                     </button>
                   ) : null}

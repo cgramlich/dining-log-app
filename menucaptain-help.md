@@ -1191,10 +1191,11 @@ it first asks **Is this you, Taylor?**, and **No, add my own** starts a separate
 tap **Order for them** beside their name on your screen.
 
 **Pictures and what you had before.** Dishes on the link show the restaurant's photo or a food drawing when there
-is one; for the rest, **See what this looks like** shows similar dishes from the web. At the top, **Loved · Last
+is one (a drawing is marked **Drawing**); for the rest, **See what this looks like** shows similar dishes from the web. At the top, **Loved · Last
 time · Not again** shows what that person had here before: from their own log if they're signed in to MenuCaptain,
-otherwise from what that phone ordered through earlier links. Once you mark the order placed, guests without the
-app can tap **Loved** or **Not again** beside each dish they ordered, so next time they remember. That history is
+otherwise from what that phone ordered through earlier links; a dish had more than once says how often and when last.
+Once you mark the order placed, guests without the app see **After your meal: how was it?** and can tap **Loved** or
+**Not again** beside each dish they ordered, so next time they remember. That history is
 kept for a year on our side, tied only to their phone, never shown to you as host, and **Clear my history** on the
 link removes it. If they later join MenuCaptain on that phone, it comes into their log.
 
