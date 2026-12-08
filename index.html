@@ -36266,8 +36266,27 @@ function UsualOrder({cfg, token, name, restaurantName}){
   const list = here.length ? here : away;
   if (!list.length) return null;
 
-  const names = list.map(e => e.name).join(", ");
-  // A repeat order is a much stronger signal than a single one, so say which.
+  // 1.646.1 (Chris by card 2026-12-07, "Quote typed orders, tidy count"): on a no-menu quick order a guest types
+  // the order in their own words, and the server keeps that text as the "dish". A sentence listed as a dish read
+  // badly, so long text shows in quotes, cut at a word near 60 characters.
+  // RULE: "long" = over 45 characters. The server sends only the text, and an edited menu pick can lose its
+  // section, so no field tells typed from picked; a short typed order ("Turkey club") simply reads like a dish.
+  // Road not taken: drop typed orders (Chris chose to keep the hint) or a server flag (needs a backend release).
+  const TYPED_AT = 45, CUT_AT = 60;
+  const show = (nm)=> {
+    const s = String(nm || "").replace(/\s+/g, " ").trim();
+    if (s.length <= TYPED_AT) return s;
+    let cut = s;
+    if (s.length > CUT_AT){
+      cut = s.slice(0, CUT_AT);
+      const sp = cut.lastIndexOf(" ");
+      cut = (sp > 30 ? cut.slice(0, sp) : cut).replace(/[\s,.;:!?-]+$/, "") + "…";
+    }
+    return "“" + cut + "”";
+  };
+  const names = list.map(e => show(e.name)).join(", ");
+  // A repeat order is a much stronger signal than a single one, so say which. With one entry the name is already
+  // there, so only the count ("Spaghetti Bolognese (2 times)", not "(Spaghetti Bolognese 2 times)").
   const top = list[0];
   const strong = top && top.count > 1;
   return (
@@ -36275,7 +36294,7 @@ function UsualOrder({cfg, token, name, restaurantName}){
       {here.length
         ? <span>Usually orders here: <span style={{color:"var(--text-muted)"}}>{names}</span></span>
         : <span>Their past orders elsewhere: <span style={{color:"var(--text-muted)"}}>{names}</span></span>}
-      {strong ? <span> ({top.name} {top.count} times)</span> : null}
+      {strong ? <span> ({list.length === 1 ? "" : show(top.name) + " "}{top.count} times)</span> : null}
     </div>
   );
 }
