@@ -2833,7 +2833,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.646.1";
+const APP_VERSION   = "1.646.2";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -3158,8 +3158,14 @@ async function fetchBillingStatus(cfg){
   const forced = getForcedTier();
   if (forced && data && data.owner){
     data.real_tier = data.tier;   // keep the true value for reference
-    data.tier = forced;           // simulate for gating across the app
     data.forced = forced;
+    // 1.646.2 (Chris, 2026-12-08: after a TestFlight buy the card kept offering Pro, and a second tap said
+    // "already subscribed"). RULE: Test as Free hides only the OWNER pass, never a real store subscription. The
+    // server sends `store` only while a store subscription makes this account Pro, so with it the card behaves
+    // as a paying customer's would: plan, renew date, Manage subscription. Road not taken: keep forcing Free,
+    // which hid the purchase the test had just made and left buy buttons a customer would never see.
+    if (data.store) data.forced_store = true;
+    else data.tier = forced;      // simulate for gating across the app
   }
   return data;
 }
@@ -42915,8 +42921,10 @@ function ProCard({config}){
             {forced === "free" ? "Testing as Free. Tap to return to Pro" : "Test as Free (non-Pro)"}
           </button>
           {forced === "free" && (
-            <div className="tiny" style={{marginTop:6, color:"var(--accent)"}}>
-              Gates across the app are showing the non-Pro experience.
+            <div className="tiny" style={{marginTop:6, color:"var(--accent)", lineHeight:1.45}}>
+              {bill.forced_store
+                ? "Your " + (bill.store && bill.store.store === "play_store" ? "Google Play" : "App Store") + " test subscription counts as Pro, as it would for a customer. Cancel it in the store's subscription settings to test buying again."
+                : "Gates across the app are showing the non-Pro experience."}
             </div>
           )}
         </div>
