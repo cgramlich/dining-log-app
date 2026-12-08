@@ -1204,6 +1204,14 @@ link removes it. If they later join MenuCaptain on that phone, it comes into the
 **Ordering for yourself too?** Tap **Add my own order** on your screen. Marked dishes ordered tonight? They're
 ticked for you in your own order. Untick any that were for someone else.
 
+**Meals that come with sides.** When the menu prints that a dish comes with a choice, such as
+"Each plate served with your choice of two sides" or a kids' meal with a side and a drink, the dish
+says **Comes with 2 sides** (or a side and a drink). Once someone picks it, the menu's sides (and
+drinks) show as buttons: a tap adds "With: Mashed Potatoes, Green Beans." to the start of that dish's
+note, so you see the choices on your screen. Forget to choose and the app reminds them once before
+sending; a second tap sends anyway, so they can tell the server instead. Menus scanned before
+this update don't know what comes with what until they are scanned again.
+
 **Not hungry? Anyone can pass.** Near the top of their page there's an **I'm not
 eating** button, so someone who isn't ordering can bow out in one tap instead of
 leaving you wondering. They add their name so you know who it is,

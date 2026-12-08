@@ -2548,6 +2548,11 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .go-gitem.on .go-check{ border-color:var(--accent); }
     .go-gitem-name{ font-size:15px; color:var(--text); }
     .go-gitem-desc{ font-size:12.5px; color:var(--text-dim); line-height:1.45; margin-top:3px; }
+    /* 1.646.1: "Comes with 2 sides" under a dish, and the tap-to-fill choices once it is picked. */
+    .go-inc{ font-size:12.5px; color:var(--accent); margin-top:4px; font-weight:600; }
+    .go-inc-box{ flex:1 1 100%; min-width:0; margin-top:2px; }
+    .go-inc-lbl{ font-size:12px; color:var(--text-dim); margin:4px 0 6px; }
+    .go-inc-box .chips{ display:flex; flex-wrap:wrap; gap:6px; }
     .go-gitem-ctl{ display:flex; align-items:center; gap:10px; padding:0 13px 12px; flex-wrap:wrap; }
     /* 1.641.0 (Batch E): the group order guest page's pictures, pill, galleries and How was it?. The picture box is
        the menu's (.mitem-sq) a size down, since a guest row also carries a tick box. The gallery's flash is an inset
@@ -4792,6 +4797,14 @@ link removes it. If they later join MenuCaptain on that phone, it comes into the
 
 **Ordering for yourself too?** Tap **Add my own order** on your screen. Marked dishes ordered tonight? They're
 ticked for you in your own order. Untick any that were for someone else.
+
+**Meals that come with sides.** When the menu prints that a dish comes with a choice, such as
+"Each plate served with your choice of two sides" or a kids' meal with a side and a drink, the dish
+says **Comes with 2 sides** (or a side and a drink). Once someone picks it, the menu's sides (and
+drinks) show as buttons: a tap adds "With: Mashed Potatoes, Green Beans." to the start of that dish's
+note, so you see the choices on your screen. Forget to choose and the app reminds them once before
+sending; a second tap sends anyway, so they can tell the server instead. Menus scanned before
+this update don't know what comes with what until they are scanned again.
 
 **Not hungry? Anyone can pass.** Near the top of their page there's an **I'm not
 eating** button, so someone who isn't ordering can bow out in one tap instead of
@@ -8238,6 +8251,40 @@ function mergeTranslation(a, b){
 // shape Show English reads, marked source "menu" so the screen can say it is
 // the restaurant's wording, not ours. Keys use the normalizer's trimming, so
 // they match the saved dish names exactly. null when nothing was printed.
+/* 1.646.1 (Chris by card 2026-12-07, "Phase 1 now"): meals that COME WITH choices. A steakhouse prints "Each plate
+   served with your choice of two sides" under a heading; a kids' menu says a meal includes a side and a drink. The
+   reader keeps that as `includes` on the section (a line under the heading) or on the item (its own text), and the
+   group order uses it to say "Comes with 2 sides" and offer the side names as chips.
+   RULE: printed words only. "Served with fries" is no choice, so no includes. A wrong "comes with" makes a guest
+   expect a free side, which is worse than none. Road not taken: real side pickers saved as their own choices
+   (Phase 2: needs a server release); a typed-in pass over old menus (the line was never stored, nothing to read). */
+const MENU_INCLUDES_RULE =
+    "- includes: ONLY when the menu PRINTS that a dish, or every dish in a section, comes with something the "+
+    "customer CHOOSES: \"Each plate served with your choice of two sides\", \"Kids meals include a side and a "+
+    "drink\", \"Choice of soup or salad\". Put it on the SECTION when the line is printed under the section heading "+
+    "for all its dishes, on the ITEM when it is in that dish's own text. sides: how many sides, soups or salads the "+
+    "customer picks (0 if none). drink: true only if a drink is included. text: the printed line word for word. "+
+    "from: the printed name of the section the sides are chosen from (for example \"Sides\"), or null. drink_from: "+
+    "the printed name of the section the drink is chosen from, or null. A dish that is simply \"served with fries\" "+
+    "(no choice) gets NO includes. Omit includes (null) whenever it is not printed. Never guess.\n";
+function cleanIncludes(x){
+  if (!x || typeof x !== "object") return null;
+  const n = Math.round(Number(x.sides) || 0);
+  const sides = n > 0 ? Math.min(n, 6) : 0;
+  const drink = x.drink === true || x.drink === "true";
+  if (!sides && !drink) return null;
+  const str = (v, max)=> { const t = String(v == null ? "" : v).replace(/\s+/g, " ").trim(); return t ? t.slice(0, max) : ""; };
+  const out = { sides: sides, drink: drink };
+  const text = str(x.text, 200), from = str(x.from, 80), dfrom = str(x.drink_from, 80);
+  if (text) out.text = text;
+  if (from) out.from = from;
+  if (dfrom) out.drink_from = dfrom;
+  return out;
+}
+// What one dish comes with: its own includes first, else its section's.
+function includesOf(item, section){
+  return cleanIncludes(item && item.includes) || cleanIncludes(section && section.includes);
+}
 function printedEnglish(sections){
   const out = { lang: "printed", source: "menu", at: todayISO(), sec: {}, item: {} };
   let n = 0;
@@ -8382,7 +8429,10 @@ function menuScanPrompt(onePage){
     '{'+(onePage ? '"lang": string or null, ' : '')+'"restaurant_name": string or null, "house_story": string or null, '+
     '"look": {"style": string, "confidence": number, "reason": string}, "sections":[{"name":string,'+
     '"items":[{"name":string,"description":string,"price":string,'+
-    '"tags":[string],"notes":string,"calories":number or null}]}]}\n\n'+
+    '"tags":[string],"notes":string,"calories":number or null,"includes":INCLUDES or null}],'+
+    '"includes":INCLUDES or null}]}\n'+
+    'where INCLUDES is {"sides":number,"drink":boolean,"text":string,"from":string or null,'+
+    '"drink_from":string or null}\n\n'+
     "Rules:\n"+
     "- house_story: if the menu prints a passage ABOUT THE RESTAURANT itself - its "+
     "history, founders, origins, philosophy - copy it word for word, keeping "+
@@ -8397,6 +8447,7 @@ function menuScanPrompt(onePage){
     "set apart, lots of white space), \"chalkboard\" (written or printed on a dark board or slate), or \"plain\" "+
     "when none clearly fits. confidence: 0 to 1, how sure you are. reason: one short line naming what you saw. A plain, "+
     "unclear or mixed page is \"plain\".\n"+
+    MENU_INCLUDES_RULE+
     "- ALTERNATIVES: when one printed line lists several separate dishes as "+
     "choices (a sides line like \"French fries / Roasted potatoes / Seasonal "+
     "salad\"), list each as its own item with that line's price. A single dish "+
@@ -9248,6 +9299,7 @@ function finishDigitizedMenu(parsed){
   const printed = printedEnglish(parsed.sections);   // before the normalizer drops *_en
   parsed.sections = parsed.sections.map(s => ({
     name:String(s.name || "Menu"),
+    ...(cleanIncludes(s.includes) ? { includes: cleanIncludes(s.includes) } : {}),   // 1.646.1: "comes with" for the section
     items:(s.items || []).map(it => {
       const item = {
         name:String(it.name || "").trim(),
@@ -9256,6 +9308,8 @@ function finishDigitizedMenu(parsed){
         tags:Array.isArray(it.tags) ? it.tags.map(String) : [],
         notes:String(it.notes || "").trim(),
       };
+      const inc = cleanIncludes(it.includes);
+      if (inc) item.includes = inc;   // 1.646.1
       // stated calories printed on the menu -> treat as ACTUAL (menu_stated)
       const kc = Number(it.calories);
       if (isFinite(kc) && kc > 0){
@@ -9302,7 +9356,8 @@ function _mergeMenus(a, b){
                 house_story: a.house_story || b.house_story || undefined,
                 look: pickMenuLook(a.look, b.look),
                 translation: mergeTranslation(a.translation, b.translation),
-                sections: (a.sections || []).map(s => ({ name:s.name, items:(s.items||[]).slice() })),
+                sections: (a.sections || []).map(s => Object.assign({ name:s.name, items:(s.items||[]).slice() },
+                  s.includes ? { includes:s.includes } : {})),   // 1.646.1: keep "comes with"
                 raw_text: "" };
   const idx = {};
   out.sections.forEach((s, i) => { idx[String(s.name||"").trim().toLowerCase()] = i; });
@@ -9310,11 +9365,13 @@ function _mergeMenus(a, b){
     const k = String(s.name||"").trim().toLowerCase();
     if (idx[k] != null){
       const tgt = out.sections[idx[k]];
+      if (!tgt.includes && s.includes) tgt.includes = s.includes;   // 1.646.1: the line may be on the later page
       const have = new Set((tgt.items||[]).map(it => String(it.name||"").trim().toLowerCase()));
       (s.items||[]).forEach(it => { const n = String(it.name||"").trim().toLowerCase();
         if (n && !have.has(n)){ have.add(n); tgt.items.push(it); } });
     } else {
-      idx[k] = out.sections.length; out.sections.push({ name:s.name, items:(s.items||[]).slice() });
+      idx[k] = out.sections.length; out.sections.push(Object.assign({ name:s.name, items:(s.items||[]).slice() },
+        s.includes ? { includes:s.includes } : {}));
     }
   });
   return out;
@@ -9368,12 +9425,16 @@ function textMenuPromptHead(){
     "Return ONLY valid JSON. No markdown, no commentary. Keep it compact. Schema:\n"+
     '{"restaurant_name": string or null, "house_story": string or null, "sections":[{"name":string,'+
     '"items":[{"name":string,"description":string,"price":string,'+
-    '"tags":[string],"notes":string,"calories":number or null}]}]}\n\n'+
+    '"tags":[string],"notes":string,"calories":number or null,"includes":INCLUDES or null}],'+
+    '"includes":INCLUDES or null}]}\n'+
+    'where INCLUDES is {"sides":number,"drink":boolean,"text":string,"from":string or null,'+
+    '"drink_from":string or null}\n\n'+
     "Rules:\n"+
     "- house_story: if the menu prints a passage ABOUT THE RESTAURANT itself - its "+
     "history, founders, origins, philosophy - copy it word for word, keeping "+
     "paragraph breaks. Not dish descriptions, not hours, address, allergy or "+
     "gratuity notices. null if there is none. Never write one yourself.\n"+
+    MENU_INCLUDES_RULE+
     "- ALTERNATIVES: when one printed line lists several separate dishes as "+
     "choices (a sides line like \"French fries / Roasted potatoes / Seasonal "+
     "salad\"), list each as its own item with that line's price. A single dish "+
@@ -9466,6 +9527,7 @@ function parseTextMenuReply(text){
   const printed = printedEnglish(parsed.sections);   // before the normalizer drops *_en
   parsed.sections = parsed.sections.map(s => ({
     name:String(s.name || "Menu"),
+    ...(cleanIncludes(s.includes) ? { includes: cleanIncludes(s.includes) } : {}),   // 1.646.1: "comes with" for the section
     items:(s.items || []).map(it => {
       const item = {
         name:String(it.name || "").trim(),
@@ -9474,6 +9536,8 @@ function parseTextMenuReply(text){
         tags:Array.isArray(it.tags) ? it.tags.map(String) : [],
         notes:String(it.notes || "").trim(),
       };
+      const inc = cleanIncludes(it.includes);
+      if (inc) item.includes = inc;   // 1.646.1
       const kc = Number(it.calories);
       if (isFinite(kc) && kc > 0){
         item.nutrition = { kcal:Math.round(kc), protein_g:0, carbs_g:0, fat_g:0,
@@ -36029,15 +36093,15 @@ async function groupCreate(cfg, menu, restaurantName){
   const snapshot = {
     menu_id: (menu && menu.menu_id) || null,
     label: (menu && menu.label) || "Menu",
-    sections: ((menu && menu.sections) || []).map(s => ({
+    sections: ((menu && menu.sections) || []).map(s => Object.assign({
       name: s.name || "",
-      items: (s.items || []).map(it => ({
+      items: (s.items || []).map(it => Object.assign({
         name: it.name || "",
         price: it.price || "",
         description: it.description || "",
         tags: Array.isArray(it.tags) ? it.tags : [],
-      })),
-    })),
+      }, cleanIncludes(it.includes) ? { includes: cleanIncludes(it.includes) } : {})),
+    }, cleanIncludes(s.includes) ? { includes: cleanIncludes(s.includes) } : {})),   // 1.646.1: "comes with" rides along
   };
   const res = await fetch(apiBase(cfg) + "/api/group/create", {
     method:"POST",
@@ -40051,6 +40115,98 @@ function GoRateCard({dishes, rates, onRate, err, onClear, note}){
     </div>
   );
 }
+/* 1.646.1 (Chris by card 2026-12-07, "Phase 1 now"): a dish that comes with sides or a drink. The guest's
+   choices live in the dish's note as "With: Mashed potatoes, Green beans." so they travel with the order, show on
+   the host's list and the printout like any note, and need no server change.
+   RULE: the note's "With: ..." part is the only place the app writes; whatever else the guest typed is kept as
+   typed. Road not taken: separate fields per choice (Phase 2, needs the server to keep them). */
+const WITH_RE = /^With: ([^\n.]*)\.\s*/;
+function withParse(note){
+  const t = String(note || "");
+  const m = t.match(WITH_RE);
+  if (!m) return { list: [], rest: t };
+  return { list: m[1].split(",").map(x => x.trim()).filter(Boolean), rest: t.slice(m[0].length) };
+}
+function withCompose(list, rest){
+  const head = list.length ? "With: " + list.join(", ") + "." : "";
+  const tail = String(rest || "").trim();
+  return head && tail ? head + " " + tail : (head || tail);
+}
+// The names a guest can choose from: the section the menu names ("from"), else a section that is plainly sides
+// (or drinks). Group orders can combine menus ("Main menu · Sides"), so the part after the last dot is compared.
+function incChoices(sections, fromName, fallback){
+  const base = (n)=> String(n || "").split("·").pop().trim().toLowerCase();
+  const secs = Array.isArray(sections) ? sections : [];
+  const want = String(fromName || "").trim().toLowerCase();
+  let sec = want ? secs.find(s => base(s && s.name) === want) : null;
+  if (!sec && want) sec = secs.find(s => base(s && s.name).indexOf(want) !== -1);
+  if (!sec && fallback) sec = secs.find(s => fallback.test(base(s && s.name)));
+  if (!sec) return [];
+  const seen = {}, out = [];
+  (sec.items || []).forEach(it => {
+    const n = String((it && it.name) || "").trim(); const k = n.toLowerCase();
+    if (n && n.length <= 40 && !seen[k]){ seen[k] = 1; out.push(n); }
+  });
+  return out.slice(0, 16);
+}
+const SIDES_RE = /^(sides?|side dishes|sides? & extras|extras & sides|accompaniments)$/i;
+const DRINKS_RE = /^(drinks?|beverages?|kids'? drinks?|soft drinks)$/i;
+function incLine(inc){
+  if (!inc) return "";
+  const parts = [];
+  if (inc.sides) parts.push(inc.sides === 1 ? "a side" : inc.sides + " sides");
+  if (inc.drink) parts.push("a drink");
+  return parts.length ? "Comes with " + parts.join(" and ") : "";
+}
+function IncChoices({inc, sections, note, onNote}){
+  const sides = inc.sides ? incChoices(sections, inc.from, SIDES_RE) : [];
+  const drinks = inc.drink ? incChoices(sections, inc.drink_from, DRINKS_RE) : [];
+  const w = withParse(note);
+  const has = (n)=> w.list.some(x => x.toLowerCase() === n.toLowerCase());
+  const nSides = w.list.filter(x => sides.some(o => o.toLowerCase() === x.toLowerCase())).length;
+  function tap(n){
+    const list = has(n) ? w.list.filter(x => x.toLowerCase() !== n.toLowerCase()) : w.list.concat([n]);
+    onNote(withCompose(list, w.rest));
+  }
+  if (!sides.length && !drinks.length){
+    return (
+      <div className="go-inc-box">
+        <div className="go-inc-lbl">{incLine(inc)}. Say which in the note.</div>
+      </div>
+    );
+  }
+  return (
+    <div className="go-inc-box">
+      {sides.length ? (
+        <>
+          <div className="go-inc-lbl">{inc.sides === 1 ? "Pick your side" : "Pick your " + inc.sides + " sides"}
+            {nSides ? " · " + nSides + " of " + inc.sides : ""}</div>
+          <div className="chips">{sides.map(n => (
+            <button type="button" key={n} className={"chip pick" + (has(n) ? " on" : "")} onClick={()=> tap(n)}>{n}</button>
+          ))}</div>
+        </>
+      ) : inc.sides ? <div className="go-inc-lbl">{incLine({sides: inc.sides})}. Say which in the note.</div> : null}
+      {drinks.length ? (
+        <>
+          <div className="go-inc-lbl" style={{marginTop:8}}>Pick your drink</div>
+          <div className="chips">{drinks.map(n => (
+            <button type="button" key={n} className={"chip pick" + (has(n) ? " on" : "")} onClick={()=> tap(n)}>{n}</button>
+          ))}</div>
+        </>
+      ) : inc.drink ? <div className="go-inc-lbl" style={{marginTop:8}}>Comes with a drink. Say which in the note.</div> : null}
+    </div>
+  );
+}
+// How many of a picked dish's included sides the guest has not chosen yet (0 when none are owed or the menu
+// gives no list to choose from: then the note prompt is all we can do).
+function incMissing(inc, sections, note){
+  if (!inc || !inc.sides) return 0;
+  const opts = incChoices(sections, inc.from, SIDES_RE);
+  if (!opts.length) return 0;
+  const chosen = withParse(note).list.filter(x => opts.some(o => o.toLowerCase() === x.toLowerCase())).length;
+  return Math.max(0, inc.sides - chosen);
+}
+
 function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotifyBar, forOther, hostSelf, onAdded}){
   const home = location.origin + location.pathname;
   const [data, setData]       = useState(null);
@@ -40075,6 +40231,8 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
   const [sent, setSent]       = useState(false);
   const [placed, setPlaced]   = useState(false);   // ever submitted (sticky); sent = unchanged-since-submit
   const [err, setErr]         = useState("");
+  const incAck = useRef("");   // 1.646.1: the missing-sides reminder shows once per set of dishes
+  const [incMsg, setIncMsg]   = useState("");   // 1.646.1: that reminder, in the accent colour (not an error)
   const [showOrder, setShowOrder] = useState(false);
   const fold = useMenuFold();
   const [helpOpen, setHelpOpen]     = useState(false);   // "Help me decide" card
@@ -40333,6 +40491,28 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
       setErr("Your order isn't in yet.");
       try { const box = nameBoxRef.current && nameBoxRef.current.querySelector("input"); if (box) box.focus(); } catch(e){}
       return;
+    }
+    // 1.646.1: a dish that comes with sides, and fewer chosen than it includes. A reminder, never a block: the
+    // first tap says so, the next tap sends ("tell your server" is a real answer).
+    if (!freeForm && menu && Array.isArray(menu.sections)){
+      const owed = [];
+      Object.keys(picks).forEach(k => {
+        const pk = picks[k]; if (!pk) return;
+        const [si, ii] = k.split(":").map(Number);
+        const sec = menu.sections[si]; const it = sec && sec.items && sec.items[ii];
+        const miss = incMissing(includesOf(it, sec), menu.sections, pk.note);
+        if (miss) owed.push({ name: pk.item, miss: miss });
+      });
+      const sig = owed.map(o => o.name + ":" + o.miss).join("|");
+      if (owed.length && incAck.current !== sig){
+        incAck.current = sig;
+        const o = owed[0];
+        setIncMsg("Your " + o.name + " comes with " + (o.miss === 1 ? "one more side" : o.miss + " sides") +
+          (owed.length > 1 ? " (and " + (owed.length - 1) + " more " + (owed.length === 2 ? "dish" : "dishes") + ")" : "") +
+          ". Pick above, or tap again to send and tell your server.");
+        return;
+      }
+      setIncMsg("");
     }
     let list;
     if (freeForm){
@@ -40951,6 +41131,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
                             ) : null}
                           </>
                         )}
+                        {(()=>{ const inc = includesOf(it, s); return inc ? <div className="go-inc">{incLine(inc)}</div> : null; })()}
                         {/* 1.641.0: no photo and no drawing. Look-alikes only on a tap, never on their own. */}
                         {/* 1.642.0 (Media): hidden on every dish once the searches are used up, not only the one that hit it. */}
                         {showPics && !pic && illusDone && it.name && !lookSpent ? (
@@ -40981,6 +41162,9 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
                         <ClearArea className="go-note" placeholder="Add a note (no onions...)" maxLength={300}
                           style={{flex:"1 1 100%", minWidth:0}} minRows={1}
                           value={picks[key].note} onChange={e=> setNote(key, e.target.value)} />
+                        {(()=>{ const inc = includesOf(it, s); return inc ? (
+                          <IncChoices inc={inc} sections={menu.sections} note={picks[key].note} onNote={v=> setNote(key, v)} />
+                        ) : null; })()}
                       </div>
                     ) : null}
                   </div>
@@ -41164,6 +41348,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
               </>
             )}
             {err ? <div className="small" style={{marginTop:8, color:"var(--danger)", textAlign:"center"}}>{err}</div> : null}
+            {incMsg && !err ? <div className="small" role="status" style={{marginTop:8, color:"var(--accent)", textAlign:"center", textWrap:"pretty"}}>{incMsg}</div> : null}
           </div>
         </div>
       ) : null}
