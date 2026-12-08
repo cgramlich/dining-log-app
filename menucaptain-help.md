@@ -85,7 +85,9 @@ The one you are on is highlighted.
   ("something with 'red' in Austin"). Each result shows its cuisine and address so
   you can spot the right one, and when you add a place its Google photo, rating,
   and hours come along automatically.
-- **Places**: your list of restaurants.
+- **Places**: your list of restaurants. Its search box looks through your places;
+  type a name you don't have and **Find on Google** appears, with the same
+  optional **City** box, so you can find and add a place in another city.
 - **The plus (+) button**: quick actions, not a page. **Already at the
   restaurant** comes first, the same two-step as the card on Home. **Find places
   near me** discovers spots around you, and **Find a place** searches your places or anywhere on
@@ -186,6 +188,16 @@ bakeries), and flip **Open now** if you only want places open right now. Tap
 **Search nearby** and the results come back as a list, nearest first, each with
 its rating, price, distance, and whether it is open.
 
+**Planning a trip? Search another city.** The bar at the top says where Near me
+is looking: **My location** at first. Tap **Change**, type a city (say, Santa Fe,
+NM) and tap **Go**, or tap one of your **Recent** cities or a **Popular** one.
+Every setting then works in that city: distance, type, cuisine, price, 4★+, Top
+rated, Open now, the name search and the map. Distances count from the city
+center, and **Open now** uses the city's own clock. The bar gets a frame while you
+are looking somewhere else, so you always know. **Back to my location** (under the
+list, or in the same sheet) brings you home. Near me always opens on your own
+location. Finding a new city does not use one of your searches.
+
 **Open, closed, and closed for a while.** Anywhere the app lists a place from
 Google it now says how it is trading. **Closed** just means shut at this hour.
 That is worth ignoring if you are planning Saturday, which is why a closed place is
@@ -204,7 +216,8 @@ place is already in your list it is marked **In your places**, and tapping it
 opens the one you already have.
 
 Switch between **List** and **Map** any time. The map shows the results as
-solid pins with a blue dot for where you are; tap a pin to open that place. The
+solid pins with a blue dot for where you are (or a ring for the center of the city
+you picked); tap a pin to open that place. The
 list is sorted nearest-first, and the List/Map toggle is instant. Changing the
 distance or type starts a fresh search (tap **Search** again).
 
@@ -253,8 +266,10 @@ says so: tap **Review** to check it and save it. If you haven't come back within
 2 minutes of it finishing, we email you a link to it. A finished scan waits for
 you for up to 7 days. Prefer not to photograph it? **Nothing yet,
 find it for me** looks on the restaurant's website and reads the menu in for
-you, and if no website is on file, you can simply type it in. You can also
-paste a link straight to a menu page. A menu from a link or from **Nothing yet,
+you. A place added from Google with no website on file gets its website from
+Google first, and if there is still none, you can simply type it in. You can also
+paste a link straight to a menu page; if that page no longer exists, the app says
+so and offers **Find the menu** right there. A menu from a link or from **Nothing yet,
 find it for me** is read on our server too: once the page is open (a few seconds), tap
 **Done for now** and the same bar, or the same email, brings you back to it.
 

@@ -996,6 +996,10 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     :root[data-look="new"] .mm-translate > span:last-child{ text-decoration:underline; text-underline-offset:3px; }
     /* Help me order: one inked box; Start a group order and Wine for me as hairline rows inside it. */
     :root[data-look="new"] .card.ask.ask-compact{ border:1px solid var(--n-ink) !important; padding:0 !important; margin:0 0 4px !important; }
+    /* 1.647.0: Near me "Searching near" bar. Flat like every new-look card at home; a full ink frame while it is
+       ANOTHER city, so a member never misses that the list is not around them (classic look: the orange edge). */
+    :root[data-look="new"] .card.nm-where{ padding:9px 0 !important; }
+    :root[data-look="new"] .card.nm-where.nm-city{ border:1px solid var(--n-ink) !important; padding:9px 12px !important; }
     :root[data-look="new"] .ask-compact .ask-open{ padding:14px; gap:12px; color:var(--n-ink); }
     :root[data-look="new"] .ask-open-tx{ flex:1; min-width:0; display:flex; flex-direction:column; text-align:left; }
     :root[data-look="new"] .ask-open-tx .ask-open-title{ font:400 22px/1.1 var(--serif); color:var(--n-ink); }
@@ -2833,7 +2837,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.646.2";
+const APP_VERSION   = "1.647.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -3449,6 +3453,46 @@ async function placesSearchText(cfg, body){
   }
   return data;   // { places:[...], cached }
 }
+// 1.647.0 (Chris 2026-12-08, by card "Build as shown"): Near me can search ANOTHER city. The backend turns a typed
+// city into its center ({ label:"Austin, TX", lat, lng }) with one Google Geocoding call, kept 30 days for everyone.
+// It is not one of the member's searches; the restaurant search that follows is.
+async function placesCity(cfg, query){
+  const headers = await authHeaders(cfg);
+  headers["Content-Type"] = "application/json";
+  const res = await fetch(apiBase(cfg) + "/api/places/city", {
+    method:"POST", headers, body:JSON.stringify({ query }),
+  });
+  const data = await res.json().catch(()=> ({}));
+  if (!res.ok){
+    const err = new Error(data.detail || ("city lookup failed (" + res.status + ")"));
+    err.status = res.status; err.detail = data.detail || "";
+    logMsg("PLACES","city HTTP " + res.status);
+    throw err;
+  }
+  return data;   // { label, lat, lng, cached }
+}
+// Popular picks carry their own downtown center, so tapping one costs no lookup at all.
+const NEARME_POPULAR_CITIES = [
+  { label:"Austin, TX",      lat:30.2672, lng:-97.7431 },
+  { label:"Chicago, IL",     lat:41.8781, lng:-87.6298 },
+  { label:"Las Vegas, NV",   lat:36.1699, lng:-115.1398 },
+  { label:"Nashville, TN",   lat:36.1627, lng:-86.7816 },
+  { label:"New Orleans, LA", lat:29.9511, lng:-90.0715 },
+  { label:"New York, NY",    lat:40.7128, lng:-74.0060 },
+  { label:"San Antonio, TX", lat:29.4241, lng:-98.4936 },
+  { label:"San Diego, CA",   lat:32.7157, lng:-117.1611 },
+];
+// The last 5 cities picked, newest first, with their centers (a recent city costs no lookup either).
+function loadNearMeCities(){
+  try { const a = JSON.parse(localStorage.getItem("dininglog_nearme_cities") || "[]"); return Array.isArray(a) ? a.filter(c => c && c.label && typeof c.lat === "number" && typeof c.lng === "number").slice(0,5) : []; }
+  catch(e){ return []; }
+}
+function saveNearMeCity(c){
+  const list = [ { label:c.label, lat:c.lat, lng:c.lng } ]
+    .concat(loadNearMeCities().filter(x => x.label.toLowerCase() !== c.label.toLowerCase())).slice(0,5);
+  try { localStorage.setItem("dininglog_nearme_cities", JSON.stringify(list)); } catch(e){}
+  return list;
+}
 // Supabase Auth. The publishable key is public by design - safe to ship.
 const SUPABASE_URL = "https://kpkwevlhfhvybhovtwhj.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_MVfNqjyMufyRkGJ4chLj7Q_1qzp5WJN";
@@ -3685,7 +3729,9 @@ The one you are on is highlighted.
   ("something with 'red' in Austin"). Each result shows its cuisine and address so
   you can spot the right one, and when you add a place its Google photo, rating,
   and hours come along automatically.
-- **Places**: your list of restaurants.
+- **Places**: your list of restaurants. Its search box looks through your places;
+  type a name you don't have and **Find on Google** appears, with the same
+  optional **City** box, so you can find and add a place in another city.
 - **The plus (+) button**: quick actions, not a page. **Already at the
   restaurant** comes first, the same two-step as the card on Home. **Find places
   near me** discovers spots around you, and **Find a place** searches your places or anywhere on
@@ -3786,6 +3832,16 @@ bakeries), and flip **Open now** if you only want places open right now. Tap
 **Search nearby** and the results come back as a list, nearest first, each with
 its rating, price, distance, and whether it is open.
 
+**Planning a trip? Search another city.** The bar at the top says where Near me
+is looking: **My location** at first. Tap **Change**, type a city (say, Santa Fe,
+NM) and tap **Go**, or tap one of your **Recent** cities or a **Popular** one.
+Every setting then works in that city: distance, type, cuisine, price, 4★+, Top
+rated, Open now, the name search and the map. Distances count from the city
+center, and **Open now** uses the city's own clock. The bar gets a frame while you
+are looking somewhere else, so you always know. **Back to my location** (under the
+list, or in the same sheet) brings you home. Near me always opens on your own
+location. Finding a new city does not use one of your searches.
+
 **Open, closed, and closed for a while.** Anywhere the app lists a place from
 Google it now says how it is trading. **Closed** just means shut at this hour.
 That is worth ignoring if you are planning Saturday, which is why a closed place is
@@ -3804,7 +3860,8 @@ place is already in your list it is marked **In your places**, and tapping it
 opens the one you already have.
 
 Switch between **List** and **Map** any time. The map shows the results as
-solid pins with a blue dot for where you are; tap a pin to open that place. The
+solid pins with a blue dot for where you are (or a ring for the center of the city
+you picked); tap a pin to open that place. The
 list is sorted nearest-first, and the List/Map toggle is instant. Changing the
 distance or type starts a fresh search (tap **Search** again).
 
@@ -3853,8 +3910,10 @@ says so: tap **Review** to check it and save it. If you haven't come back within
 2 minutes of it finishing, we email you a link to it. A finished scan waits for
 you for up to 7 days. Prefer not to photograph it? **Nothing yet,
 find it for me** looks on the restaurant's website and reads the menu in for
-you, and if no website is on file, you can simply type it in. You can also
-paste a link straight to a menu page. A menu from a link or from **Nothing yet,
+you. A place added from Google with no website on file gets its website from
+Google first, and if there is still none, you can simply type it in. You can also
+paste a link straight to a menu page; if that page no longer exists, the app says
+so and offers **Find the menu** right there. A menu from a link or from **Nothing yet,
 find it for me** is read on our server too: once the page is open (a few seconds), tap
 **Done for now** and the same bar, or the same email, brings you back to it.
 
@@ -13551,7 +13610,7 @@ function FindPlaceView({ cfg, restaurants, visits, onOpenRestaurant, onCreateRes
 
         {ql ? (
           <div style={{margin:"0 0 12px"}}>
-            <ClearInput placeholder="City (optional), e.g. Austin, to search another city"
+            <ClearInput placeholder="City (optional), e.g. Austin"
               value={city} onChange={e=> setCity(e.target.value)} style={{marginBottom:6}} />
             <button className="btn ghost sm" style={{width:"100%"}} disabled={gBusy} onClick={runGoogleSearch}>
               {gBusy ? <span className="spin" />
@@ -19869,6 +19928,7 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
   const [gBusy, setGBusy] = useState(false);
   const [gErr, setGErr]   = useState("");
   const [gResults, setGResults] = useState(null);   // null=not searched | array
+  const [gCity, setGCity] = useState("");   // 1.647.0: optional "search another city" for Find on Google
   function gMapErr(err){
     if (err && err.status === 402) return limit402Message(err.detail, "places");
     return (err && (err.detail || err.message)) || "Couldn't reach Google. Try again.";
@@ -19877,15 +19937,20 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
   async function runGooglePlaceSearch(term){
     const qy = (term || "").trim();
     if (!qy) return;
+    // 1.647.0 (Chris 2026-12-08, by card "Build as shown"): the same optional City box as Home > Find a place.
+    // With a city, fold it into the query and send NO location bias (your own location would bury the
+    // out-of-town match). Empty = near you, as before.
+    const cityTerm = (gCity || "").trim();
     setGBusy(true); setGErr(""); setGResults(null);
     try {
-      const loc = await geoOnce();
-      const body = { query:qy, max_results:12 };
-      if (loc){ body.lat = loc.lat; body.lng = loc.lng; }
+      const body = { query: cityTerm ? (qy + " " + cityTerm) : qy, max_results:12 };
+      if (!cityTerm){ const loc = await geoOnce(); if (loc){ body.lat = loc.lat; body.lng = loc.lng; } }
       const data = await placesSearchText(cfg, body);
       const list = ((data && data.places) || []).filter(p => p.business_status !== "CLOSED_PERMANENTLY");
       setGResults(list);
-      if (!list.length) setGErr("No matches on Google. Add the city or street and try again.");
+      if (!list.length) setGErr(cityTerm
+        ? "No matches in " + cityTerm + ". Try a street or neighborhood too."
+        : "No matches on Google. Add the city or street and try again.");
     } catch(err){ setGResults([]); setGErr(gMapErr(err)); }
     finally { setGBusy(false); }
   }
@@ -19907,7 +19972,7 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
   }
   // Reset any Google results when the search text changes, so the finder starts
   // fresh on the next no-match search rather than showing stale hits.
-  useEffect(()=>{ setGResults(null); setGErr(""); }, [query]);
+  useEffect(()=>{ setGResults(null); setGErr(""); }, [query, gCity]);
   if (!restaurants.length){
     // Still surface group orders / invites - a brand-new account (e.g. someone
     // invited to their first order) has no places yet but must see the invite.
@@ -20206,13 +20271,23 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
       )}
       {q && onCreateRestaurant && (
         <div style={{margin:"0 0 12px"}}>
+          <ClearInput placeholder="City (optional), e.g. Austin"
+            value={gCity} onChange={e=> setGCity(e.target.value)} style={{marginBottom:6}}
+            onKeyDown={e=>{ if (e.key === "Enter") runGooglePlaceSearch(query); }} />
           <button className="btn ghost sm" style={{width:"100%"}} disabled={gBusy}
             onClick={()=> runGooglePlaceSearch(query)}>
             {gBusy ? <span className="spin" />
               : <span className="row" style={{gap:6, justifyContent:"center"}}>
                   <Icon name="locate" size={15} color="var(--accent)" />
-                  Find on Google: &ldquo;{query.trim()}&rdquo;</span>}
+                  {gCity.trim()
+                    ? <>Find &ldquo;{query.trim()}&rdquo; in {gCity.trim()}</>
+                    : <>Find on Google: &ldquo;{query.trim()}&rdquo;</>}</span>}
           </button>
+          {!gCity.trim() && !gErr && !(Array.isArray(gResults) && gResults.length) ? (
+            <div className="tiny faint" style={{marginTop:6, textAlign:"center"}}>
+              Somewhere else? Add a city above to search there instead of near you.
+            </div>
+          ) : null}
           {gErr ? <div className="tiny faint" style={{marginTop:6}}>{gErr}</div> : null}
           {Array.isArray(gResults) && gResults.length > 0 ? (
             <div className="card" style={{marginTop:10, padding:"4px 0"}}>
@@ -28709,7 +28784,8 @@ function mapPlacesError(err){
 // The compact Leaflet map for the current result set. Mirrors MapView's init
 // (same tiles, same circleMarker+popup pattern) but adds a distinct "you are
 // here" marker and skips the geocode backfill - results already carry coords.
-function NearbyMap({ user, results, onOpen, searchCenter, onSearchArea }){
+function NearbyMap({ user, userKind, userLabel, results, onOpen, searchCenter, onSearchArea }){
+  // 1.647.0: `user` is the search's anchor: me (blue dot) or a picked city's center (hollow pin).
   const divRef = useRef(null), mapRef = useRef(null), layerRef = useRef(null);
   const leafletReady = typeof L !== "undefined";
   const [moved, setMoved] = useState(false);
@@ -28741,7 +28817,7 @@ function NearbyMap({ user, results, onOpen, searchCenter, onSearchArea }){
     logMsg("MAP", "Near me map initialised");
     setTimeout(function(){ try { map.invalidateSize(); } catch(e){} }, 60);
     return function(){ try { map.remove(); } catch(e){} mapRef.current = null; };
-  }, [leafletReady]);  // eslint-disable-line
+  }, [leafletReady, !!user]);  // eslint-disable-line  (1.647.0: also starts once an anchor first exists)
 
   useEffect(function(){
     const map = mapRef.current, layer = layerRef.current;
@@ -28749,8 +28825,10 @@ function NearbyMap({ user, results, onOpen, searchCenter, onSearchArea }){
     layer.clearLayers();
     const pts = [];
     if (user){
-      const um = L.circleMarker([user.lat, user.lng], mapPinStyle("you"));   // #97.10
-      um.bindPopup("<div class='mappop'><div class='mappop-name'>You are here</div></div>");
+      const isCity = userKind === "city";
+      const um = L.circleMarker([user.lat, user.lng], mapPinStyle(isCity ? "hollow" : "you"));   // #97.10
+      um.bindPopup("<div class='mappop'><div class='mappop-name'>"
+        + (isCity ? "Center of " + escapeHtml(userLabel || "this city") : "You are here") + "</div></div>");
       um.addTo(layer);
       pts.push([user.lat, user.lng]);
     }
@@ -28770,7 +28848,7 @@ function NearbyMap({ user, results, onOpen, searchCenter, onSearchArea }){
       pts.push([p.lat, p.lng]);
     });
     if (pts.length){ try { map.fitBounds(pts, { padding:[40,40], maxZoom:16 }); } catch(e){} }
-  }, [results, user]);
+  }, [results, user, userKind]);  // eslint-disable-line
 
   function searchHere(){
     const map = mapRef.current;
@@ -28818,6 +28896,16 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
   // Location.
   const [userLoc, setUserLoc]   = useState(null);
   const [geoState, setGeoState] = useState("idle");   // idle|locating|ok|denied|unavailable
+  // 1.647.0: where the search looks. null = my location; else { label, lat, lng } of a city picked in the sheet.
+  // RULE: Near me always opens on my location (never persisted), so nobody lands in Austin by mistake. Only the
+  // Recent list is kept. Every filter, the name search and the map use `base`; distances count from it.
+  const [city, setCity]         = useState(null);
+  const [cityOpen, setCityOpen] = useState(false);
+  const [cityQ, setCityQ]       = useState("");
+  const [cityBusy, setCityBusy] = useState(false);
+  const [cityErr, setCityErr]   = useState("");
+  const [recentCities, setRecentCities] = useState(()=> loadNearMeCities());
+  const base = city || userLoc;
 
   // Filters.
   const [radiusM, setRadiusM] = useState(()=> { const p = loadNearMePrefs(); return snapNearMeRadius(typeof p.radiusM === "number" ? p.radiusM : 1609); });
@@ -28943,7 +29031,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
   // ("Search this area"); without it, searches at the user's location + the
   // selected radius chip. Distances are always shown from the user's real spot.
   async function runSearch(opts){
-    const center = (opts && opts.lat != null) ? { lat:opts.lat, lng:opts.lng } : userLoc;
+    const center = (opts && opts.lat != null) ? { lat:opts.lat, lng:opts.lng } : base;
     if (!center){ requestLocation(); return; }
     const radius = (opts && opts.radius_m) ? opts.radius_m : radiusM;
     const reqRadius = Math.round(radius + NEARME_RADIUS_SLACK_MI * 1609.34);   // #97.2: same slack the list keeps
@@ -28974,7 +29062,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
       const raw = (data.places || []).filter(p => p.business_status !== "CLOSED_PERMANENTLY")
         .filter(p => needsWide || cuisineMatch(p, cdef))
         .filter(p => cdef || venueMatch(p, tdef.key));   // #97.3: Cafes / Bars / Bakeries by main type, both search paths
-      const distFrom = userLoc || center;
+      const distFrom = base || center;   // 1.647.0: from the picked city's center, else from me
       // _idx preserves Google's order (popularity) for the "Popular" sort.
       const withDist = raw.map((p, i) => Object.assign({}, p, {
         _idx: i,
@@ -29003,18 +29091,18 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
   async function runTextSearch(){
     const qy = searchQ.trim();
     if (!qy) return;
-    if (!userLoc){ requestLocation(); return; }
+    if (!base){ requestLocation(); return; }
     setLoading(true); setError(null);
     try {
-      const data = await placesSearchText(cfg, { query: qy, lat: userLoc.lat, lng: userLoc.lng, max_results: 20 });
+      const data = await placesSearchText(cfg, { query: qy, lat: base.lat, lng: base.lng, max_results: 20 });
       const raw = (data.places || []).filter(p => p.business_status !== "CLOSED_PERMANENTLY");
       const withDist = raw.map((p, i) => Object.assign({}, p, {
         _idx: i,
-        _dist: distanceMiles(userLoc.lat, userLoc.lng, p.lat, p.lng),
+        _dist: distanceMiles(base.lat, base.lng, p.lat, p.lng),
       })).sort((a,b)=> (a._dist==null?1e9:a._dist) - (b._dist==null?1e9:b._dist));
       { const rr = withinChosenRadius(withDist, radiusM); setResults(rr.list); setRadiusNote(rr.note); }
       setSearchMode(true);
-      setSearchCenter(userLoc);
+      setSearchCenter(base);
       setFetchedAt(Date.now());
       setView("list");
       logMsg("PLACES", "text search '" + qy + "' returned " + withDist.length);
@@ -29025,6 +29113,43 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
     } finally {
       setLoading(false);
     }
+  }
+  // Picking or leaving a city searches again by itself (after render, so the search reads the new base).
+  const cityKey = city ? (city.lat + "," + city.lng) : "me";
+  const cityKeyRef = useRef(cityKey);
+  useEffect(function(){
+    if (cityKeyRef.current === cityKey) return;
+    cityKeyRef.current = cityKey;
+    setResults([]); setFetchedAt(null); setRadiusNote(""); setLastSearch(null);
+    if (!base){ requestLocation(); return; }
+    if (searchMode && searchQ.trim()) runTextSearch(); else runSearch();
+  }, [cityKey]);  // eslint-disable-line
+  function pickCity(c){
+    setRecentCities(saveNearMeCity(c));
+    setCity({ label:c.label, lat:c.lat, lng:c.lng });
+    setCityOpen(false); setCityQ(""); setCityErr("");
+    logMsg("PLACES", "Near me city picked");
+  }
+  function goMyLocation(){
+    setCity(null); setCityOpen(false); setCityQ(""); setCityErr("");
+    if (geoState !== "ok") requestLocation();
+  }
+  async function lookUpCity(){
+    const qy = cityQ.trim();
+    if (qy.length < 2 || cityBusy) return;
+    // Already a recent or popular city? Use its saved center (no lookup).
+    const known = recentCities.concat(NEARME_POPULAR_CITIES).find(c =>
+      c.label.toLowerCase() === qy.toLowerCase() || c.label.split(",")[0].toLowerCase() === qy.toLowerCase());
+    if (known){ pickCity(known); return; }
+    setCityBusy(true); setCityErr("");
+    try {
+      const d = await placesCity(cfg, qy);
+      if (d && typeof d.lat === "number") pickCity({ label:d.label || qy, lat:d.lat, lng:d.lng });
+      else setCityErr("We couldn't find that city. Check the spelling, or add the state.");
+    } catch(err){
+      setCityErr(err && err.status === 404 ? "We couldn't find that city. Check the spelling, or add the state."
+        : "Couldn't look up that city right now. Try again in a moment.");
+    } finally { setCityBusy(false); }
   }
   function clearTextSearch(){ setSearchQ(""); setSearchMode(false); setResults([]); setFetchedAt(null); setRadiusNote(""); }
 
@@ -29164,7 +29289,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
   // nearby/filter browse.
   const primaryLabel = (loading || chipWait) ? "Searching..."
     : hasQuery ? ("Search “" + searchQ.trim().slice(0,18) + "”")
-    : (!results.length ? "Search nearby" : (dirty ? "Update results" : "Refresh"));
+    : (!results.length ? (city ? ("Search " + city.label.split(",")[0]) : "Search nearby") : (dirty ? "Update results" : "Refresh"));
   const onPrimary = ()=> hasQuery ? runTextSearch() : runSearch();
   // #97.1: distance, type, cuisine or Open now changed and the list on screen is still the old search. Say so in
   // words and dim it, so "Update results" is not the only clue. Price / 4-star+ / Top rated re-search by themselves
@@ -29238,8 +29363,8 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
       <Header />
       <div className="ovbody" style={{display:"flex", flexDirection:"column", padding:0}}>
 
-        {/* Location states */}
-        {geoState !== "ok" && (
+        {/* Location states (not needed once a city is picked) */}
+        {geoState !== "ok" && !city && (
           <div className="card" style={{margin:14}}>
             {geoState === "locating" && (
               <div className="row" style={{gap:10}}><span className="spin" /> Finding your location...</div>
@@ -29267,17 +29392,40 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
                 <button className="btn ghost" onClick={requestLocation}>Try again</button>
               </div>
             )}
+            {geoState !== "locating" && (
+              <button className="btn ghost sm" style={{marginTop:10}} onClick={()=> setCityOpen(true)}>
+                <span className="row" style={{gap:6, justifyContent:"center"}}>
+                  <Icon name="pin" size={15} color="var(--accent)" />Search another city</span>
+              </button>
+            )}
           </div>
         )}
 
-        {/* Filters + search (only once we have a location) */}
-        {geoState === "ok" && (
+        {/* Filters + search (only once we have a location, or a city) */}
+        {(geoState === "ok" || city) && (
           <div style={{padding:"12px 14px", borderBottom:"1px solid var(--line-soft)"}}>
+            {/* 1.647.0: where the search looks. Orange edge while it is another city, so it is never missed. */}
+            <button type="button" className={"card nm-where" + (city ? " nm-city" : "")} onClick={()=> setCityOpen(true)}
+              aria-label={"Searching near " + (city ? city.label : "my location") + ". Change"}
+              style={{display:"flex", alignItems:"center", gap:10, width:"100%", textAlign:"left", margin:"0 0 10px",
+                      padding:"9px 12px", border:"1px solid " + (city ? "var(--accent)" : "var(--line)")}}>
+              <span style={{width:30, height:30, borderRadius:"50%", flex:"none", display:"flex", alignItems:"center",
+                            justifyContent:"center", background:"rgba(var(--accent-rgb),0.14)"}}>
+                <Icon name={city ? "pin" : "locate"} size={16} color="var(--accent)" />
+              </span>
+              <span style={{flex:1, minWidth:0}}>
+                <span className="tiny faint" style={{display:"block", textTransform:"uppercase", letterSpacing:"0.06em"}}>Searching near</span>
+                <span style={{display:"block", fontWeight:600, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>
+                  {city ? city.label : "My location"}</span>
+                {city ? <span className="tiny faint" style={{display:"block"}}>Distances from the city center</span> : null}
+              </span>
+              <span style={{color:"var(--accent)", fontWeight:600, fontSize:14, flex:"none"}}>Change</span>
+            </button>
             <div className="row" style={{gap:8, alignItems:"center", marginBottom:10}}>
               <ClearInput style={{flex:1, minWidth:0}} value={searchQ}
                 onChange={e=> setSearchQ(e.target.value)}
                 onKeyDown={e=>{ if (e.key === "Enter") runTextSearch(); }}
-                placeholder="Search a restaurant near me" inputMode="search" />
+                placeholder={city ? ("Search a restaurant in " + city.label.split(",")[0]) : "Search a restaurant near me"} inputMode="search" />
               {(searchQ || searchMode) && (
                 <button className="btn ghost sm" style={{flex:"none"}} onClick={clearTextSearch}>Clear</button>
               )}
@@ -29544,15 +29692,73 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
             );
           })}
 
+          {city && view === "list" && !loading ? (
+            <button type="button" className="btn ghost sm" style={{margin:"8px 14px 16px", width:"calc(100% - 28px)"}}
+              onClick={goMyLocation}>
+              <span className="row" style={{gap:6, justifyContent:"center"}}>
+                <Icon name="locate" size={15} color="var(--accent)" />Back to my location</span>
+            </button>
+          ) : null}
+
           {!loading && view === "map" && (
-            (results.length || userLoc)
-              ? <NearbyMap user={userLoc} results={shown} onOpen={openDetails}
+            (results.length || base)
+              ? <NearbyMap user={base} userKind={city ? "city" : "you"} userLabel={city ? city.label : ""}
+                  results={shown} onOpen={openDetails}
                   searchCenter={searchCenter}
                   onSearchArea={(lat,lng,radius)=> runSearch({ lat:lat, lng:lng, radius_m:radius })} />
               : <div className="empty" style={{padding:"30px 22px"}}><div>Search to see places on the map.</div></div>
           )}
         </div>
       </div>
+
+      {/* 1.647.0: "Search near" sheet. Type a city and Go (one lookup, kept 30 days), or tap My location, a recent
+          city or a popular one (no lookup: those carry their own center). Copies the signed-off n2-sheet. */}
+      {cityOpen && (
+        <div className="sheet-bg" style={{zIndex:55}} onClick={()=> setCityOpen(false)}>
+          <div className="sheet n2-sheet" onClick={e=> e.stopPropagation()}>
+            <div className="grip" />
+            <h2>Search near</h2>
+            <div className="row" style={{gap:8, alignItems:"center", margin:"4px 0 6px"}}>
+              <ClearInput style={{flex:1, minWidth:0}} value={cityQ} autoFocus
+                onChange={e=> { setCityQ(e.target.value); setCityErr(""); }}
+                onKeyDown={e=>{ if (e.key === "Enter") lookUpCity(); }}
+                placeholder="City, e.g. Austin or Santa Fe, NM" inputMode="search" />
+              <button className="btn primary sm" style={{flex:"none", width:"auto", margin:0}}
+                disabled={cityQ.trim().length < 2 || cityBusy} onClick={lookUpCity}>
+                {cityBusy ? <span className="spin" /> : "Go"}</button>
+            </div>
+            {cityErr ? <div className="tiny" style={{color:"var(--err-text)", margin:"0 2px 6px"}} role="alert">{cityErr}</div> : null}
+            <button type="button" className="sheet-item" onClick={goMyLocation}>
+              <span className="ic"><Icon name="locate" size={20} color="var(--accent)" /></span>
+              <span style={{flex:1}}>
+                <span className="t1" style={{display:"block"}}>My location</span>
+                <span className="t2" style={{display:"block"}}>{city ? "Search around you again" : "Where you are now"}</span>
+              </span>
+              {!city ? <Icon name="check" size={18} color="var(--accent)" /> : null}
+            </button>
+            {recentCities.length ? (
+              <>
+                <div className="tiny faint" style={{textTransform:"uppercase", letterSpacing:"0.06em", margin:"14px 2px 2px"}}>Recent</div>
+                {recentCities.map(c => (
+                  <button key={c.label} type="button" className="sheet-item" onClick={()=> pickCity(c)}>
+                    <span className="ic"><Icon name="clock" size={19} /></span>
+                    <span className="t1" style={{flex:1}}>{c.label}</span>
+                    {city && city.label === c.label ? <Icon name="check" size={18} color="var(--accent)" /> : null}
+                  </button>
+                ))}
+              </>
+            ) : null}
+            <div className="tiny faint" style={{textTransform:"uppercase", letterSpacing:"0.06em", margin:"14px 2px 8px"}}>Popular</div>
+            <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:8, marginBottom:6}}>
+              {NEARME_POPULAR_CITIES.map(c => (
+                <button key={c.label} type="button" className={"chip pick" + (city && city.label === c.label ? " on" : "")}
+                  style={{justifyContent:"flex-start", borderRadius:10, padding:"9px 12px"}} onClick={()=> pickCity(c)}>
+                  {c.label.split(",")[0]}</button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Details sheet - nested layer above the list (own scroll, higher z) */}
       {detail && (
@@ -34316,10 +34522,25 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
     const rest = restaurants.find(r => r.id === (restId || presetRestaurantId));
     const typed = (typeof overrideSite === "string" && overrideSite.trim()) || "";
     let site = typed || (rest && (rest.website || "").trim()) || "";
+    // 1.647.0 (sev 4 finding, 2026-12-08): a place added through Find on Google has no website on file, because
+    // Google's name search does not return one. Before asking the member to type it, ask Google's place details
+    // (not one of the member's searches). A site found this way is saved to the place with the menu, like a typed one.
+    let fromGoogle = "";
+    if (!site && rest && rest.google_place_id){
+      setStep("working");
+      try {
+        const d = await placesDetails(config, rest.google_place_id);
+        fromGoogle = ((d && d.place && d.place.website) || "").trim();
+        logMsg("FINDMENU", "website from Google details: " + (fromGoogle ? "found" : "none"));
+      } catch(e){ logMsg("FINDMENU", "details for website failed: " + ((e && e.status) || "")); }
+      site = fromGoogle;
+      if (!site) setStep("pick");
+    }
     if (!site){ setShowSite(true); return; }
     if (!/^https?:\/\//i.test(site)) site = "https://" + site;
-    typedSiteRef.current = (typed && rest && !(rest.website || "").trim())
-      ? { site: typed, forRest: rest.id } : { site:"", forRest:"" };
+    const newSite = typed || fromGoogle;
+    typedSiteRef.current = (newSite && rest && !(rest.website || "").trim())
+      ? { site: newSite, forRest: rest.id } : { site:"", forRest:"" };
     // Plenty of small places list a Facebook page as their website. Crawling
     // it finds nothing, so say so at once and offer the screenshot route.
     const dead = menuDeadEnd(site);
@@ -34986,7 +35207,32 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
           );
         })()}
 
-        {step === "error" && (
+        {step === "error" && (()=>{
+          // 1.647.0 (sev 4 finding, 2026-12-08): a pasted link the site says does not exist is not "something went
+          // wrong", and Try again would only ask for the same missing page. Say what happened and offer the next
+          // step right here: Find the menu for the chosen place (it reads their website, or asks Google for it).
+          const notFound = /it says not found/i.test(errMsg || "");
+          if (!notFound) return null;
+          const here = restaurants.find(r => r.id === (restId || presetRestaurantId));
+          return (
+            <div>
+              <div className="card" style={{border:"1px solid var(--line)"}}>
+                <div style={{fontWeight:600,marginBottom:6}}>That page doesn’t exist</div>
+                <div className="small muted">
+                  {here
+                    ? "Their website says that page is not found. Tap Find the menu and we\u2019ll look on their website, or scan the menu."
+                    : "Their website says that page is not found. Check the link, or scan the menu instead."}
+                </div>
+              </div>
+              {here ? (
+                <button className="btn primary" onClick={()=> { setStep("pick"); findMenu(); }}>Find the menu</button>
+              ) : null}
+              <button className="btn ghost" style={here ? {marginTop:8} : undefined}
+                onClick={()=> setStep("pick")}>Back</button>
+            </div>
+          );
+        })()}
+        {step === "error" && !/it says not found/i.test(errMsg || "") && (
           <div>
             <div className="card" style={{border:"1px solid rgba(var(--danger-rgb),0.4)"}}>
               <div style={{fontWeight:600,marginBottom:6}}>Something went wrong</div>
@@ -42809,7 +43055,16 @@ function ProCard({config}){
           {bill.store.plan ? (bill.store.plan === "yearly" ? "Yearly plan" : "Monthly plan") : "Pro"}
           {bill.store.expires_at ? (bill.store.status === "cancelled" ? " \u00b7 ends " : " \u00b7 renews ") + fmtDate(bill.store.expires_at) : ""}
         </div>
-        <button className="btn" onClick={openStoreSubscriptions}>Manage subscription</button>
+        {/* 1.647.0 (sev 4 finding, 2026-12-08): only THIS phone's store can open the subscription. Bought in the
+            App Store and signed in on Android (or the reverse): say where to change it instead of a button that
+            opens the wrong store. */}
+        {((bill.store.store === "play_store") === (storePlatform() === "android"))
+          ? <button className="btn" onClick={openStoreSubscriptions}>Manage subscription</button>
+          : <div className="tiny muted" style={{lineHeight:1.45, textWrap:"pretty"}}>
+              {bill.store.store === "play_store"
+                ? "Bought on Google Play. To change or cancel, open the Play Store on your Android phone, tap your profile picture, then Payments & subscriptions."
+                : "Bought in the App Store. To change or cancel, open Settings on your iPhone, tap your name, then Subscriptions."}
+            </div>}
       </div>
     ) : (
       <div className="tiny muted">
