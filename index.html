@@ -4808,7 +4808,9 @@ account and from friends always arrive. Each new issue also shows on Home as **T
 issue is out**, with its date, and with notifications on you get one when it goes out; **Read it** opens it
 in the app.
 
-**Who was with you?** When logging a visit, tag the people at the table. Those
+**Who was with you?** When logging a visit, tag the people at the table. As you type, the people you eat with
+most come first, so your regulars are a tap away. A split and a group order list them the same way.
+
 **When one person shows up twice.** Somebody you tagged by first name for
 months, who later joins MenuCaptain, can appear as two people: the old visits
 under the name you typed, the newer ones under their account. Open **Dining
@@ -27587,7 +27589,8 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
     const put = (nm)=>{ const s = (nm || "").trim(); if (!s) return; const k = s.toLowerCase(); if (!byKey.has(k)) byKey.set(k, s); };
     (conns || []).forEach(c => put(connLabel(c).primary));
     (visits || []).forEach(v => (v.companions || []).forEach(p => put(personDisplay(p))));
-    return Array.from(byKey.values()).sort((a,b)=> a.localeCompare(b));
+    // 1.649.0: the people you eat with most first, the same rule as the visit form.
+    return Array.from(byKey.values()).sort(byEatsWith(companionStats(visits)));
   })();
   function nameSuggestions(){
     const q = (nameDraft || "").trim().toLowerCase();
@@ -31294,6 +31297,42 @@ function RestaurantForm({existing, prefill, enrich, locations, cfg, onClose, onS
    then anyone you have tagged on a past visit. Built from whatever is at hand -
    the local cache means a group order can offer suggestions without three
    layers of prop threading. */
+/* 1.649.0 (Chris by card 2026-12-09, "Frequent companions first"): every people picker (the visit form, a split,
+   a group order's "who you're expecting") lists the people you eat with most first.
+   RULE: more meals together first; then the most recent meal together; then friends with an account; then A to Z.
+   A meal counts once per visit, whatever the spelling case. A friend you have never tagged has 0 meals, so they
+   follow everyone you have eaten with, as before (friends first used to be the whole rule).
+   Road not taken: only the last 12 months; a regular you haven't seen since spring would drop behind a one-off. */
+function companionStats(visits){
+  const st = new Map();   // lower name -> { n, last }
+  (visits || []).forEach(v => {
+    if (!v) return;
+    const day = String(v.date || v.visit_date || "");
+    const seen = new Set();
+    (v.companions || []).forEach(pp => {
+      const k = String(personDisplay(pp) || "").trim().toLowerCase();
+      if (!k || seen.has(k)) return;
+      seen.add(k);
+      const cur = st.get(k) || { n: 0, last: "" };
+      cur.n += 1; if (day > cur.last) cur.last = day;
+      st.set(k, cur);
+    });
+  });
+  return st;
+}
+function byEatsWith(stats){
+  return (a, b)=>{
+    const an = String((a && a.name) || a || ""), bn = String((b && b.name) || b || "");
+    const sa = stats.get(an.trim().toLowerCase()) || { n: 0, last: "" };
+    const sb = stats.get(bn.trim().toLowerCase()) || { n: 0, last: "" };
+    if (sb.n !== sa.n) return sb.n - sa.n;
+    if (sb.last !== sa.last) return sb.last > sa.last ? 1 : -1;
+    const la = Number(!!(a && (a.user_id || a.username))), lb = Number(!!(b && (b.user_id || b.username)));
+    if (lb !== la) return lb - la;
+    return an.localeCompare(bn);
+  };
+}
+
 function suggestPeople(conns, visits){
   const byKey = new Map();
   const put = (name, extra)=>{
@@ -31314,9 +31353,7 @@ function suggestPeople(conns, visits){
     { username: c.username || undefined, user_id: c.user_id || c.id || undefined }));
   (visits || []).forEach(v => (v.companions || []).forEach(pp =>
     put(personDisplay(pp), { username: pp.username, user_id: pp.user_id })));
-  return Array.from(byKey.values()).sort((a,b)=>
-    (Number(!!(b.user_id || b.username)) - Number(!!(a.user_id || a.username)))
-    || a.name.localeCompare(b.name));
+  return Array.from(byKey.values()).sort(byEatsWith(companionStats(visits)));
 }
 
 function PeopleTag({ value, onChange, roster }){
@@ -31641,10 +31678,8 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
     };
     (conns || []).forEach(c => put(connLabel(c).primary, { username: c.username || undefined, user_id: c.user_id || c.id || undefined }));
     (visits || []).forEach(v => (v.companions || []).forEach(p => put(personDisplay(p), { username: p.username, user_id: p.user_id })));
-    // Connections (linked accounts) sort first, then past-tagged names; each A-Z.
-    return Array.from(byKey.values()).sort((a,b)=>
-      (Number(!!(b.user_id || b.username)) - Number(!!(a.user_id || a.username)))
-      || (a.name || "").localeCompare(b.name || ""));
+    // 1.649.0: the people you eat with most first (byEatsWith); friends you've never tagged follow, then A-Z.
+    return Array.from(byKey.values()).sort(byEatsWith(companionStats(visits)));
   })();
   // seedFromSplit (new visits only): {items, total, splitDraft, receiptDataUrl} handed
   // over when you tap "Log as a visit" from a standalone split - so that one receipt

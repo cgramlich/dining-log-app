@@ -1048,7 +1048,9 @@ account and from friends always arrive. Each new issue also shows on Home as **T
 issue is out**, with its date, and with notifications on you get one when it goes out; **Read it** opens it
 in the app.
 
-**Who was with you?** When logging a visit, tag the people at the table. Those
+**Who was with you?** When logging a visit, tag the people at the table. As you type, the people you eat with
+most come first, so your regulars are a tap away. A split and a group order list them the same way.
+
 **When one person shows up twice.** Somebody you tagged by first name for
 months, who later joins MenuCaptain, can appear as two people: the old visits
 under the name you typed, the newer ones under their account. Open **Dining
