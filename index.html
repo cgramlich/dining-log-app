@@ -2840,7 +2840,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.647.1";
+const APP_VERSION   = "1.648.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -2862,6 +2862,48 @@ const RC_ENTITLEMENT = "pro";   // the RevenueCat entitlement both products unlo
 // Links that only move around inside the app keep using location.
 const PUBLIC_SITE = "https://menucaptain.com/";
 function shareBase(){ return IS_NATIVE ? PUBLIC_SITE : (location.origin + location.pathname); }
+
+/* 1.648.0, links open the app (Chris by card 2026-12-09, "Build as planned"). A tapped share.menucaptain.com link
+   opens the store app when it is installed (Apple's and Google's link files are served by the backend, 0.191.0).
+   The app is handed the link and turns it into the same address the web app opens with, then reloads onto it, so
+   the group order, vote or invite opens exactly as it does in a browser: one start-up path, not two.
+   RULE: only the paths the backend's link files list: /g/<code> group order, /w/<code> vote, /i?inv= invite.
+   Anything else returns "" and the app just opens as usual. Codes keep the start-up readers' own shape.
+   Road not taken: calling each screen's opener directly; it would duplicate the start-up routing above. */
+const SHARE_LINK_HOSTS = ["share.menucaptain.com"];
+function appLinkToQuery(href){
+  let u;
+  try { u = new URL(String(href || "")); } catch(e){ return ""; }
+  if (u.protocol !== "https:" || SHARE_LINK_HOSTS.indexOf(u.hostname.toLowerCase()) === -1) return "";
+  const p = u.pathname;
+  let m = p.match(/^\/g\/([A-Za-z0-9]{1,32})\/?$/);
+  if (m) return "?g=" + m[1];
+  m = p.match(/^\/w\/([A-Za-z0-9]{1,32})\/?$/);
+  if (m) return "?v=" + m[1];
+  if (p === "/i" || p === "/i/"){
+    const caps = { inv:40, nm:60, sv:64, at:80 }, out = [];
+    for (const k of ["inv", "nm", "sv", "at"]){
+      const v = (u.searchParams.get(k) || "").slice(0, caps[k]);
+      if (v) out.push(k + "=" + encodeURIComponent(v));
+    }
+    return (u.searchParams.get("inv") ? "?" + out.join("&") : "");
+  }
+  return "";
+}
+if (IS_NATIVE){
+  try {
+    const AppP = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+    const openLink = (href)=>{
+      const q = appLinkToQuery(href);
+      if (!q || (location.search || "") === q) return;   // already showing it: no reload loop
+      logMsg("LINK", "opened from a shared link: " + q.split("=")[0]);
+      location.replace(location.pathname + q);
+    };
+    // Capacitor keeps a cold-start link until a listener takes it, so this one listener covers a cold start and a
+    // link tapped while the app is already open.
+    if (AppP && AppP.addListener) AppP.addListener("appUrlOpen", (e)=> openLink(e && e.url));
+  } catch(e){}
+}
 
 // One home for "you've hit a limit" copy. On the store build any purchase
 // language is forbidden (Apple/Google payment rules), so this sanitizes BOTH
@@ -4592,7 +4634,8 @@ send your share in one tap, no more asking for handles. Only people whose
 requests you have accepted can see it, and you can clear it any time.
 
 **Your invite link.** Under Add by username, **Copy my invite link** copies your own link. Send it to anyone:
-when they open it, they are offered to add you as a friend in one tap.
+when they open it, they are offered to add you as a friend in one tap. If they have the MenuCaptain app on their
+phone, the link opens in the app.
 
 **Call people what you call them.** Usernames are rarely how you think of
 someone. On any friend, tap **+ Add your name for them** and type the name you
@@ -4822,6 +4865,9 @@ they all add to one shared order you watch come together.
 tabs and on a menu, a slim brass bar under the header does the same. With more than one, the banner leads with the
 one ending soonest and the bar lets you choose. Once the host marks it placed, it says so, and it goes when the
 order closes.
+
+**Links open the app.** A group order or vote link opens in the MenuCaptain app on a phone that has it, straight
+to that order or ballot. On a phone without the app it opens in the browser, with no app or account needed.
 
 You can start a group order three ways: from the **restaurant page** (tap
 **Group order**), from the **+** button (**Start a group order**), or from any
@@ -44617,7 +44663,8 @@ function ConnectionsScreen({config, profile, onClose, onHome, onReqsChanged}){
     const u = (profile && profile.username) || "";
     if (!u) return;
     const nm = ((profile && profile.display_name) || "").trim();
-    const link = "https://menucaptain.com/?inv=" + encodeURIComponent(u) + (nm ? "&nm=" + encodeURIComponent(nm.slice(0, 60)) : "");
+    // 1.648.0: through share.menucaptain.com/i so a friend with the app opens it there (the backend forwards the rest).
+    const link = "https://share.menucaptain.com/i?inv=" + encodeURIComponent(u) + (nm ? "&nm=" + encodeURIComponent(nm.slice(0, 60)) : "");
     try { await navigator.clipboard.writeText(link); setInviteCopied(true); setTimeout(()=> setInviteCopied(false), 2500); }
     catch(e){ window.prompt("Copy your invite link:", link); }
     logMsg("CONNECT", "invite link copied");
