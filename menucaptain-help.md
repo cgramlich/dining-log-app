@@ -53,7 +53,7 @@ The one you are on is highlighted.
   it is only compared with the places you have saved, and the app never asks for it
   until you tap **See places near me** or **Where I am**. If your phone is still asking, the page says
   **Allow location to see places near you**; if location is off for MenuCaptain it tells you how to turn it
-  on and offers **Retry**. Searching a name with **Find on Google** never waits for location: it uses where you
+  on and offers **Try again**, or **Search another city** without your location. Searching a name with **Find on Google** never waits for location: it uses where you
   are only if you have already allowed it, and when nothing matches it says so and suggests adding the city or
   street. If a place has no menu yet, it walks you into
   getting one. If you have none but other
