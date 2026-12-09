@@ -631,6 +631,8 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
 .vc-stack .vc-row + .vc-row{ margin-top:10px; }
 .vc-stack .vc-who{ display:block; margin-bottom:2px; }
 .btn.vc-b{ margin-top:8px; }
+/* 1.649.0: the typed answer on the shared ask sheet (a Venmo username, a link to copy). */
+.ask-sheet .ask-in{ width:100%; margin:0 0 6px; }
 .vc-note{ margin:10px 2px 4px; text-align:center; }
 .vc-back{ display:block; width:100%; background:none; border:0; padding:12px 0 4px; font:inherit; font-size:15px; color:var(--accent); cursor:pointer; }
     .tn-how-panel{ padding:4px 0 14px; }
@@ -2840,7 +2842,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.648.0";
+const APP_VERSION   = "1.649.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -3411,11 +3413,80 @@ function findExistingPlace(restaurants, c){
   });
   return soft ? { place:soft, hard:false } : null;
 }
+/* 1.649.0 (Chris by card 2026-12-09, "All 20 plus 3 prompts"): every "Are you sure?" and every typed answer the app
+   asks for is the app's own bottom sheet, never the browser's OK / Cancel box. It is the sheet Media signed off for
+   "Remove Riley?" and "Leave without saving?" (vc-sheet): a serif title, one line on what happens, and buttons named
+   for what they do.
+   ask({ title, why, yes, no, danger, safeFirst, alt, input, copy, dismiss }) returns a Promise:
+     true for yes, false for no, a tap outside or Escape (or `dismiss`, when the caller needs to tell those apart),
+     "alt" for the third button, the typed text for an input sheet (null when cancelled).
+   RULES: the result is resolved inside the button's own tap, so whatever the caller does next (a window.open to
+   Venmo) still counts as the person's tap. One sheet at a time; a second ask waits its turn (a queue), so two quick
+   taps never stack two sheets. safeFirst puts the safe choice first, filled, for "leave and lose what you typed"
+   (the Leave without saving? pattern); danger fills the action red, first, for delete / block / stop.
+   Road not taken: a sheet per screen, as before; twenty copies of the same markup drift apart. */
+const ASK_HOST = { open: null };
+function ask(o){
+  return new Promise(resolve => {
+    if (ASK_HOST.open){ ASK_HOST.open(Object.assign({}, o, { resolve: resolve })); return; }
+    // No sheet mounted (it lives at the root, so this should never happen): the browser's own box, as before 1.649.0.
+    if (o.input){ resolve(window.prompt(o.title + (o.why ? "\n" + o.why : ""), o.input.value || "")); return; }
+    if (o.copy){ window.prompt(o.title, o.copy); resolve(true); return; }
+    resolve(window.confirm(o.title + (o.why ? "\n\n" + o.why : "")) ? true : (o.dismiss !== undefined && o.alt ? "alt" : false));
+  });
+}
+function AskHost(){
+  const [queue, setQueue] = useState([]);
+  const [val, setVal] = useState("");
+  useEffect(()=>{
+    ASK_HOST.open = (o)=> setQueue(q => q.concat([o]));
+    return ()=>{ ASK_HOST.open = null; };
+  }, []);
+  const q = queue[0] || null;
+  useEffect(()=>{ if (q && q.input) setVal(q.input.value || ""); }, [q]);
+  const cancelVal = !q ? false : q.input ? null : (q.dismiss !== undefined ? q.dismiss : false);
+  const finish = (v)=>{ setQueue(l => l.slice(1)); try { q.resolve(v); } catch(e){} };
+  useEffect(()=>{
+    if (!q) return;
+    const onKey = (e)=>{ if (e.key === "Escape"){ e.stopPropagation(); finish(cancelVal); } };
+    window.addEventListener("keydown", onKey, true);
+    return ()=> window.removeEventListener("keydown", onKey, true);
+  // eslint-disable-next-line
+  }, [q]);
+  if (!q) return null;
+  const yesBtn = (
+    <button key="y" type="button" className={"btn vc-b " + (q.danger ? "danger" : q.safeFirst ? "ghost" : "primary")}
+      onClick={()=> finish(q.input ? val : true)}>{q.yes}</button>);
+  const noBtn = q.no ? (
+    <button key="n" type="button" className={"btn vc-b " + (q.safeFirst ? "primary" : "ghost")}
+      onClick={()=> finish(q.input ? null : false)}>{q.no}</button>) : null;
+  return (
+    <div className="sheet-bg" onClick={()=> finish(cancelVal)} style={{zIndex:95}}>
+      <div className="sheet vc-sheet ask-sheet" onClick={e=> e.stopPropagation()} role="alertdialog" aria-modal="true"
+        aria-labelledby="ask-title">
+        <div className="grip" />
+        <div className="vc-title" id="ask-title">{q.title}</div>
+        {q.why ? <div className="small muted vc-why">{q.why}</div> : null}
+        {q.input ? (
+          <input className="input ask-in" autoFocus value={val} placeholder={q.input.placeholder || ""}
+            aria-label={q.input.label || q.title} autoCapitalize="none" autoCorrect="off" spellCheck={false}
+            onChange={e=> setVal(e.target.value)}
+            onKeyDown={e=>{ if (e.key === "Enter"){ e.preventDefault(); finish(val); } }} />
+        ) : null}
+        {q.copy ? (
+          <input className="input ask-in" readOnly value={q.copy} aria-label={q.title}
+            onFocus={e=> e.target.select()} onClick={e=> e.target.select()} />
+        ) : null}
+        {q.safeFirst ? [noBtn, yesBtn] : [yesBtn, noBtn]}
+        {q.alt ? <button type="button" className="btn ghost vc-b" onClick={()=> finish("alt")}>{q.alt}</button> : null}
+      </div>
+    </div>);
+}
+
+// A place that looks like one already saved: true = add it again, false = open the saved one, null = neither (closed).
 function confirmAddAnyway(name){
-  return window.confirm(
-    "You may already have \"" + (name || "this place") + "\" saved.\n\n" +
-    "OK = add it again as a new place.\n" +
-    "Cancel = open the one you already have.");
+  return ask({ title: "Already saved?", why: "You may already have \u201c" + (name || "this place") + "\u201d saved.",
+               no: "Open the one I have", yes: "Add it as a new place", safeFirst: true, dismiss: null });
 }
 // Group saved places that look like duplicates of each other (for the cleanup
 // tool). Key = Google place_id when present, else normalized name + city.
@@ -13567,7 +13638,9 @@ function FindPlaceView({ cfg, restaurants, visits, onOpenRestaurant, onCreateRes
     // Don't create a duplicate: open the existing place on a certain match, or
     // confirm before adding when it only looks like one.
     const m = findExistingPlace(restaurants, c);
-    if (m && (m.hard || !confirmAddAnyway(m.place.name))){ if (m.hard) toast("You already have this place"); onOpenRestaurant(m.place.id); return; }
+    const addNew = (m && !m.hard) ? await confirmAddAnyway(m.place.name) : true;
+    if (addNew === null) return;
+    if (m && (m.hard || !addNew)){ if (m.hard) toast("You already have this place"); onOpenRestaurant(m.place.id); return; }
     // The Google text search returns lean data - no photo, and sometimes only a
     // rating count without the rating. So DON'T stamp it "enriched/up to date"
     // from that alone (googleMetaFrom would): that flag hides the "Update from
@@ -14231,11 +14304,12 @@ function DuplicatesView({ restaurants, visits, menus, onClose, onHome, onMerge }
                     );
                   })}
                   <button className="btn primary sm" style={{marginTop:8}}
-                    onClick={()=>{
+                    onClick={async ()=>{
                       const dropIds = g.filter(r => r.id !== keepId).map(r => r.id);
                       if (!dropIds.length) return;
-                      if (!window.confirm("Merge " + dropIds.length + " into \"" + keepName +
-                        "\"? Their visits and menus move onto the kept place, and the duplicates are removed.")) return;
+                      if (!(await ask({ title: "Merge into \u201c" + keepName + "\u201d?",
+                        why: "The other " + countLabel(dropIds.length, "copy", "copies") + " go. Their visits and menus move onto this one.",
+                        yes: "Merge", no: "Cancel" }))) return;
                       onMerge(keepId, dropIds);
                     }}>
                     Merge into selected
@@ -15347,8 +15421,9 @@ function App({openShare}){
     return ()=> clearInterval(iv);
   // eslint-disable-next-line
   }, [pendingScans.length]);
-  function stopPendingScan(p){
-    if (!window.confirm("Stop sending this menu? Its photos will be removed from MenuCaptain.")) return;
+  async function stopPendingScan(p){
+    if (!(await ask({ title: "Stop sending this menu?", why: "Its photos will be removed from MenuCaptain.",
+                      yes: "Stop sending", no: "Keep sending", danger: true }))) return;
     pendingScanDrop(config, p.id, { deleteStaged:true });
   }
   const scanJobRunning = scanJobs.some(j => j.status === "running");
@@ -16574,14 +16649,13 @@ function App({openShare}){
               flash("Added " + (rec.name || "place"));
               setOverlay({ type:"restaurant", id: rec.id });
             }}
-            onDeleteRestaurant={(r)=>{
+            onDeleteRestaurant={async (r)=>{
               // Swipe-delete a place card (e.g. a duplicate). If it has visits,
               // confirm first since those would be left without their place.
               const vCount = visits.filter(v => v.restaurant_id === r.id).length;
-              if (vCount > 0 && !window.confirm(
-                    "Delete \"" + (r.name || "this place") + "\"? It has " +
-                    countLabel(vCount, "visit") +
-                    ". Those stay in your history but lose their place link.")){
+              if (vCount > 0 && !(await ask({ title: "Delete \u201c" + (r.name || "this place") + "\u201d?",
+                    why: "Its " + countLabel(vCount, "visit") + " stay in History, without the place.",
+                    yes: "Delete place", no: "Keep it", danger: true }))){
                 return;
               }
               const savedMenus = menus[r.id];                 // snapshot for undo
@@ -17223,8 +17297,9 @@ function App({openShare}){
                 try {
                   const list = await communityListMenus(config, pid);
                   if (!(list || []).some(cm => cm.mine && norm(cm.label) === norm(lbl))) return;
-                  if (!window.confirm("You also shared \u201c" + lbl + "\u201d with other diners at " + (rest.name || "this place") +
-                      ". Remove it from Menus shared here too?")) return;
+                  if (!(await ask({ title: "Remove your shared copy too?",
+                      why: "You also shared \u201c" + lbl + "\u201d with other diners at " + (rest.name || "this place") + ".",
+                      yes: "Remove it too", no: "Keep it shared" }))) return;
                   await communityRemoveMine(config, pid, lbl);
                   flash("Your shared copy was removed too");
                 } catch(e){ logMsg("COMMUNITY", "post-delete check failed: " + e.message); }
@@ -18650,10 +18725,11 @@ function VisitSplit({split, cfg, receipt, onSeeItemized, merchant, date}){
   const hasReceipt = receipt && (receipt.photo || receipt.final_photo);
   // Request one person's share on Venmo, straight from the summary. Same hybrid
   // saved-handle flow as the live split.
-  function requestVenmoFor(name, amount){
+  async function requestVenmoFor(name, amount){
     let handle = getVenmoHandle(name);
     if (!handle){
-      const entered = window.prompt("Venmo @username for " + name + "?\n(Leave blank to pick them inside Venmo.)", "");
+      const entered = await ask({ title: "Venmo username for " + name + "?", why: "Leave it blank to pick them inside Venmo.",
+                                  input: { placeholder: "@username", label: "Venmo username" }, yes: "Continue", no: "Cancel" });
       if (entered === null) return;
       handle = cleanVenmoHandle(entered);
       if (handle) saveVenmoHandle(name, handle);
@@ -19085,7 +19161,8 @@ function CollectionEditor({ initial, onSave, onDelete, onClose, takenNames }){
           {twin ? (initial ? "Save anyway" : "Create anyway") : (initial ? "Save" : "Create collection")}</button>
         {initial && onDelete ? (
           <button className="btn ghost" style={{width:"100%", marginTop:8, color:"var(--danger)"}}
-            onClick={()=>{ if (window.confirm("Delete \u201c" + initial.name + "\u201d? Your meals stay in History.")) onDelete(); }}>
+            onClick={async ()=>{ if (await ask({ title: "Delete \u201c" + initial.name + "\u201d?", why: "Your meals stay in History.",
+                                                 yes: "Delete collection", no: "Keep it", danger: true })) onDelete(); }}>
             Delete collection</button>
         ) : null}
         <button className="btn ghost" style={{width:"100%", marginTop:8}} onClick={onClose}>Cancel</button>
@@ -19999,10 +20076,12 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
     } catch(err){ setGResults([]); setGErr(gMapErr(err)); }
     finally { setGBusy(false); }
   }
-  function pickGooglePlace(c){
+  async function pickGooglePlace(c){
     if (!onCreateRestaurant){ setGErr("Can't add a place here."); return; }
     const m = findExistingPlace(restaurants, c);
-    if (m && (m.hard || !confirmAddAnyway(m.place.name))){ if (m.hard) toast("You already have this place"); if (onOpen) onOpen(m.place); return; }
+    const addNew = (m && !m.hard) ? await confirmAddAnyway(m.place.name) : true;
+    if (addNew === null) return;
+    if (m && (m.hard || !addNew)){ if (m.hard) toast("You already have this place"); if (onOpen) onOpen(m.place); return; }
     const newRest = Object.assign({
       id: uid("rest"),
       name: (c.name || query.trim() || "New place"),
@@ -20561,7 +20640,9 @@ function CommunityMenuPanel({cfg, restaurant, localMenus, onImport, initialOpen,
   // content). Your own copy, no longer among your menus, can be taken back.
   const [removing, setRemoving] = useState(null);
   async function removeMine(cm){
-    if (!confirm("Remove your shared copy of \u201c" + cm.label + "\u201d? Other diners will no longer be offered it from you.")) return;
+    if (!(await ask({ title: "Remove your shared copy of \u201c" + cm.label + "\u201d?",
+                      why: "Other diners will no longer be offered it from you.",
+                      yes: "Remove", no: "Keep sharing", danger: true }))) return;
     setRemoving(cm.id); setMsg("");
     try {
       await communityRemoveMine(cfg, placeId, cm.label);
@@ -25947,9 +26028,11 @@ function AtRestaurantPicker({ cfg, restaurants, visits, menus, mode, atTable, in
     } catch(err){ if (live()){ setGResults([]); setGErr(gMapErr(err)); } }
     finally { if (live()) setGBusy(false); }
   }
-  function pickGoogle(c){
+  async function pickGoogle(c){
     const m = findExistingPlace(restaurants, c);
-    if (m && (m.hard || !confirmAddAnyway(m.place.name))){ if (m.hard && !atTable) toast("You already have this place"); onOpenRestaurant(m.place.id); return; }
+    const addNew = (m && !m.hard) ? await confirmAddAnyway(m.place.name) : true;
+    if (addNew === null) return;
+    if (m && (m.hard || !addNew)){ if (m.hard && !atTable) toast("You already have this place"); onOpenRestaurant(m.place.id); return; }
     const newRest = Object.assign({
       id: uid("rest"),
       name: (c.name || q.trim() || "New place"),
@@ -27120,9 +27203,10 @@ function ExpenseSheet({data, cfg, onClose, onUpgrade, onHome}){
   // so a stray tap can't quietly discard a half-built expense.
   const expenseDirty = !!(purpose.trim() || client.trim() || addedReceipts.length ||
                           Object.keys(excluded).some(k => excluded[k]));
-  const goHome = ()=>{
+  const goHome = async ()=>{
     if (!onHome) return;
-    if (!expenseDirty || window.confirm("Discard this expense and go home?")) onHome();
+    if (!expenseDirty || await ask({ title: "Leave without saving?", why: "This expense hasn't been saved.",
+                                     no: "Keep editing", yes: "Leave", safeFirst: true })) onHome();
   };
 
   // Still resolving the tier: brief spinner so we don't flash the sheet then yank it.
@@ -27481,9 +27565,10 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   // computed split) and go back to the start - so a re-scan begins clean and
   // can't merge with the old photos (the cause of double-counted items). People
   // are kept, since re-typing the table is the tedious part.
-  function startOver(){
+  async function startOver(){
     if ((shots.length || lines.length) &&
-        !window.confirm("Start over? This clears the scanned receipt, items, and totals. The people you added stay.")) return;
+        !(await ask({ title: "Start over?", why: "This clears the scanned receipt, items and totals. The people you added stay.",
+                      yes: "Start over", no: "Cancel", danger: true }))) return;
     setShots([]); setLines([]); setAssign({});
     setTax(""); setTaxMode("$"); setTip(""); setTipMode("$"); setRtotal(""); setScanAnchor(null);
     setSplit(null); setErrMsg("");
@@ -27695,10 +27780,11 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
 
   // Turn one person's share into a Venmo money request. Uses a saved @handle if
   // we have one; otherwise asks once and remembers it (blank = pick in Venmo).
-  function requestVenmo(name, amountDollars){
+  async function requestVenmo(name, amountDollars){
     let handle = getVenmoHandle(name);
     if (!handle){
-      const entered = window.prompt("Venmo @username for " + name + "?\n(Leave blank to pick them inside Venmo.)", "");
+      const entered = await ask({ title: "Venmo username for " + name + "?", why: "Leave it blank to pick them inside Venmo.",
+                                  input: { placeholder: "@username", label: "Venmo username" }, yes: "Continue", no: "Cancel" });
       if (entered === null) return;                       // cancelled
       handle = cleanVenmoHandle(entered);
       if (handle) saveVenmoHandle(name, handle);
@@ -27888,9 +27974,10 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   // Home from the split: confirm if there's work in progress so a tap can't
   // silently drop an in-progress (or unsaved) split.
   const splitDirty = !!(split || (lines || []).some(l => (l.name || "").trim()));
-  const goHomeSplit = ()=>{
+  const goHomeSplit = async ()=>{
     if (!onHome) return;
-    if (!splitDirty || window.confirm("Leave this split and go home?")) onHome();
+    if (!splitDirty || await ask({ title: "Leave this split?", why: "What you've entered here hasn't been saved.",
+                                   no: "Keep splitting", yes: "Leave", safeFirst: true })) onHome();
   };
 
   return (
@@ -29279,15 +29366,13 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
     }) || null;
   }
 
-  function addFromPlace(p){
+  async function addFromPlace(p){
     const hard = hardMatch(p.place_id);
     if (hard){ onOpenRestaurant(hard.id); return; }
     const soft = softMatch(p);
     if (soft){
-      const addAnyway = window.confirm(
-        "You may already have \"" + soft.name + "\" saved.\n\n" +
-        "OK = add this as a new place anyway.\n" +
-        "Cancel = open the one you already have.");
+      const addAnyway = await confirmAddAnyway(soft.name);
+      if (addAnyway === null) return;
       if (!addAnyway){ onOpenRestaurant(soft.id); return; }
     }
     const prefill = Object.assign({
@@ -31629,11 +31714,13 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
     } catch(err){ setGResults([]); setGErr(gMapErr(err)); }
     finally { setGBusy(false); }
   }
-  function pickGoogle(c){
+  async function pickGoogle(c){
     if (!onCreateRestaurant){ setGErr("Can't add a place here."); return; }
     // Already have it? Select that place for this visit instead of duplicating.
     const m = findExistingPlace(restaurants, c);
-    if (m && (m.hard || !confirmAddAnyway(m.place.name))){
+    const addNew = (m && !m.hard) ? await confirmAddAnyway(m.place.name) : true;
+    if (addNew === null) return;
+    if (m && (m.hard || !addNew)){
       setRestId(m.place.id); setRestOpen(false); setRestQuery(""); setGResults([]); setGErr("");
       return;
     }
@@ -32497,10 +32584,11 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
   }
   // Open the place's page from the visit form. Guard against silently trashing a
   // brand-new log that already has dishes typed in (navigating unmounts this form).
-  function openPlacePage(){
+  async function openPlacePage(){
     if (!onOpenRestaurant || !chosenRest) return;
     if (!existing && dishes.length &&
-        !window.confirm("Leave and open this place's page? Anything you've entered for this visit won't be saved.")) return;
+        !(await ask({ title: "Leave without saving?", why: "Opening the place's page closes this visit. What you've entered won't be saved.",
+                      no: "Keep editing", yes: "Open the page", safeFirst: true }))) return;
     onOpenRestaurant(chosenRest.id);
   }
 
@@ -33386,8 +33474,9 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
               <div className="tiny faint" style={{marginBottom:8}}>
                 No saved menu for this place yet. Scan one to tap dishes straight from it.
               </div>
-              <button className="btn ghost sm" onClick={()=>{
-                if (window.confirm("Opening the scanner closes this visit form. Anything you've entered here will be lost. Continue?")) onScanMenu(restId);
+              <button className="btn ghost sm" onClick={async ()=>{
+                if (await ask({ title: "Leave without saving?", why: "Opening the scanner closes this visit. What you've entered won't be saved.",
+                                no: "Keep editing", yes: "Open the scanner", safeFirst: true })) onScanMenu(restId);
               }}>
                 <span className="row" style={{gap:6, justifyContent:"center"}}>
                   <Icon name="plus" size={15} color="var(--accent)" />Add a menu for this place</span>
@@ -44574,9 +44663,9 @@ function ConnRow({c, primaryBtn, onPrimary, secondaryBtn, onSecondary, busy, sub
               onClick={()=> setSafety("report")}>Report this person</button>
             <button className="btn ghost" style={{width:"100%", marginBottom:8, color:"var(--danger)"}}
               onClick={async ()=>{
-                if (!window.confirm("Block " + connLabel(c).primary +
-                    "? They will be removed from your friends and will not be able to send you "
-                    + "requests, visits, or menus.")) return;
+                if (!(await ask({ title: "Block " + connLabel(c).primary + "?",
+                    why: "They leave your friends and can't send you requests, visits or menus.",
+                    yes: "Block", no: "Cancel", danger: true }))) return;
                 try {
                   await blockUser(cfg, { user_id: c.user_id });
                   setSafety("");
@@ -44662,7 +44751,8 @@ function ConnectionsScreen({config, profile, onClose, onHome, onReqsChanged}){
     // 1.648.0: through share.menucaptain.com/i so a friend with the app opens it there (the backend forwards the rest).
     const link = "https://share.menucaptain.com/i?inv=" + encodeURIComponent(u) + (nm ? "&nm=" + encodeURIComponent(nm.slice(0, 60)) : "");
     try { await navigator.clipboard.writeText(link); setInviteCopied(true); setTimeout(()=> setInviteCopied(false), 2500); }
-    catch(e){ window.prompt("Copy your invite link:", link); }
+    catch(e){ ask({ title: "Copy your invite link", why: "This browser didn't let us copy it. Press and hold the link to copy it.",
+                    copy: link, yes: "Done" }); }
     logMsg("CONNECT", "invite link copied");
   }
   const noHandle    = !(profile && profile.username);
@@ -45506,7 +45596,8 @@ function HelpChats({ cfg, onClose, onChanged }){
           <div style={{marginTop:22, textAlign:"center"}}>
             <button type="button" className="btn ghost sm" style={{margin:"0 auto"}}
               onClick={async ()=>{
-                if (!confirm("Delete this conversation? It is removed for both of you.")) return;
+                if (!(await ask({ title: "Delete this conversation?", why: "It is removed for both of you.",
+                                  yes: "Delete", no: "Keep it", danger: true }))) return;
                 try { await deleteReplyThread(cfg, t.thread); setTalk(null); load(); if (onChanged) onChanged(); }
                 catch(e){ setNote("Couldn't delete that just now. Try again."); }
               }}>Delete this conversation</button>
@@ -46029,9 +46120,9 @@ function ShareSheet({cfg, restaurant, menuList, onClose, onShared, initialView, 
     if (!ms.length){ setShareMsg("Pick at least one menu to share."); return; }
     const existing = new Set((commList || []).map(cm => (cm.label || "").trim().toLowerCase()));
     const dupes = ms.filter(m => existing.has((m.label || "Main").trim().toLowerCase()));
-    if (dupes.length && !window.confirm(
-      "A menu for this place is already shared for: " + dupes.map(m=>m.label||"Main").join(", ") +
-      ".\n\nOK = update it with your version.\nCancel = leave the existing one.")) return;
+    if (dupes.length && !(await ask({ title: "Update the shared menu?",
+      why: "Diners here already have your " + dupes.map(m=>"\u201c" + (m.label||"Main") + "\u201d").join(", ") + ". Send your version in its place?",
+      yes: "Update it", no: "Leave it as it is" }))) return;
     setShareBusy(true); setShareMsg("");
     try {
       let n = 0;
@@ -46173,7 +46264,9 @@ function ShareSheet({cfg, restaurant, menuList, onClose, onShared, initialView, 
                       style={{flex:"none", color:"var(--accent)", background:"none", border:"none", padding:"4px 0", cursor:"pointer", fontWeight:600}}
                       onClick={async (e)=>{
                         e.stopPropagation();
-                        if (!window.confirm("Stop sharing \u201c" + (m.label || "Main") + "\u201d? Your menu stays yours; other diners just won't be offered your copy.")) return;
+                        if (!(await ask({ title: "Stop sharing \u201c" + (m.label || "Main") + "\u201d?",
+                          why: "Your menu stays yours. Other diners just won't be offered your copy.",
+                          yes: "Stop sharing", no: "Keep sharing", danger: true }))) return;
                         setStopBusy(m.menu_id); setShareMsg("");
                         try {
                           await communityRemoveMine(cfg, placeId, m.label || "Main");
@@ -46707,7 +46800,8 @@ function ShareInbox({config, onClose, onHome, onLogVisit, onKeepDoor, onOpenVisi
   // Either person may delete a conversation, and it goes for both - the same
   // rule as removing a share. Asked first, because the other side loses it too.
   async function removeThread(t){
-    if (!confirm("Delete this conversation? It is removed for both of you.")) return;
+    if (!(await ask({ title: "Delete this conversation?", why: "It is removed for both of you.",
+                      yes: "Delete", no: "Keep it", danger: true }))) return;
     try { await deleteReplyThread(config, t.thread); setTalk(null); loadReplies(); }
     catch(e){ setNote("Couldn't delete that just now. Try again."); }
   }
@@ -47063,8 +47157,8 @@ function UpdateEmailCard({ config }){
           <button className="btn primary sm" style={{marginTop:10}}
             disabled={!!busy || !count.address_set || count.already_sent || !count.count}
             onClick={async ()=>{
-              if (!window.confirm("Send \u201c" + count.subject + "\u201d to " + count.count +
-                                  " people now? It can't be undone.")) return;
+              if (!(await ask({ title: "Send \u201c" + count.subject + "\u201d to " + count.count + " people?",
+                                why: "It goes out now and can't be undone.", yes: "Send now", no: "Not yet" }))) return;
               const d = await call("send", count.count);
               if (d){
                 setMsg("Sent to " + d.sent + (d.failed ? "; " + d.failed + " failed, see the server log" : "") + ".");
@@ -47356,8 +47450,9 @@ function SettingsView({config, profile, onProfileChange, onOpenConnections, pend
           </div>
           <div style={{display:"flex", gap:8, flex:"none"}}>
             {isOwner(config) ? <button className="btn ghost sm" onClick={onEdit}>Edit</button> : null}
-            <button className="btn ghost sm" onClick={()=>{
-              if (confirm("Sign out? You'll need to sign back in on this device.")){
+            <button className="btn ghost sm" onClick={async ()=>{
+              if (await ask({ title: "Sign out?", why: "You'll need to sign back in on this device.",
+                              yes: "Sign out", no: "Stay signed in" })){
                 try { localStorage.removeItem(CFG_KEY); localStorage.removeItem(DATA_KEY);
                       localStorage.removeItem("dininglog_collections"); localStorage.removeItem("dininglog_collections_dirty"); localStorage.removeItem("dininglog_wines"); localStorage.removeItem("dininglog_wines_dirty"); } catch(e){}
                 clearGroupIdentity();   // 1.611.0 (MC-SEC-004): nothing of your group orders stays on the device
@@ -48768,6 +48863,8 @@ class ErrorBoundary extends React.Component {
                       <GroupVoteView code={voteCode} cfg={null} profile={null} /></div>
        : groupCode ? <GroupOrderGuest code={groupCode} />
        : <App />}
+      {/* 1.649.0: the app's own "Are you sure?" sheet, for every screen above. */}
+      <AskHost />
     </ErrorBoundary>);
 })();
 logMsg("INIT","React mounted");
