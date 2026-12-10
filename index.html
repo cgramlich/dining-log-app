@@ -2870,7 +2870,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.650.0";
+const APP_VERSION   = "1.650.1";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -4572,7 +4572,8 @@ anything is sent, with how to trim it. Videos play in the photo viewer with the
 sound off until you turn it on, and they go with the visit when you share it. A
 friend with Pro who logs your shared visit keeps the video too; other friends
 keep the photos, and the video still plays on the link. We keep a 720p copy and
-a still picture, never the original, and the location is removed.
+a still picture, never the original, and the location is removed. If a video
+doesn't send, Home says so with **Try again**; removing it there asks first.
 
 **Photos on a single dish.** Separate from the visit photos, each dish has its
 own **Add a photo**: up to three, purely as pictures, with no estimate
@@ -7737,7 +7738,7 @@ async function runVideoJob(cfg, lid){
     for (let guard = 0; guard < 5000; guard++){
       if (VJ_CANCEL[lid]) return;
       const job = vjGet(lid);
-      if (!job || ["ready", "too_long", "failed", "lost"].indexOf(job.status) !== -1) return;
+      if (!job || ["ready", "too_long", "failed", "lost", "needpro"].indexOf(job.status) !== -1) return;
       try {
         if (job.status === "preparing"){
           const r = await vjCall(cfg, "/api/videos/" + job.sid, {}, 20000);
@@ -7766,6 +7767,10 @@ async function runVideoJob(cfg, lid){
             // 402 (not Pro), 409 (2 already), 413 (too big), 429 (a day's allowance): sending again can't help.
             const d = await r.json().catch(()=> ({}));
             if (r.status >= 500) throw new Error("start " + r.status);
+            // 1.650.1 (Media NIT): 402 = no Pro on this account. The plan wasn't known when the Video tile showed
+            // (offline at open), so "Try again" could never work. The form (or App, if the form is gone) drops the
+            // job and says Videos come with Pro instead.
+            if (r.status === 402){ vjPatch(lid, { status: "needpro" }); vjBlob("del", lid); return; }
             vjPatch(lid, { status: "failed", why: (d && d.detail) || ("HTTP " + r.status) });
             return;
           }
@@ -7881,7 +7886,8 @@ async function importSharedClips(cfg, vd, visitId){
       if (r.status === 402) break;                       // free: photos only
       if (!r.ok) continue;
       const d = await r.json();
-      out.push({ id: d.id, path: d.path, poster: d.poster || "", dur: list[i].d || null, w: 0, h: 0 });
+      // imp: copied for this logger and not saved yet (1.650.1): an unsaved close deletes it. Save strips it.
+      out.push({ id: d.id, path: d.path, poster: d.poster || "", dur: list[i].d || null, w: 0, h: 0, imp: 1 });
     } catch(e){ /* skip this clip */ }
   }
   return out;
@@ -15917,6 +15923,14 @@ function App({openShare}){
     window.addEventListener("mc-video-jobs", on);
     return ()=> window.removeEventListener("mc-video-jobs", on);
   }, []);
+  // 1.650.1: a clip the server refused for want of Pro, after its form closed. An open form handles its own.
+  useEffect(()=>{
+    const np = videoJobs.filter(j => j.status === "needpro" && !VJ_HELD.has(j.lid));
+    if (!np.length) return;
+    np.forEach(j => vjDrop(j.lid));
+    flash("Videos come with Pro. Your visit is saved without the video.");
+  // eslint-disable-next-line
+  }, [videoJobs]);
   useEffect(()=>{
     if (!ready || needSetup || !configComplete(config)) return;
     // Housekeeping: a finished notice older than 2 days, and anything left from a visit never saved (7 days).
@@ -17004,9 +17018,14 @@ function App({openShare}){
             ) : null}
             {vidNote.status === "ready" || vidNote.status === "failed" || vidNote.status === "lost" ? (
               <button className="req-banner-x" aria-label="Dismiss"
-                onClick={(e)=>{ e.stopPropagation();
-                  if (vidNote.status === "ready") vjPatch(vidNote.lid, { seen: true });
-                  else cancelVideoJob(config, vidNote.lid); }}>
+                onClick={async (e)=>{ e.stopPropagation();
+                  if (vidNote.status === "ready"){ vjPatch(vidNote.lid, { seen: true }); return; }
+                  // 1.650.1 (Media NIT): x reads as "hide this", but a video that didn't send has nowhere else
+                  // to wait, so removing it asks first, like Stop sending on the visit.
+                  const lid = vidNote.lid;
+                  const drop = await ask({ title: "Remove this video?", why: "It didn't send, and it won't be added to the visit.",
+                    yes: "Remove video", no: "Keep it", danger: true });
+                  if (drop === true) cancelVideoJob(config, lid); }}>
                 <Icon name="close" size={15} color="var(--on-accent)" />
               </button>
             ) : null}
@@ -32691,6 +32710,8 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
       : (!existing && seedVisit && Array.isArray(seedVisit.videos)) ? seedVisit.videos : [];
     return src.filter(c => c && c.id && c.path).slice(0, MAX_VISIT_VIDEOS);
   });
+  const impClipsRef = useRef([]);                             // copied clips not saved yet (see importSharedClips)
+  impClipsRef.current = clipSlots.filter(c => c.imp);
   const [removedClips, setRemovedClips] = useState([]);       // saved clips to delete on Save
   const [removedLids, setRemovedLids] = useState([]);         // finished jobs left out (deleted on Save)
   const [vjobs, setVjobs] = useState(()=> vjList());
@@ -32714,6 +32735,8 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
       window.removeEventListener("mc-plan-changed", loadTier);
       // Closed without saving: what this form began goes (Media: "stop the send and discard the clip").
       startedHere.current.forEach(lid => { VJ_HELD.delete(lid); if (!savedOkRef.current) cancelVideoJob(cfg, lid); });
+      // 1.650.1 (Media NIT): clips copied for this logger from a friend's shared visit, never saved.
+      if (!savedOkRef.current) impClipsRef.current.forEach(c => deleteSavedClip(cfg, c));
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -32732,16 +32755,25 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
     if (!newVisitIdRef.current) newVisitIdRef.current = uid("visit");
     return newVisitIdRef.current;
   }
+  async function offerVideoPro(){
+    const go = await ask({ title: "Videos come with Pro",
+      why: "Add up to 2 short videos to each visit, 15 seconds each. They play wherever you share the visit.",
+      yes: "See Pro", no: "Not now" });
+    if (go === true) setProOpen(true);
+  }
   async function onVideoTile(){
-    if (vidTier === "free"){
-      const go = await ask({ title: "Videos come with Pro",
-        why: "Add up to 2 short videos to each visit, 15 seconds each. They play wherever you share the visit.",
-        yes: "See Pro", no: "Not now" });
-      if (go === true) setProOpen(true);
-      return;
-    }
+    if (vidTier === "free"){ offerVideoPro(); return; }
     if (videoRef.current) videoRef.current.click();
   }
+  // 1.650.1: the server said this account has no Pro (402). Drop the clip and offer Pro, once.
+  useEffect(()=>{
+    const np = vjobs.filter(j => j.status === "needpro" && startedHere.current.indexOf(j.lid) !== -1);
+    if (!np.length) return;
+    np.forEach(j => { VJ_HELD.delete(j.lid); vjDrop(j.lid); });
+    setVidTier("free");
+    offerVideoPro();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vjobs]);
   async function onVideoPicked(e){
     const file = e.target.files && e.target.files[0];
     try { e.target.value = ""; } catch(_e){}
@@ -33549,7 +33581,8 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
       const merged = [];
       keptClips.concat(liveV.filter(c => c && removedClips.indexOf(c.id) === -1),
                        formJobs.filter(j => j.status === "ready").map(vjClip))
-        .forEach(c => { if (c && c.id && c.path && !merged.some(x => x.id === c.id)) merged.push(c); });
+        .forEach(c => { if (c && c.id && c.path && !merged.some(x => x.id === c.id)){
+          const k = Object.assign({}, c); delete k.imp; merged.push(k); } });
       if (merged.length || (existing && Array.isArray(existing.videos))) rec.videos = merged.slice(0, MAX_VISIT_VIDEOS);
     }
     // Saving from the form, stars or not, ends "Rate tonight" everywhere (#55). False rather than deleted, so a
@@ -33842,7 +33875,7 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
               ({photoSlots.length} / {MAX_PHOTOS})
             </span>
             {vidTier !== "free" ? (
-              <>{" \u00b7 "}Videos <span className="faint" style={{fontWeight:400}}>({clipCount} / {MAX_VISIT_VIDEOS})</span></>
+              <>{" \u00b7\u00a0"}Videos <span className="faint" style={{fontWeight:400}}>({clipCount} / {MAX_VISIT_VIDEOS})</span></>
             ) : null}
           </span>
           <input ref={videoRef} type="file" accept="video/*" style={{display:"none"}} onChange={onVideoPicked} />

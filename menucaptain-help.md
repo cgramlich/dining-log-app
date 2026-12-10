@@ -784,7 +784,8 @@ anything is sent, with how to trim it. Videos play in the photo viewer with the
 sound off until you turn it on, and they go with the visit when you share it. A
 friend with Pro who logs your shared visit keeps the video too; other friends
 keep the photos, and the video still plays on the link. We keep a 720p copy and
-a still picture, never the original, and the location is removed.
+a still picture, never the original, and the location is removed. If a video
+doesn't send, Home says so with **Try again**; removing it there asks first.
 
 **Photos on a single dish.** Separate from the visit photos, each dish has its
 own **Add a photo**: up to three, purely as pictures, with no estimate
