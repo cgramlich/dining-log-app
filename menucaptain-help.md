@@ -586,6 +586,11 @@ the server comes, tap the bar, order aloud, and tap **Ordered** beside what you 
 something you hadn't marked? **Something else** searches every menu here and Off the menu, or
 adds the dish if it isn't printed. Maybes are for tonight only.
 
+**Can't decide?** With two or more Maybes, the tray has **Pick one for me**: it
+chooses one of them and says why, from what you've loved (one AI request). Or tap
+**Just spin** for a free coin toss. Either way, **Ordered it** puts the pick on
+your order, and **Not this time** clears it.
+
 **I ordered this** puts the dish on today's visit at that restaurant. If you have not logged
 anything there today, one is started for you with just that dish on it. Your rating and notes
 stay empty, so the record says only what is actually known. A dish is never listed twice. The
@@ -1460,10 +1465,14 @@ and whether you like to try something new. Skip anything you're not sure about,
 and change it any time with **Edit**.
 
 **Wine for me.** On a menu at any place with a wine list (even when the wine list
-is a menu of its own), tap **Wine for me** under **Help me order**. Say what you're
-eating if you like, and it picks two or three wines from that list for your
-taste, by the glass or the bottle, each with the reason. It only picks wines on
-the list, and shows the list's own price. It uses one AI request. **Help me
+is a menu of its own), tap **Wine for me** under **Help me order**. First choose
+how it picks: **With my food** (it fills in what you ordered today, or the dishes
+you marked Maybe), **My taste** (your wine profile), **Like wines I loved** (the
+wines you marked Loved or Again; each pick names the one it's like) or **Surprise
+me** (something new to you that still fits your taste). Then **Glass**, **Bottle**
+or **Either**. It picks two or three wines from that list, each with the reason.
+It only picks wines on the list, and shows the list's own price. Each ask uses one
+AI request; **Try another way** asks again a different way. **Help me
 order** reads your wine profile too when you ask it about wine.
 
 **How was it?** Tap **I'm having this** on a pick and the app keeps it for you.

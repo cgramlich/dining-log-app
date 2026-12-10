@@ -291,6 +291,20 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .tt-mby{ display:inline-flex; align-items:center; gap:6px; }
     .tt-mby i{ width:7px; height:7px; border:1px solid var(--n-accent-flat, var(--accent)); transform:rotate(45deg); display:inline-block; }
     .tt-picks{ margin:6px 0 4px; }
+    /* 1.651.0 Pick one for me / Just spin: the tray's own type and lines, the pick in the serif like a dish row. */
+    .tt-choose{ padding:12px 0 14px; border-top:1px solid var(--n-line, var(--line-soft)); display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; }
+    .tt-choose-ai{ display:inline-flex; align-items:center; gap:7px; min-height:40px; }
+    .tt-choose-spin{ background:none; border:0; padding:8px 2px; font:inherit; font-size:14.5px; font-weight:500; color:var(--n-ink, var(--text));
+      text-decoration:underline; text-underline-offset:3px; cursor:pointer; min-height:40px; }
+    .tt-choose-note{ flex-basis:100%; font-size:12.5px; line-height:1.45; color:var(--n-dim, var(--text-dim)); text-wrap:pretty; }
+    .tt-choose-res{ flex-basis:100%; }
+    .tt-choose-k{ font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--n-dim, var(--text-dim)); }
+    .tt-choose-n{ font-family:var(--serif); font-size:24px; line-height:1.15; margin:3px 0 4px; color:var(--n-ink, var(--text)); }
+    .tt-choose-why{ font-size:14px; line-height:1.45; color:var(--n-dim, var(--text-dim)); text-wrap:pretty; }
+    .tt-choose-acts{ display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+    .tt-choose-err{ flex-basis:100%; font-size:13px; color:var(--danger); }
+    .tt-row.tt-lit .tt-n{ color:var(--n-accent-flat, var(--accent)); }
+    .tt-row.tt-lit{ box-shadow:inset 3px 0 0 var(--n-accent-flat, var(--accent)); padding-left:10px; transition:padding-left .08s; }
     /* 1.621.0: "Left off: ...", as quiet as the group order count line. */
     .tt-left{ font:400 13px/1.45 'Outfit',sans-serif; color:var(--n-dim, var(--text-dim)); margin:10px 0 4px; text-wrap:pretty; }
     .tt-picks .tt-left{ padding-top:10px; border-top:1px solid var(--n-line, var(--line-soft)); margin-top:0; }
@@ -2870,7 +2884,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.650.1";
+const APP_VERSION   = "1.651.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -4374,6 +4388,11 @@ the server comes, tap the bar, order aloud, and tap **Ordered** beside what you 
 something you hadn't marked? **Something else** searches every menu here and Off the menu, or
 adds the dish if it isn't printed. Maybes are for tonight only.
 
+**Can't decide?** With two or more Maybes, the tray has **Pick one for me**: it
+chooses one of them and says why, from what you've loved (one AI request). Or tap
+**Just spin** for a free coin toss. Either way, **Ordered it** puts the pick on
+your order, and **Not this time** clears it.
+
 **I ordered this** puts the dish on today's visit at that restaurant. If you have not logged
 anything there today, one is started for you with just that dish on it. Your rating and notes
 stay empty, so the record says only what is actually known. A dish is never listed twice. The
@@ -5248,10 +5267,14 @@ and whether you like to try something new. Skip anything you're not sure about,
 and change it any time with **Edit**.
 
 **Wine for me.** On a menu at any place with a wine list (even when the wine list
-is a menu of its own), tap **Wine for me** under **Help me order**. Say what you're
-eating if you like, and it picks two or three wines from that list for your
-taste, by the glass or the bottle, each with the reason. It only picks wines on
-the list, and shows the list's own price. It uses one AI request. **Help me
+is a menu of its own), tap **Wine for me** under **Help me order**. First choose
+how it picks: **With my food** (it fills in what you ordered today, or the dishes
+you marked Maybe), **My taste** (your wine profile), **Like wines I loved** (the
+wines you marked Loved or Again; each pick names the one it's like) or **Surprise
+me** (something new to you that still fits your taste). Then **Glass**, **Bottle**
+or **Either**. It picks two or three wines from that list, each with the reason.
+It only picks wines on the list, and shows the list's own price. Each ask uses one
+AI request; **Try another way** asks again a different way. **Help me
 order** reads your wine profile too when you ask it about wine.
 
 **How was it?** Tap **I'm having this** on a pick and the app keeps it for you.
@@ -11844,12 +11867,92 @@ async function wineRelayError(res, what){
   return new Error(detail || ("AI request failed (" + res.status + ")"));
 }
 
+/* Pick one for me (1.651.0). Chris, 2026-12-10: "pick two or three food options and say surprise me. my wife
+   always gives me two options to decide". By card "Both": with 2 or more Maybes in the Thinking about tray,
+   Pick one for me asks the AI for ONE of them with a one-line reason from this diner's history, and Just spin
+   picks one at random (free, no AI). RULE: the pick is always one of the Maybes, checked here by name; the
+   model never names another dish. Routed as help_me_order (the same judgement, the same model floor), so the
+   server needs no new task. opts: [{name, desc, price, hist}], place: {name, cuisine}. Returns {name, why}. */
+async function pickOneDish(cfg, place, opts, history){
+  const list = (opts || []).filter(o => o && o.name).slice(0, 8);
+  if (list.length < 2) throw new Error("Mark two or more dishes Maybe first.");
+  const h = history || {};
+  const prompt =
+    "A diner at " + ((place && place.name) || "a restaurant") + (place && place.cuisine ? " (" + place.cuisine + ")" : "") +
+    " can't decide between these dishes and asked you to pick ONE for them.\n\n"+
+    "THE CHOICES:\n" + list.map((o, i) => (i + 1) + ". " + o.name + (o.price ? " (" + o.price + ")" : "") +
+      (o.desc ? ": " + String(o.desc).slice(0, 160) : "") + (o.hist ? " [their history: " + o.hist + "]" : "")).join("\n") + "\n\n"+
+    (h.loved && h.loved.length ? "Dishes they have loved anywhere: " + h.loved.slice(0, 10).join(", ") + "\n" : "") +
+    (h.disliked && h.disliked.length ? "Dishes that were not for them: " + h.disliked.slice(0, 10).join(", ") + "\n" : "") +
+    "\nRules:\n"+
+    "- Pick exactly one of THE CHOICES. Copy its name exactly. Never name any other dish.\n"+
+    "- Lean on their history: a dish they loved here is a safe pick, one marked not for them is out, and one that is "+
+    "like dishes they loved elsewhere is a good bet. With no history to go on, pick what this place does best.\n"+
+    "- One warm, plain sentence of why, under 140 characters. No hedging.\n\n"+
+    'Return ONLY valid JSON, no other text: { "pick": string, "why": string }';
+  logMsg("ORDER", "Pick one for me: " + list.length + " maybes");
+  let res;
+  try {
+    res = await fetch(apiBase(cfg) + "/api/ai/relay", {
+      method:"POST",
+      headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
+      body:JSON.stringify({ task:"help_me_order", model:ASK_MODEL, max_tokens:2000,
+        messages:[{ role:"user", content:[{ type:"text", text:prompt }] }] }),
+    });
+  } catch(err){ throw new Error("Could not reach the AI service. Try Just spin, or try again."); }
+  if (!res.ok) throw await wineRelayError(res, "Pick one for me");
+  let parsed;
+  try { parsed = parseJsonLoose(aiAnswerText(await res.json())); }
+  catch(err){ throw new Error("The pick came back garbled. Try again, or Just spin."); }
+  const k = offMenuKey(parsed && parsed.pick);
+  const hit = list.find(o => offMenuKey(o.name) === k)
+    || (k.length >= 5 ? list.filter(o => { const n = offMenuKey(o.name); return n.indexOf(k) !== -1 || k.indexOf(n) !== -1; }) : [])
+         .filter((o, i, a) => a.length === 1)[0];
+  if (!hit) throw new Error("The pick wasn't one of your Maybes. Try again, or Just spin.");
+  return { name: hit.name, why: String((parsed && parsed.why) || "").trim().slice(0, 180) };
+}
+
+// The four ways to pick (1.651.0). k is what the request and the test use; label is the chip.
+const WINE_WAYS = [
+  { k: "food",     label: "With my food" },
+  { k: "taste",    label: "My taste" },
+  { k: "loved",    label: "Like wines I loved" },
+  { k: "surprise", label: "Surprise me" },
+];
+const WINE_WAY_RULE = {
+  food: "Pair with the food. Pick for what they are eating first; their taste only breaks a tie. Use ordinary "+
+        "pairing sense: match the wine's weight to the food's richness; a crisp, high-acid wine keeps rich or fatty "+
+        "food from tasting heavy. In each reason, name the dish it goes with. If they did not say what they are "+
+        "eating, pair with what this restaurant is known for and say so in note.",
+  taste: "Their own taste. Pick what fits their wine profile best: the colors, body, dry or sweet, oak, and grapes "+
+         "and styles they like. Ignore the food. In each reason, say which part of their taste it fits.",
+  loved: "Like the wines they loved. Pick the wines on this list closest in grape, region and style to the wines "+
+         "they LOVED or would order again. In each reason, name the loved wine it is like, and set like to it.",
+  surprise: "Surprise them. Every pick is a grape or region they have not rated and have not listed as a like, "+
+            "but still fits their taste (body, dry or sweet, and never like what they do not like). In each reason, "+
+            "say what is new about it and why it should still suit them.",
+};
+const WINE_SERVE_RULE = {
+  glass: "Only wines the list offers by the glass. If the list does not show which wines are by the glass, "+
+         "say so in note and pick none rather than guess.",
+  bottle: "Only wines the list offers by the bottle (half bottles count).",
+  either: "Either. Mix glass and bottle as fits best.",
+};
+function wineLovedCount(book){
+  return wineTasted(book).filter(w => w.verdict === "loved" || w.verdict === "again").length;
+}
+
 /* Wine for me: 2 or 3 wines from THIS place's list for this person. The
    model judges; the app checks every pick is on the list (by name) and shows
    the list's own section and price, so nothing on screen is invented.
    ctx: {place:{name,cuisine,city,priceLevel}, list:[{name,section,price,
-   description}], book, eating}. Returns {picks:[{name,section,price,
-   description,serve,grape,region,why}], note}. */
+   description}], book, eating, way, serve}. Returns {picks:[{name,section,price,
+   description,serve,grape,region,why,like}], note}.
+   1.651.0 (Chris, 2026-12-10, by card "Same, plus Surprise me"): the diner picks ONE way, and the model is told
+   to pick by that way alone: food (pair with what they're eating), taste (their wine profile), loved (closest to
+   wines they marked Loved or Again), surprise (new to them, still their taste). Road not taken: the old blend
+   (food, then taste, then rated wines), which left the diner no say in what the pick was for. serve narrows the
+   list to glass or bottle; the app drops any pick the model says is the other one. */
 async function wineForMe(cfg, ctx){
   const c = ctx || {};
   const list = (c.list || []).slice(0, WINE_LIST_CAP);
@@ -11861,7 +11964,9 @@ async function wineForMe(cfg, ctx){
   if (p.priceLevel) placeBits.push("Price level: " + p.priceLevel);
   if (p.city) placeBits.push("Location: " + p.city);
   const taste = wineProfileText(c.book);
-  const eating = String(c.eating || "").trim().slice(0, 300);
+  const way = WINE_WAYS.some(x => x.k === c.way) ? c.way : "food";
+  const serveWant = c.serve === "glass" || c.serve === "bottle" ? c.serve : "either";
+  const eating = way === "food" ? String(c.eating || "").trim().slice(0, 300) : "";
   let bySec = "", lastSec = null;
   list.forEach(w => {
     if (w.section !== lastSec){ bySec += "## " + (w.section || "Wine") + "\n"; lastSec = w.section; }
@@ -11872,28 +11977,29 @@ async function wineForMe(cfg, ctx){
     "list. Recommend 2 or 3 wines from THE WINE LIST BELOW for this person.\n\n"+
     (placeBits.length ? placeBits.join("\n") + "\n\n" : "") +
     "THEIR TASTE:\n" + (taste || "They have not said yet.") + "\n\n"+
-    "WHAT THEY ARE EATING: " + (eating || "not said") + "\n\n"+
+    (way === "food" ? "WHAT THEY ARE EATING: " + (eating || "not said") + "\n\n" : "") +
+    "HOW THEY WANT YOU TO PICK: " + WINE_WAY_RULE[way] + "\n\n"+
+    "GLASS OR BOTTLE: " + WINE_SERVE_RULE[serveWant] + "\n\n"+
     "Rules:\n"+
     "- Only recommend wines that appear on the list. Copy each wine's name exactly as the list writes it. "+
     "Never invent a wine, a vintage or a price.\n"+
-    "- Weigh what they are eating first (when they said), then their taste and the wines they rated, then "+
-    "their usual spend. Use ordinary pairing sense: match the wine's weight to the food's richness; a crisp, "+
-    "high-acid wine keeps rich or fatty food from tasting heavy.\n"+
-    "- If they stick to what they know, lean on grapes and styles they like. If they said surprise me, make "+
-    "at least one pick something new to them that still fits their taste, and say it is a stretch.\n"+
+    "- Pick by the way they chose above, not by a mix of ways.\n"+
     "- Say whether each pick is by the glass or by the bottle, going by how the list shows it.\n"+
-    "- Keep to their usual spend when the list shows prices, unless one wine is clearly worth more; then say so.\n"+
+    "- Keep to their usual spend " + (serveWant === "glass" ? "on a glass " : serveWant === "bottle" ? "on a bottle " : "") +
+    "when the list shows prices, unless one wine is clearly worth more; then say so.\n"+
     "- Avoid anything like the wines they said were not for them.\n"+
     "- Plain words a casual diner knows. Each reason under 160 characters.\n\n"+
     "Return ONLY valid JSON, no other text:\n"+
     '{ "picks": [ { "name": string, "serve": "glass" | "bottle" | "either", "grape": string, "region": string, '+
-    '"why": string } ], "note": string | null }\n'+
+    '"why": string, "like": string } ], "note": string | null }\n'+
+    "- like: only when they asked for wines like ones they loved: the name of the loved wine this pick is closest to, "+
+    "copied from their list of loved wines. Otherwise \"\".\n"+
     "- grape and region: only when the list or the wine's name makes them clear, otherwise \"\".\n"+
     "- note: one short heads-up (for example, the list shows no prices), or null.\n\n"+
     "THE WINE LIST:\n" + bySec;
 
-  logMsg("WINE", "Wine for me: " + list.length + " wines, taste=" + (taste ? "yes" : "none") +
-                 ", eating=" + (eating ? "yes" : "none"));
+  logMsg("WINE", "Wine for me: " + list.length + " wines, way=" + way + ", serve=" + serveWant +
+                 ", taste=" + (taste ? "yes" : "none") + ", eating=" + (eating ? "yes" : "none"));
   let res;
   try {
     res = await fetch(apiBase(cfg) + "/api/ai/relay", {
@@ -11937,13 +12043,21 @@ async function wineForMe(cfg, ctx){
       if (!w) logMsg("WARN", "Wine for me pick not on the list, dropped: " + String((pk && pk.name) || "").slice(0, 60));
       return;
     }
-    seen.add(w.name);
     const serve = pk.serve === "glass" || pk.serve === "bottle" ? pk.serve : "";
+    // The diner asked for a glass (or a bottle): a pick the model itself calls the other one doesn't count.
+    if (serveWant !== "either" && serve && serve !== serveWant){
+      logMsg("WARN", "Wine for me pick is by the " + serve + ", asked for " + serveWant + ", dropped");
+      return;
+    }
+    seen.add(w.name);
     picks.push({ name: w.name, section: w.section, price: w.price, description: w.description, serve: serve,
                  grape: String(pk.grape || "").trim().slice(0, 60), region: String(pk.region || "").trim().slice(0, 60),
-                 why: String(pk.why || "").trim().slice(0, 220) });
+                 why: String(pk.why || "").trim().slice(0, 220),
+                 like: way === "loved" ? String(pk.like || "").trim().slice(0, 80) : "" });
   });
-  if (!picks.length) throw new Error("The picks didn't match this wine list. Try again.");
+  if (!picks.length) throw new Error(serveWant !== "either"
+    ? "No wines by the " + serveWant + " came up on this list. Try Either."
+    : "The picks didn't match this wine list. Try again.");
   const note = parsed.note ? String(parsed.note).trim().slice(0, 200) : "";
   logMsg("WINE", "Picked " + picks.map(x => x.name).join(" / "));
   return { picks: picks, note: note };
@@ -12417,9 +12531,14 @@ function WineAskCard({ book, onVerdict, onOpen, onLater, onDrop }){
 }
 
 // The menu page: Wine for me, from this place's whole wine list.
-function WineForMeSheet({ cfg, restaurant, list, book, onSaveProfile, onHaving, onClose }){
-  const [setup, setSetup]   = useState(!wineHasProfile(book) && !wineTasted(book).length ? "ask" : "");
-  const [eating, setEating] = useState("");
+function WineForMeSheet({ cfg, restaurant, list, book, todayDishes, todayFrom, onSaveProfile, onHaving, onClose }){
+  // 1.651.0: the profile set-up is offered when a way needs it (My taste, Surprise me), not on open.
+  const [setup, setSetup]   = useState("");
+  const today = (todayDishes || []).filter(Boolean);
+  const lovedN = wineLovedCount(book);
+  const [way, setWay]       = useState(today.length || !wineHasProfile(book) ? "food" : "taste");
+  const [serve, setServe]   = useState("either");
+  const [eating, setEating] = useState(today.join(", ").slice(0, 300));
   const [busy, setBusy]     = useState(false);
   const [err, setErr]       = useState("");
   const [res, setRes]       = useState(null);
@@ -12428,7 +12547,7 @@ function WineForMeSheet({ cfg, restaurant, list, book, onSaveProfile, onHaving, 
     setBusy(true); setErr("");
     try {
       const r = restaurant || {};
-      setRes(await wineForMe(cfg, { list: list, book: bookNow || book, eating: eating,
+      setRes(await wineForMe(cfg, { list: list, book: bookNow || book, eating: eating, way: way, serve: serve,
         place: { name: r.name, cuisine: r.cuisine, city: placeCityOf(r) || r.address,
                  priceLevel: priceLevelToDollars(r.g_price_level) || "" } }));
     } catch(e){ setErr(e.message || "Couldn't pick wines. Try again."); }
@@ -12449,7 +12568,7 @@ function WineForMeSheet({ cfg, restaurant, list, book, onSaveProfile, onHaving, 
               Tell the app what you like first and its picks will fit you. It takes about a minute, and it&rsquo;s saved for next time.
             </div>
             <button className="btn primary" style={{width:"100%"}} onClick={()=> setSetup("form")}>Set up my wine profile</button>
-            <button className="btn ghost" style={{width:"100%", marginTop:8}} onClick={()=> setSetup("")}>Skip for now</button>
+            <button className="btn ghost" style={{width:"100%", marginTop:8}} onClick={()=>{ setSetup(""); run(); }}>Skip for now</button>
           </div>
         ) : setup === "form" ? (
           <WineSetup initial={book && book.profile} saveLabel="Save and pick wines"
@@ -12459,12 +12578,46 @@ function WineForMeSheet({ cfg, restaurant, list, book, onSaveProfile, onHaving, 
           <div>
             {!res ? (
               <>
-                <label className="fld">
-                  <span className="lbl">What are you eating? (optional)</span>
-                  <input className="input" value={eating} maxLength={300} placeholder="e.g. the ribeye, or seafood pasta"
-                    onChange={e=> setEating(e.target.value)} />
-                </label>
-                <button className="btn primary" style={{width:"100%"}} disabled={busy} onClick={()=> run()}>
+                <div className="lbl" style={{marginBottom:6}}>Pick by</div>
+                <div className="wfm-ways" role="radiogroup" aria-label="Pick by" style={{display:"flex", flexWrap:"wrap", gap:6, marginBottom:6}}>
+                  {WINE_WAYS.map(x => {
+                    const off = x.k === "loved" && !lovedN;
+                    return (
+                      <button key={x.k} type="button" role="radio" aria-checked={way === x.k} disabled={off}
+                        className={"chip" + (way === x.k ? " on" : "")} style={off ? {opacity:.45} : undefined}
+                        onClick={()=> setWay(x.k)}>{x.label}</button>
+                    );
+                  })}
+                </div>
+                <div className="tiny faint" style={{lineHeight:1.45, marginBottom:12}}>
+                  {way === "food" ? "Wines that go with what you’re eating."
+                    : way === "taste" ? "Wines that fit your wine profile."
+                    : way === "loved" ? ("Wines closest to the " + lovedN + (lovedN === 1 ? " wine" : " wines") + " you marked Loved or Again.")
+                    : "Something new to you that still fits your taste."}
+                  {!lovedN ? " Like wines I loved opens once you mark a wine Loved or Again." : ""}
+                </div>
+                <div className="lbl" style={{marginBottom:6}}>Glass or bottle</div>
+                <div className="wfm-serve" role="radiogroup" aria-label="Glass or bottle" style={{display:"flex", gap:6, marginBottom:12}}>
+                  {[["glass", "Glass"], ["bottle", "Bottle"], ["either", "Either"]].map(([k, l]) => (
+                    <button key={k} type="button" role="radio" aria-checked={serve === k}
+                      className={"chip" + (serve === k ? " on" : "")} onClick={()=> setServe(k)}>{l}</button>
+                  ))}
+                </div>
+                {way === "food" ? (
+                  <label className="fld">
+                    <span className="lbl">What are you eating?{today.length ? "" : " (optional)"}</span>
+                    <input className="input" value={eating} maxLength={300} placeholder="e.g. the ribeye, or seafood pasta"
+                      onChange={e=> setEating(e.target.value)} />
+                    {today.length ? <span className="tiny faint" style={{display:"block", marginTop:4}}>{todayFrom === "maybe"
+                      ? "From the dishes you’re thinking about." : "From what you marked I ordered this today."}</span> : null}
+                  </label>
+                ) : null}
+                <button className="btn primary" style={{width:"100%"}} disabled={busy}
+                  onClick={()=>{
+                    // My taste and Surprise me need a taste to go on: offer the profile first.
+                    if ((way === "taste" || way === "surprise") && !wineHasProfile(book) && !wineTasted(book).length){ setSetup("ask"); return; }
+                    run();
+                  }}>
                   {busy ? <span className="spin" /> : "Pick wines for me"}</button>
                 <div className="tiny faint" style={{textAlign:"center", marginTop:6}}>
                   {"From the " + list.length + " wines on this place’s list. Uses an AI request."}
@@ -12472,6 +12625,11 @@ function WineForMeSheet({ cfg, restaurant, list, book, onSaveProfile, onHaving, 
               </>
             ) : (
               <>
+                <div className="tiny faint" style={{marginBottom:8}}>
+                  {(WINE_WAYS.find(x => x.k === way) || {}).label}
+                  {" · "}{serve === "glass" ? "By the glass" : serve === "bottle" ? "By the bottle" : "Glass or bottle"}
+                  {way === "food" && eating.trim() ? " · " + eating.trim().slice(0, 60) : ""}
+                </div>
                 {res.note ? <div className="tiny" style={{marginBottom:10, color:"var(--amber)", lineHeight:1.4}}>{res.note}</div> : null}
                 {res.picks.map((pk, i) => (
                   <div key={i} className="card" style={{padding:"12px 12px 10px", marginBottom:10}}>
@@ -12480,6 +12638,7 @@ function WineForMeSheet({ cfg, restaurant, list, book, onSaveProfile, onHaving, 
                       {[pk.serve === "glass" ? "By the glass" : pk.serve === "bottle" ? "By the bottle" : "",
                         pk.price, pk.grape, pk.region].filter(Boolean).join(" · ") || pk.section}
                     </div>
+                    {pk.like ? <div className="tiny" style={{marginTop:6, color:"var(--accent)", fontWeight:600}}>{"Like the " + pk.like + " you loved"}</div> : null}
                     {pk.why ? <div className="small" style={{marginTop:7, lineHeight:1.45, color:"var(--text-dim)"}}>{pk.why}</div> : null}
                     <div style={{marginTop:9}}>
                       {had[pk.name] ? (
@@ -12495,8 +12654,8 @@ function WineForMeSheet({ cfg, restaurant, list, book, onSaveProfile, onHaving, 
                 <div className="tiny faint" style={{textAlign:"center", marginTop:4}}>
                   <button type="button" className="tiny" disabled={busy} onClick={()=>{ setRes(null); setHad({}); }}
                     style={{background:"none", border:"none", color:"var(--accent)", fontWeight:600, cursor:"pointer"}}>
-                    Ask again</button>
-                  {" · "}Picked from this place&rsquo;s list, for your taste.
+                    Try another way</button>
+                  {" · "}Picked from this place&rsquo;s list.
                 </div>
               </>
             )}
@@ -23823,6 +23982,36 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
       return Object.assign({}, x, { maybes: Object.assign({}, x.maybes || {}, { [tRid]: list }) });
     });
   }
+  // Pick one for me / Just spin (1.651.0, see pickOneDish). tPick = {name, why, how: "ai" | "spin"}.
+  const [tPick, setTPick] = useState(null);
+  const [tPickBusy, setTPickBusy] = useState("");      // "ai" | "spin" | ""
+  const [tPickErr, setTPickErr] = useState("");
+  const [tSpinAt, setTSpinAt] = useState(-1);          // the row lit during the spin
+  async function tPickOne(){
+    setTPickErr(""); setTPick(null); setTPickBusy("ai");
+    try {
+      const opts = tMaybes.map(m => { const x = tIndex[offMenuKey(m.n)] || {}, hh = dishHist[(m.n || "").trim().toLowerCase()];
+        const hist = hh ? [hh.verdict === "loved" ? "loved it" : hh.verdict === "again" ? "would have it again"
+          : hh.verdict === "skip" ? "not again" : "", hh.count ? "had it " + hh.count + (hh.count === 1 ? " time" : " times") : ""]
+          .filter(Boolean).join(", ") : "";
+        return { name: m.n, desc: x.desc || "", price: x.price || "", hist: hist }; });
+      const r = await pickOneDish(cfg, { name: (restaurant && restaurant.name) || "", cuisine: (restaurant && restaurant.cuisine) || "" }, opts, dishHistory(visits));
+      setTPick({ name: r.name, why: r.why, how: "ai" });
+    } catch(e){ setTPickErr((e && e.message) || "Couldn't pick. Try Just spin."); }
+    finally { setTPickBusy(""); }
+  }
+  function tSpin(){
+    const n = tMaybes.length; if (n < 2 || tPickBusy) return;
+    setTPickErr(""); setTPick(null); setTPickBusy("spin");
+    const end = Math.floor(Math.random() * n), steps = n * 3 + end;
+    let i = 0;
+    const tick = ()=>{
+      setTSpinAt(i % n);
+      if (i >= steps){ setTPickBusy(""); setTSpinAt(-1); setTPick({ name: tMaybes[end].n, why: "", how: "spin" }); return; }
+      i += 1; setTimeout(tick, 70 + Math.round(i * i * 1.2));
+    };
+    tick();
+  }
   // Every "I ordered this" here goes through this: it also starts the 3-hour landing (see TONIGHT_KEY).
   function tOrder(name, note, verdict, exact){
     if (!onHadThis) return;
@@ -24502,6 +24691,19 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
 
         {wineOpen ? (
           <WineForMeSheet cfg={cfg} restaurant={restaurant} list={wineList} book={wineBook}
+            todayFrom={tOrdered.length ? "ordered" : "maybe"}
+            todayDishes={(function(){
+              // What you marked I ordered this today, here, less the wines themselves (1.651.0).
+              const t = tonightDay(), wines = new Set((wineList || []).map(w => foldText(w.name).trim())), out = [];
+              (visits || []).forEach(v => {
+                if (!v || v.date !== t || !restaurant || v.restaurant_id !== restaurant.id) return;
+                (v.dishes || []).forEach(d => { const n = d && String(d.name || "").trim();
+                  if (n && !wines.has(foldText(n)) && out.indexOf(n) === -1) out.push(n); });
+              });
+              // 1.651.0: nothing ordered here yet: the dishes you're thinking about (Maybe) stand in.
+              if (!out.length) tMaybes.forEach(m => { if (m && m.n && out.indexOf(m.n) === -1) out.push(m.n); });
+              return out.slice(0, 6);
+            })()}
             onSaveProfile={onWineSaveProfile} onHaving={(pk)=> onWineHaving(pk, restaurant)}
             onClose={()=> setWineOpen(false)} />
         ) : null}
@@ -24900,10 +25102,11 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
                   ) : null}
                 </div>
               );
-            }) : tMaybes.map(m => {
+            }) : tMaybes.map((m, mi) => {
               const k = offMenuKey(m.n), x = tIndex[k] || {};
+              const lit = tSpinAt === mi || (tPick && !tPickBusy && offMenuKey(tPick.name) === k);
               return (
-                <div key={"m" + k} className="tt-row">
+                <div key={"m" + k} className={"tt-row" + (lit ? " tt-lit" : "")}>
                   <div className="tt-row-t">
                     <div className="tt-n">{x.star ? <span className="tt-star" aria-hidden="true">{"\u2726"}</span> : null}{m.n}</div>
                     {tSub(m.n) ? <div className="tt-s">{tSub(m.n)}</div> : null}
@@ -24913,6 +25116,31 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
                 </div>
               );
             })}
+            {!tOrdered.length && tMaybes.length >= 2 ? (
+              <div className="tt-choose">
+                {tPick ? (
+                  <div className="tt-choose-res" role="status">
+                    <div className="tt-choose-k">{tPick.how === "spin" ? "The spin says" : "Go with"}</div>
+                    <div className="tt-choose-n">{tPick.name}</div>
+                    {tPick.why ? <div className="tt-choose-why">{tPick.why}</div> : null}
+                    <div className="tt-choose-acts">
+                      <button type="button" className="btn primary sm" onClick={()=>{ tOrder(tPick.name); setTPick(null); }}>
+                        <Icon name="check" size={15} color="var(--on-accent)" />Ordered it</button>
+                      <button type="button" className="btn ghost sm" onClick={()=> setTPick(null)}>Not this time</button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <button type="button" className="btn sm tt-choose-ai" disabled={!!tPickBusy} onClick={tPickOne}>
+                      {tPickBusy === "ai" ? <span className="spin" /> : <Icon name="sparkle" size={15} />}Pick one for me</button>
+                    <button type="button" className="tt-choose-spin" disabled={!!tPickBusy} onClick={tSpin}>
+                      {tPickBusy === "spin" ? "Spinning\u2026" : "Just spin"}</button>
+                    <div className="tt-choose-note">{"Can't choose? Pick one for me looks at what you've loved (an AI request). Just spin is a coin toss."}</div>
+                  </>
+                )}
+                {tPickErr ? <div className="tt-choose-err">{tPickErr}</div> : null}
+              </div>
+            ) : null}
             {tOrdered.length && tMaybes.length ? (
               <>
                 <button type="button" className="tt-row tt-more" aria-expanded={tAlso} onClick={()=> setTAlso(a => !a)}>
