@@ -775,6 +775,17 @@ visit, and the one somebody sees first when you share it. Every other photo has
 a **Make cover** button, so putting the right one in front is a single tap. This
 works on a visit you saved months ago, not just a new one.
 
+**Short videos (Pro).** Add up to two videos to a visit, 15 seconds each, with
+the **Video** tile beside Camera and Library. It starts sending the moment you
+pick it, so you can finish the visit and tap Save while it goes. Keep
+MenuCaptain open until the video says **Preparing**; after that you can close
+the app, and Home tells you when it is ready. A longer video is caught before
+anything is sent, with how to trim it. Videos play in the photo viewer with the
+sound off until you turn it on, and they go with the visit when you share it. A
+friend with Pro who logs your shared visit keeps the video too; other friends
+keep the photos, and the video still plays on the link. We keep a 720p copy and
+a still picture, never the original, and the location is removed.
+
 **Photos on a single dish.** Separate from the visit photos, each dish has its
 own **Add a photo**: up to three, purely as pictures, with no estimate
 involved. Use it for the plate itself when the visit photos are of the table and

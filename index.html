@@ -2277,6 +2277,34 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       padding:0 2px; font-style:italic;
     }
     .visit-photo.tap{ cursor:zoom-in; -webkit-tap-highlight-color:transparent; }
+    /* Short videos on a visit (1.650.0, Media's SPEC block from "Design screens video on a visit"). A clip tile is a
+       .visit-photo with a poster; its bottom band says what it is (a state) or offers an action (Try again). */
+    .photo-slot{ position:relative; }
+    .vid-band{ position:absolute; left:0; right:0; bottom:0; height:18px; background:rgba(20,17,14,0.82); color:#e8dac6;
+      font-size:10px; font-weight:600; letter-spacing:0.02em; display:flex; align-items:center; justify-content:center; gap:5px;
+      font-variant-numeric:tabular-nums; pointer-events:none; }
+    .vid-band .tri{ width:0; height:0; border-left:6px solid #e8dac6; border-top:4px solid transparent; border-bottom:4px solid transparent; }
+    .vid-band.bad{ color:#f97066; }
+    button.vid-band{ pointer-events:auto; border:0; cursor:pointer; font-family:inherit; }
+    .vid-dim{ position:absolute; inset:0; background:rgba(0,0,0,0.5); }
+    .vid-blank{ position:absolute; inset:0; background:#2a2520; }
+    .vid-mid{ position:absolute; left:50%; top:calc(50% - 9px); transform:translate(-50%,-50%); }
+    .vid-turn{ animation:vidturn 1.1s linear infinite; }
+    @keyframes vidturn{ from{ transform:translate(-50%,-50%) rotate(0deg); } to{ transform:translate(-50%,-50%) rotate(360deg); } }
+    .pro-tag{ position:absolute; top:6px; right:6px; font-size:8.5px; font-weight:700; letter-spacing:0.1em; padding:1px 4px 0;
+      border:1px solid var(--n-accent-flat, var(--accent)); color:var(--n-ink, var(--text)); line-height:1.35; }
+    .lb-video{ max-width:94vw; max-height:76vh; border-radius:10px; background:#000; }
+    .lb-vbar{ position:absolute; left:0; right:0; bottom:calc(22px + env(safe-area-inset-bottom)); display:flex; align-items:center;
+      gap:6px; padding:0 10px; color:#f0e6d6; z-index:2; }
+    .lb-vbar button{ width:44px; height:44px; border:0; background:none; display:flex; align-items:center; justify-content:center;
+      padding:0; flex:none; cursor:pointer; }
+    .lb-scrub{ flex:1; height:22px; position:relative; cursor:pointer; touch-action:none; }
+    .lb-scrub:before{ content:""; position:absolute; left:0; right:0; top:10px; height:2px; background:rgba(240,230,214,0.3); }
+    .lb-scrub i{ position:absolute; left:0; top:10px; height:2px; background:#f0e6d6; }
+    .lb-scrub b{ position:absolute; top:11px; width:12px; height:12px; margin:-6px 0 0 -6px; border-radius:50%; background:#f0e6d6; }
+    .lb-time{ font-size:12px; font-variant-numeric:tabular-nums; flex:none; min-width:70px; text-align:center; }
+    .lb-sound{ position:absolute; bottom:calc(76px + env(safe-area-inset-bottom)); right:14px; font-size:12px; color:#f0e6d6;
+      background:rgba(20,17,14,0.7); padding:5px 9px; z-index:2; }
 
     /* Connection-request banner - prominent, tappable, dismissible */
     .req-banner{ display:flex; align-items:center; gap:11px; margin:0 0 13px;
@@ -2842,7 +2870,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.649.0";
+const APP_VERSION   = "1.650.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -4535,6 +4563,17 @@ visit, and the one somebody sees first when you share it. Every other photo has
 a **Make cover** button, so putting the right one in front is a single tap. This
 works on a visit you saved months ago, not just a new one.
 
+**Short videos (Pro).** Add up to two videos to a visit, 15 seconds each, with
+the **Video** tile beside Camera and Library. It starts sending the moment you
+pick it, so you can finish the visit and tap Save while it goes. Keep
+MenuCaptain open until the video says **Preparing**; after that you can close
+the app, and Home tells you when it is ready. A longer video is caught before
+anything is sent, with how to trim it. Videos play in the photo viewer with the
+sound off until you turn it on, and they go with the visit when you share it. A
+friend with Pro who logs your shared visit keeps the video too; other friends
+keep the photos, and the video still plays on the link. We keep a 720p copy and
+a still picture, never the original, and the location is removed.
+
 **Photos on a single dish.** Separate from the visit photos, each dish has its
 own **Add a photo**: up to three, purely as pictures, with no estimate
 involved. Use it for the plate itself when the visit photos are of the table and
@@ -6172,7 +6211,8 @@ async function publishVisitPage(cfg, payload, encoded){
         restaurant: (payload && payload.r) || "A visit",
         place: (payload && payload.c) || "",
         people: people,
-        photo: (payload && payload.ph && payload.ph[0]) || "",   // meal photo for the preview card
+        // meal photo for the preview card; 1.650.0: a clip's poster only when the visit has no photo (Media)
+        photo: (payload && payload.ph && payload.ph[0]) || (payload && payload.vd && payload.vd[0] && payload.vd[0].p) || "",
         encoded: encoded,
       }),
     });
@@ -6606,6 +6646,8 @@ async function shareVisit(cfg, visit, restaurant, menuList, setBusy, setErr, not
     const heroUrl   = (photoOpts && photoOpts.omitHero) ? "" : await signVisitHero(cfg, visit, restaurant);
     const rest      = await fillGoogleRating(cfg, restaurant);
     const payload = buildVisitPayload(visit, rest, menuList, photoUrls, heroUrl, note, special);
+    const vd = await signVisitClips(cfg, visit, omitSet);     // 1.650.0
+    if (vd.length) payload.vd = vd;
     // A link recipient should be able to JOIN, same as a friend - so the link
     // path opens the shared record too. Best-effort: the link still works if it
     // fails, it just is not joinable.
@@ -7513,6 +7555,407 @@ async function uploadPhotosResumable(cfg, uploads, shas, onProgress){
     seedPhoto(u.path, u.blob);
   }
   return shas;
+}
+
+/* ============================================================
+   SHORT VIDEOS ON A VISIT (1.650.0)
+   Chris by card 2026-12-09: "Build it as drawn" (Media's SPEC.md, "Design screens video on a visit") and,
+   for a friend who logs your shared visit, "Copy for Pro only". Rules from 2026-11-08: Pro only, up to 2 clips
+   per visit, up to 15 seconds each, clips travel with a shared visit.
+   HOW IT WORKS. A picked clip becomes a JOB here, outside React, so it keeps sending while the person finishes
+   the form, after Save, and on another screen. The job list lives in localStorage (small: ids, state, a 320 px
+   poster); the clip itself waits in IndexedDB until the server says ready, so a reload or a lost upload picks up
+   by itself (Media's question 1). The server (0.192.0) takes 4 MB pieces, says which arrived, converts, and
+   keeps only a 720p MP4 and a poster. A finished clip joins its visit as visit.videos[] = {id, path, poster, dur,
+   w, h}; App attaches it once the visit is saved (useEffect over the job list), so Save never waits.
+   Roads not taken: (1) sending on Save: the person would stand at the table watching a progress bar;
+   (2) a Service Worker background upload: iPhone gives a web app no background time, so "Keep MenuCaptain open
+   until it's done" is the honest line, and once the server has it the app can close.
+   ============================================================ */
+const VIDEO_MAX_SECONDS = 15.9;     // "up to 15 seconds", with the server's room for how phones round
+const MAX_VISIT_VIDEOS = 2;
+const VJ_KEY = "mc_video_jobs";
+const VJ_RUNNING = {};              // local id -> true while its loop runs (one loop per clip)
+const VJ_CANCEL = {};               // local id -> true: stop at the next step
+const VJ_XHR = {};                  // local id -> the piece upload in flight (so Stop sending can abort it)
+const VJ_MEM = {};                  // local id -> the clip, when IndexedDB is unavailable (private mode)
+const VJ_HELD = new Set();          // local ids an open form still holds: App adds them to a visit only after Save
+
+function vjList(){
+  try { const a = JSON.parse(localStorage.getItem(VJ_KEY) || "[]"); return Array.isArray(a) ? a : []; }
+  catch(e){ return []; }
+}
+function vjWrite(list){
+  try { localStorage.setItem(VJ_KEY, JSON.stringify(list)); } catch(e){ logMsg("VIDEO", "job list not saved: " + (e && e.message)); }
+  try { window.dispatchEvent(new Event("mc-video-jobs")); } catch(e){}
+}
+function vjGet(lid){ return vjList().find(j => j.lid === lid) || null; }
+function vjPatch(lid, patch){
+  const list = vjList();
+  const i = list.findIndex(j => j.lid === lid);
+  if (i === -1) return null;
+  list[i] = Object.assign({}, list[i], patch, { at: Date.now() });
+  vjWrite(list);
+  return list[i];
+}
+function vjDrop(lid){ vjWrite(vjList().filter(j => j.lid !== lid)); }
+function vjSleep(ms){ return new Promise(r => setTimeout(r, ms)); }
+
+// The kept copy (IndexedDB "mc-videos" / "clips", keyed by the job's local id).
+function vjDb(){
+  return new Promise((res, rej)=>{
+    try {
+      if (!window.indexedDB) return rej(new Error("no IndexedDB"));
+      const r = indexedDB.open("mc-videos", 1);
+      r.onupgradeneeded = ()=>{ try { r.result.createObjectStore("clips"); } catch(e){} };
+      r.onsuccess = ()=> res(r.result);
+      r.onerror = ()=> rej(r.error || new Error("IndexedDB"));
+    } catch(e){ rej(e); }
+  });
+}
+async function vjBlob(mode, lid, blob){
+  if (mode === "put") VJ_MEM[lid] = blob;
+  if (mode === "del") delete VJ_MEM[lid];
+  if (mode === "get" && VJ_MEM[lid]) return VJ_MEM[lid];
+  try {
+    const db = await vjDb();
+    return await new Promise((res, rej)=>{
+      const tx = db.transaction("clips", mode === "get" ? "readonly" : "readwrite");
+      const st = tx.objectStore("clips");
+      const q = mode === "get" ? st.get(lid) : mode === "put" ? st.put(blob, lid) : st.delete(lid);
+      q.onsuccess = ()=> res(mode === "get" ? (q.result || null) : true);
+      q.onerror = ()=> rej(q.error || new Error("IndexedDB"));
+    });
+  } catch(e){
+    logMsg("VIDEO", "kept copy " + mode + " failed: " + ((e && e.message) || "?"));
+    return mode === "get" ? null : false;
+  }
+}
+
+// Length and a first-frame poster, read on the phone before anything is sent (Media: "a tile is never blank";
+// over 15 s is caught here). Never rejects: unknown length means "send it and let the server decide".
+function videoProbe(file){
+  return new Promise(resolve => {
+    let done = false, url = "", dur = null;
+    const fin = (poster)=>{
+      if (done) return; done = true;
+      try { URL.revokeObjectURL(url); } catch(e){}
+      resolve({ dur: dur, poster: poster || "" });
+    };
+    try {
+      url = URL.createObjectURL(file);
+      const v = document.createElement("video");
+      v.muted = true; v.playsInline = true; v.preload = "auto";
+      v.setAttribute("playsinline", ""); v.setAttribute("muted", "");
+      const t = setTimeout(()=> fin(""), 8000);
+      v.onloadedmetadata = ()=>{
+        dur = (isFinite(v.duration) && v.duration > 0) ? v.duration : null;
+        v.onseeked = ()=>{
+          let poster = "";
+          try {
+            const w = v.videoWidth || 0, h = v.videoHeight || 0;
+            if (w && h){
+              const s = Math.min(1, 320 / Math.max(w, h));
+              const c = document.createElement("canvas");
+              c.width = Math.round(w * s); c.height = Math.round(h * s);
+              c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+              poster = c.toDataURL("image/jpeg", 0.72);
+            }
+          } catch(e){}
+          clearTimeout(t); fin(poster);
+        };
+        try { v.currentTime = Math.min(0.1, (dur || 1) / 2); } catch(e){ clearTimeout(t); fin(""); }
+      };
+      v.onerror = ()=>{ clearTimeout(t); fin(""); };
+      v.src = url;
+    } catch(e){ fin(""); }
+  });
+}
+function fmtClipTime(sec){
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+function clipTrimWords(){
+  const p = installPlatform();
+  if (p === "ios") return "Videos can be up to 15 seconds. Trim it in Photos (tap Edit), then choose it again.";
+  if (p === "android") return "Videos can be up to 15 seconds. Trim it in your Gallery app, then choose it again.";
+  return "Videos can be up to 15 seconds. Trim it, then choose it again.";
+}
+
+// Start a clip: keep the copy, write the job, begin sending. Returns the job.
+async function startVideoJob(cfg, file, info){
+  const lid = uid("vj");
+  await vjBlob("put", lid, file);
+  const job = { lid: lid, sid: "", visitId: info.visitId, place: info.place || "", date: info.date || "",
+                status: "sending", pct: 0, dur: info.dur || null, poster: info.poster || "",
+                bytes: file.size || 0, created: Date.now(), at: Date.now() };
+  vjWrite(vjList().concat([job]));
+  logMsg("VIDEO", "clip picked for " + info.visitId + " (" + Math.round((file.size || 0) / 1024) + " KB, "
+    + (info.dur ? info.dur.toFixed(1) + " s" : "length unknown") + ")");
+  runVideoJob(cfg, lid);
+  return job;
+}
+
+function vjPutPiece(cfg, lid, url, piece, onProg){
+  return new Promise(async (res, rej)=>{
+    try {
+      const x = new XMLHttpRequest();
+      VJ_XHR[lid] = x;
+      x.open("PUT", url);
+      const h = await authHeaders(cfg);
+      Object.keys(h).forEach(k => x.setRequestHeader(k, h[k]));
+      x.setRequestHeader("Content-Type", "application/octet-stream");
+      x.timeout = 180000;
+      x.upload.onprogress = (e)=>{ if (onProg) onProg(e.loaded || 0); };
+      x.onload = ()=>{ delete VJ_XHR[lid]; res(x.status); };
+      x.onerror = ()=>{ delete VJ_XHR[lid]; rej(new Error("network")); };
+      x.ontimeout = ()=>{ delete VJ_XHR[lid]; rej(new Error("timeout")); };
+      x.onabort = ()=>{ delete VJ_XHR[lid]; rej(new Error("stopped")); };
+      x.send(piece);
+    } catch(e){ rej(e); }
+  });
+}
+async function vjCall(cfg, path, opts, ms){
+  const ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  const t = ctl ? setTimeout(()=> ctl.abort(), ms || 30000) : null;
+  try {
+    const o = Object.assign({}, opts || {});
+    o.headers = Object.assign({}, (opts && opts.headers) || {}, await authHeaders(cfg));
+    if (ctl) o.signal = ctl.signal;
+    return await fetch(apiBase(cfg) + path, o);
+  } finally { if (t) clearTimeout(t); }
+}
+
+// One loop per clip. States: sending (with pct) / waiting (no progress for 10 s, or offline: "No signal") /
+// preparing (the server converts) / ready / too_long / failed / lost. A network error waits and carries on
+// from the pieces the server already has.
+async function runVideoJob(cfg, lid){
+  if (VJ_RUNNING[lid] || !configComplete(cfg)) return;
+  VJ_RUNNING[lid] = true;
+  let backoff = 3000;
+  try {
+    for (let guard = 0; guard < 5000; guard++){
+      if (VJ_CANCEL[lid]) return;
+      const job = vjGet(lid);
+      if (!job || ["ready", "too_long", "failed", "lost"].indexOf(job.status) !== -1) return;
+      try {
+        if (job.status === "preparing"){
+          const r = await vjCall(cfg, "/api/videos/" + job.sid, {}, 20000);
+          if (!r.ok) throw new Error("status " + r.status);
+          const d = await r.json();
+          if (d.status === "ready"){
+            vjPatch(lid, { status: "ready", path: d.path, sposter: d.poster || "", dur: d.duration || job.dur,
+                           w: d.w || 0, h: d.h || 0 });
+            vjBlob("del", lid);
+            logMsg("VIDEO", "clip ready " + job.sid);
+            return;
+          }
+          if (d.status === "too_long"){ vjPatch(lid, { status: "too_long", dur: d.duration || job.dur }); vjBlob("del", lid); return; }
+          if (d.status === "failed"){ vjPatch(lid, { status: "failed" }); return; }
+          if (d.status === "lost"){ vjPatch(lid, { sid: "", status: "sending", pct: 0 }); continue; }
+          await vjSleep(3000);
+          continue;
+        }
+        const blob = await vjBlob("get", lid);
+        if (!blob){ vjPatch(lid, { status: "lost" }); return; }
+        let sid = job.sid, parts = job.parts, pb = job.pb;
+        if (!sid){
+          const r = await vjCall(cfg, "/api/videos/start", { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ visit_id: job.visitId, bytes: blob.size }) }, 30000);
+          if (!r.ok){
+            // 402 (not Pro), 409 (2 already), 413 (too big), 429 (a day's allowance): sending again can't help.
+            const d = await r.json().catch(()=> ({}));
+            if (r.status >= 500) throw new Error("start " + r.status);
+            vjPatch(lid, { status: "failed", why: (d && d.detail) || ("HTTP " + r.status) });
+            return;
+          }
+          const d = await r.json();
+          sid = d.id; parts = d.parts; pb = d.part_bytes;
+          vjPatch(lid, { sid: sid, parts: parts, pb: pb });
+        }
+        const pr = await vjCall(cfg, "/api/videos/" + sid + "/parts", {}, 20000);
+        if (pr.status === 404){ vjPatch(lid, { sid: "" }); continue; }      // the server restarted: start again
+        if (!pr.ok) throw new Error("parts " + pr.status);
+        const st = await pr.json();
+        if (st.status && st.status !== "uploading"){ vjPatch(lid, { status: "preparing" }); continue; }
+        const have = new Set(st.have || []);
+        let restart = false;
+        for (let i = 0; i < parts; i++){
+          if (VJ_CANCEL[lid]) return;
+          if (have.has(i)) continue;
+          const start = i * pb, piece = blob.slice(start, Math.min(blob.size, start + pb));
+          let last = Date.now(), lastWrite = 0;
+          const watch = setInterval(()=>{
+            if (Date.now() - last > 10000){ const j = vjGet(lid); if (j && j.status === "sending") vjPatch(lid, { status: "waiting" }); }
+          }, 2000);
+          let code;
+          try {
+            code = await vjPutPiece(cfg, lid, apiBase(cfg) + "/api/videos/" + sid + "/part?i=" + i, piece, (loaded)=>{
+              last = Date.now();
+              if (last - lastWrite < 600) return;
+              lastWrite = last;
+              vjPatch(lid, { status: "sending", pct: Math.min(99, Math.round((have.size * pb + loaded) * 100 / blob.size)) });
+            });
+          } finally { clearInterval(watch); }
+          if (code === 404){ vjPatch(lid, { sid: "" }); restart = true; break; }
+          if (code < 200 || code >= 300) throw new Error("piece " + code);
+          have.add(i);
+          vjPatch(lid, { status: "sending", pct: Math.min(99, Math.round(have.size * 100 / parts)) });
+          backoff = 3000;
+        }
+        if (restart) continue;
+        const f = await vjCall(cfg, "/api/videos/" + sid + "/finish", { method: "POST" }, 30000);
+        if (f.status === 409) continue;                                     // a piece is missing: send it next pass
+        if (f.status === 404){ vjPatch(lid, { sid: "" }); continue; }
+        if (!f.ok) throw new Error("finish " + f.status);
+        vjPatch(lid, { status: "preparing", pct: 100 });
+      } catch(e){
+        if (VJ_CANCEL[lid]) return;
+        const j = vjGet(lid);
+        if (j && j.status !== "preparing") vjPatch(lid, { status: "waiting" });
+        await vjSleep(backoff);
+        backoff = Math.min(30000, backoff * 2);
+      }
+    }
+  } finally { delete VJ_RUNNING[lid]; }
+}
+
+// Stop sending (Media's "Stop sending this video?"), a cancelled form, or a deleted visit: nothing of it stays.
+async function cancelVideoJob(cfg, lid){
+  VJ_CANCEL[lid] = true;
+  try { if (VJ_XHR[lid]) VJ_XHR[lid].abort(); } catch(e){}
+  const j = vjGet(lid);
+  vjDrop(lid);
+  vjBlob("del", lid);
+  if (j && j.sid && configComplete(cfg)){
+    try { await vjCall(cfg, "/api/videos/" + j.sid, { method: "DELETE" }, 20000); } catch(e){}
+  }
+}
+// Try again: from the kept copy when there is one. Returns false when there is none (the "Choose it again" sheet).
+async function retryVideoJob(cfg, lid){
+  const blob = await vjBlob("get", lid);
+  if (!blob) return false;
+  delete VJ_CANCEL[lid];
+  vjPatch(lid, { status: "sending", sid: "", pct: 0, why: "" });
+  runVideoJob(cfg, lid);
+  return true;
+}
+// At launch, back online, and back in front: carry on with every clip still on its way.
+function resumeVideoJobs(cfg){
+  vjList().forEach(j => {
+    if (["sending", "waiting", "preparing"].indexOf(j.status) !== -1) runVideoJob(cfg, j.lid);
+  });
+}
+// A saved clip (visit.videos[]) from a finished job.
+function vjClip(j){
+  return { id: j.sid, path: j.path, poster: j.sposter || "", dur: j.dur || null, w: j.w || 0, h: j.h || 0 };
+}
+// Delete a saved clip's files (the visit is deleted, or the clip was removed and the visit saved).
+async function deleteSavedClip(cfg, clip){
+  if (!clip || !clip.id || !configComplete(cfg)) return;
+  try { await vjCall(cfg, "/api/videos/" + clip.id, { method: "DELETE" }, 20000); }
+  catch(e){ logMsg("VIDEO", "delete failed for " + clip.id); }
+}
+// A clip's playable link: our own (signed for an hour) or, on a shared page, the link it came with.
+const _clipUrlCache = {};
+async function clipPlayUrl(cfg, path){
+  if (!path) return "";
+  if (/^(blob:|data:|https?:)/.test(path)) return path;
+  const hit = _clipUrlCache[path];
+  if (hit && hit.until > Date.now()) return hit.url;
+  const r = await vjCall(cfg, "/api/photos?path=" + encodeURIComponent(path), {}, 20000);
+  if (!r.ok) throw new Error("sign " + r.status);
+  const d = await r.json();
+  _clipUrlCache[path] = { url: d.url, until: Date.now() + 50 * 60000 };
+  return d.url;
+}
+// A friend logs your shared visit (Chris: "Copy for Pro only"). Pro: the clips are copied into their account.
+// Free (or any refusal): none, and the clip still plays on the shared page. Best effort, like the photos.
+async function importSharedClips(cfg, vd, visitId){
+  const out = [];
+  const list = (Array.isArray(vd) ? vd : []).filter(c => c && c.u).slice(0, MAX_VISIT_VIDEOS);
+  for (let i = 0; i < list.length; i++){
+    try {
+      const r = await vjCall(cfg, "/api/videos/import", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: list[i].u, poster: list[i].p || null, visit_id: visitId || null }) }, 60000);
+      if (r.status === 402) break;                       // free: photos only
+      if (!r.ok) continue;
+      const d = await r.json();
+      out.push({ id: d.id, path: d.path, poster: d.poster || "", dur: list[i].d || null, w: 0, h: 0 });
+    } catch(e){ /* skip this clip */ }
+  }
+  return out;
+}
+// Sign a visit's clips for a share (the same lasting /p/ links as photos). Left-out clips are never signed.
+async function signVisitClips(cfg, visit, omitSet){
+  const clips = ((visit && visit.videos) || []).filter(c => c && c.path && !(omitSet && omitSet.has(c.path)));
+  if (!clips.length) return [];
+  const want = [];
+  clips.forEach(c => { want.push(c.path); if (c.poster) want.push(c.poster); });
+  const urls = await signPhotoMap(cfg, want);
+  return clips.filter(c => urls[c.path]).map(c => {
+    const x = { u: urls[c.path] };
+    if (c.poster && urls[c.poster]) x.p = urls[c.poster];
+    if (c.dur) x.d = Math.round(c.dur * 10) / 10;
+    return x;
+  });
+}
+
+// The ring on a sending / preparing tile (Media's screen 4).
+function ClipRing({ pct, mode }){
+  const C = 88;
+  const dash = mode === "preparing" ? "22 88" : (Math.max(3, Math.round(C * (pct || 0) / 100)) + " 88");
+  return (
+    <svg className={"vid-mid" + (mode === "preparing" ? " vid-turn" : "")} width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+      <circle cx="17" cy="17" r="14" fill="none" stroke="rgba(232,218,198,0.35)" strokeWidth="2.5"
+        strokeDasharray={mode === "waiting" ? "3 4" : undefined} />
+      <circle cx="17" cy="17" r="14" fill="none" stroke="#e8dac6" strokeWidth="2.5" strokeDasharray={dash}
+        transform={mode === "preparing" ? "rotate(30 17 17)" : "rotate(-90 17 17)"} />
+    </svg>
+  );
+}
+// One clip tile, in the form and in lists. A state is a label; an action is a button (the Cover / Make cover rule).
+//   clip: a saved clip {id, path, poster, dur}   job: a clip on its way (vjList entry)
+function ClipTile({ cfg, clip, job, onOpen, onRemove, onRetry, onTooLong }){
+  const st = job ? job.status : "ready";
+  const dur = (clip && clip.dur) || (job && job.dur) || null;
+  const live = st === "sending" || st === "waiting" || st === "preparing";
+  const posterPath = (clip && clip.poster) || (job && job.sposter) || "";
+  const label = st === "sending" ? "Video, sending, " + (job.pct || 0) + " percent"
+    : st === "waiting" ? "Video, waiting for signal"
+    : st === "preparing" ? "Video, preparing"
+    : st === "too_long" ? "Video, over 15 seconds"
+    : (st === "failed" || st === "lost") ? "Video, didn't send"
+    : "Video" + (dur ? ", " + Math.round(dur) + " seconds" : "");
+  return (
+    <div className="visit-photo tap vid-tile" role="button" aria-label={label}
+      onClick={(e)=>{ e.stopPropagation();
+        if (st === "ready" && onOpen) onOpen();
+        else if (st === "too_long" && onTooLong) onTooLong();
+        else if ((st === "failed" || st === "lost") && onRetry) onRetry(); }}>
+      {posterPath && cfg ? <PhotoImg cfg={cfg} path={posterPath} />
+        : (job && job.poster) ? <img className="photo-img" src={job.poster} alt="" />
+        : <div className="vid-blank" />}
+      {st !== "ready" ? <div className="vid-dim" /> : null}
+      {live ? <ClipRing pct={job.pct} mode={st} /> : null}
+      {st === "too_long" ? <span className="vid-mid" style={{color:"#f97066", display:"flex"}}><Icon name="alert" size={26} color="#f97066" /></span> : null}
+      {(st === "failed" || st === "lost") ? <span className="vid-mid" style={{display:"flex"}}><Icon name="retry" size={24} color="#e8dac6" /></span> : null}
+      {onRemove ? (
+        <button type="button" className="photo-remove" aria-label={live ? "Stop sending this video" : "Remove video"}
+          onClick={(e)=>{ e.stopPropagation(); onRemove(); }}>
+          <Icon name="close" size={14} color="#e8dac6" />
+        </button>
+      ) : null}
+      {st === "sending" ? <div className="vid-band">{"Sending " + (job.pct || 0) + "%"}</div>
+        : st === "waiting" ? <div className="vid-band">No signal</div>
+        : st === "preparing" ? <div className="vid-band">Preparing</div>
+        : st === "too_long" ? <div className="vid-band bad">Over 15 s</div>
+        : (st === "failed" || st === "lost") ? (
+            <button type="button" className="vid-band photo-makecover"
+              onClick={(e)=>{ e.stopPropagation(); if (onRetry) onRetry(); }}>Try again</button>)
+        : <div className="vid-band"><span className="tri" />{dur ? fmtClipTime(dur) : "Video"}</div>}
+    </div>
+  );
 }
 
 async function ghPutBinaryFile(cfg, path, blob, sha){
@@ -12493,6 +12936,13 @@ function Icon({name, size, color, fill}){
     plate:   <g><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/></g>,
     plus:    <g><path d="M12 5v14M5 12h14"/></g>,
     gear:    <g><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2l-.4-2.6h-4l-.4 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12a7 7 0 0 0 .1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2l.4 2.6h4l.4-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6A7 7 0 0 0 19 12Z"/></g>,
+    video:   <g><rect x="3" y="6.5" width="13" height="11" rx="1.5"/><path d="M16 10.5l5-3v9l-5-3z"/></g>,
+    play:    <path d="M8 5.5v13l10.5-6.5z"/>,
+    pause:   <path d="M8 5v14M16 5v14"/>,
+    muted:   <g><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></g>,
+    sound:   <g><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></g>,
+    retry:   <g><path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M17.5 3.5v4h-4"/></g>,
+    alert:   <g><circle cx="12" cy="12" r="9"/><path d="M12 7.5v6M12 16v.8"/></g>,
     camera:  <g><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L19 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><circle cx="12" cy="12.5" r="3.5"/></g>,
     star:    <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 17.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.9Z"/>,
     chev:    <path d="M9 6l6 6-6 6"/>,
@@ -13178,25 +13628,31 @@ function skippedFilesNote(n){
 // `captions` is optional and runs parallel to `paths`: { text, onOpen } per
 // photo, drawn under it. Callers that pass it must pass paths with no blanks,
 // because blanks are dropped below and the two lists would slip out of step.
-function PhotoLightbox({ cfg, paths, index, onClose, captions }){
-  const list = (paths || []).filter(Boolean);
+function PhotoLightbox({ cfg, paths, index, onClose, captions, clips }){
+  // 1.650.0: `clips` (saved clips {path, poster, dur}, or on a shared page {path:url, poster:url, dur}) follow the
+  // photos in one list, so a swipe moves across both and the count reads 3 / 3 (Media's screen 5).
+  const photoList = (paths || []).filter(Boolean);
+  const clipList = (clips || []).filter(c => c && c.path);
+  const total = photoList.length + clipList.length;
   const [i, setI] = useState(() =>
-    Math.min(Math.max(0, index || 0), Math.max(0, list.length - 1)));
+    Math.min(Math.max(0, index || 0), Math.max(0, total - 1)));
   const [saving, setSaving] = useState(false);
   const touchX = useRef(null);
-  const go = (d) => setI(x => Math.min(list.length - 1, Math.max(0, x + d)));
-  // Save the current photo to the phone: hand the image file to the native share
-  // sheet (iOS shows "Save Image"); fall back to a direct download elsewhere.
+  const go = (d) => setI(x => Math.min(total - 1, Math.max(0, x + d)));
+  const clip = i >= photoList.length ? clipList[i - photoList.length] : null;
+  // Save the current photo or clip to the phone: hand the file to the native share sheet (iOS shows "Save
+  // Image" / "Save Video"); fall back to a direct download elsewhere.
   async function savePhoto(){
     if (saving) return;
     setSaving(true);
     try {
-      let url = list[i];
-      if (!/^(blob:|data:|https?:)/.test(url)) url = await getPhotoBlobUrl(cfg, url);
+      let url = clip ? clip.path : photoList[i];
+      if (clip) url = await clipPlayUrl(cfg, url);
+      else if (!/^(blob:|data:|https?:)/.test(url)) url = await getPhotoBlobUrl(cfg, url);
       const resp = await fetch(url);
       const blob = await resp.blob();
-      const type = blob.type || "image/jpeg";
-      const ext  = type.indexOf("png") !== -1 ? "png" : "jpg";
+      const type = blob.type || (clip ? "video/mp4" : "image/jpeg");
+      const ext  = clip ? "mp4" : (type.indexOf("png") !== -1 ? "png" : "jpg");
       const file = new File([blob], "menucaptain-" + Date.now() + "." + ext, { type });
       if (navigator.canShare && navigator.canShare({ files:[file] })){
         await navigator.share({ files:[file] });
@@ -13218,8 +13674,8 @@ function PhotoLightbox({ cfg, paths, index, onClose, captions }){
     window.addEventListener("keydown", onKey);
     return ()=> window.removeEventListener("keydown", onKey);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list.length]);
-  if (!list.length) return null;
+  }, [total]);
+  if (!total) return null;
   return (
     <div className="lightbox" onClick={onClose}>
       <button className="lb-close" onClick={onClose} aria-label="Close">
@@ -13230,7 +13686,7 @@ function PhotoLightbox({ cfg, paths, index, onClose, captions }){
         onClick={(e)=>{ e.stopPropagation(); savePhoto(); }}>
         {saving ? <span className="spin" /> : <Icon name="share" size={20} color="#f0e6d6" />}
       </button>
-      {list.length > 1 && <div className="lb-count">{i + 1} / {list.length}</div>}
+      {total > 1 && <div className="lb-count">{i + 1} / {total}</div>}
       <div className="lb-stage" onClick={e=> e.stopPropagation()}
         onTouchStart={e=>{ touchX.current = e.touches[0].clientX; }}
         onTouchEnd={e=>{
@@ -13239,11 +13695,12 @@ function PhotoLightbox({ cfg, paths, index, onClose, captions }){
           touchX.current = null;
           if (dx > 45) go(-1); else if (dx < -45) go(1);
         }}>
-        {/^(blob:|data:|https?:)/.test(list[i])
-          ? <img className="photo-img lb-img" src={list[i]} alt="" />
-          : <PhotoImg cfg={cfg} path={list[i]} className="lb-img" />}
+        {clip ? <LightboxClip key={"c" + i} cfg={cfg} clip={clip} />
+          : /^(blob:|data:|https?:)/.test(photoList[i])
+          ? <img className="photo-img lb-img" src={photoList[i]} alt="" />
+          : <PhotoImg cfg={cfg} path={photoList[i]} className="lb-img" />}
       </div>
-      {captions && captions[i] ? (
+      {!clip && captions && captions[i] ? (
         <div className="lb-cap" onClick={e=> e.stopPropagation()}>
           <span>{captions[i].text}</span>
           {captions[i].onOpen ? (
@@ -13252,12 +13709,12 @@ function PhotoLightbox({ cfg, paths, index, onClose, captions }){
           ) : null}
         </div>
       ) : null}
-      {list.length > 1 && i > 0 && (
+      {total > 1 && i > 0 && (
         <button className="lb-nav prev" onClick={e=>{ e.stopPropagation(); go(-1); }} aria-label="Previous">
           <Icon name="back" size={24} color="#f0e6d6" />
         </button>
       )}
-      {list.length > 1 && i < list.length - 1 && (
+      {total > 1 && i < total - 1 && (
         <button className="lb-nav next" onClick={e=>{ e.stopPropagation(); go(1); }} aria-label="Next"
           style={{}}>
           <span style={{display:"flex", transform:"scaleX(-1)"}}>
@@ -13266,6 +13723,71 @@ function PhotoLightbox({ cfg, paths, index, onClose, captions }){
         </button>
       )}
     </div>
+  );
+}
+
+// A clip in the viewer (Media's screen 5): plays on open, muted and looping; a tap on the picture plays or pauses;
+// one bar of controls; a "Sound off" note for 3 s the first time in a session. Muted first because phones refuse
+// to start a video with sound before a tap, and a restaurant is a bad place for a surprise.
+let _clipSoundHinted = false;
+function LightboxClip({ cfg, clip }){
+  const vref = useRef(null);
+  const [src, setSrc] = useState(/^(blob:|data:|https?:)/.test(clip.path) ? clip.path : "");
+  const [poster, setPoster] = useState(/^(blob:|data:|https?:)/.test(clip.poster || "") ? clip.poster : "");
+  const [err, setErr] = useState("");
+  const [muted, setMuted] = useState(true);
+  const [playing, setPlaying] = useState(false);
+  const [t, setT] = useState(0);
+  const [d, setD] = useState(clip.dur || 0);
+  const [hint, setHint] = useState(!_clipSoundHinted);
+  useEffect(()=>{
+    let alive = true;
+    if (!src) clipPlayUrl(cfg, clip.path).then(u => { if (alive) setSrc(u); }).catch(()=>{ if (alive) setErr("This video can't play right now."); });
+    if (!poster && clip.poster) getPhotoBlobUrl(cfg, clip.poster).then(u => { if (alive && u) setPoster(u); }).catch(()=>{});
+    _clipSoundHinted = true;
+    const tm = setTimeout(()=> { if (alive) setHint(false); }, 3000);
+    return ()=>{ alive = false; clearTimeout(tm); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(()=>{ if (vref.current) vref.current.muted = muted; }, [muted, src]);
+  function toggle(){
+    const v = vref.current; if (!v) return;
+    if (v.paused) v.play().catch(()=>{}); else v.pause();
+  }
+  function seekTo(e){
+    const v = vref.current; if (!v || !d) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = ((e.touches && e.touches[0]) ? e.touches[0].clientX : e.clientX) - r.left;
+    v.currentTime = Math.max(0, Math.min(d, d * x / Math.max(1, r.width)));
+  }
+  const frac = d ? Math.min(1, t / d) : 0;
+  if (err) return <div className="small" style={{color:"#f0e6d6", textAlign:"center", padding:20}}>{err}</div>;
+  return (
+    <>
+      {src ? (
+        <video ref={vref} className="lb-img lb-video" src={src} poster={poster || undefined}
+          playsInline autoPlay loop muted preload="auto"
+          onClick={toggle}
+          onPlay={()=> setPlaying(true)} onPause={()=> setPlaying(false)}
+          onTimeUpdate={(e)=> setT(e.currentTarget.currentTime || 0)}
+          onLoadedMetadata={(e)=>{ const x = e.currentTarget.duration; if (isFinite(x) && x > 0) setD(x); }} />
+      ) : <span className="spin" />}
+      {hint ? <div className="lb-sound">Sound off</div> : null}
+      <div className="lb-vbar" onClick={e=> e.stopPropagation()}>
+        <button type="button" aria-label={playing ? "Pause" : "Play"} onClick={toggle}>
+          <Icon name={playing ? "pause" : "play"} size={22} color="#f0e6d6" />
+        </button>
+        <div className="lb-scrub" role="slider" aria-label="Position" aria-valuemin={0}
+          aria-valuemax={Math.round(d)} aria-valuenow={Math.round(t)} onClick={seekTo} onTouchMove={seekTo}>
+          <i style={{width:(frac * 100) + "%"}} /><b style={{left:(frac * 100) + "%"}} />
+        </div>
+        <span className="lb-time">{fmtClipTime(t) + " / " + fmtClipTime(d)}</span>
+        <button type="button" aria-label={muted ? "Turn sound on" : "Turn sound off"}
+          onClick={()=>{ setMuted(m => !m); setHint(false); }}>
+          <Icon name={muted ? "muted" : "sound"} size={22} color="#f0e6d6" />
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -15325,7 +15847,8 @@ function App({openShare}){
     setOverlay({ type:"logVisit", restaurantId: seed.rid,
       visitSeed: { date: seed.date || "", people: Array.isArray(seed.people) ? seed.people : [],
         dishes: Array.isArray(seed.dishes) ? seed.dishes : [],
-        photos: Array.isArray(seed.photos) ? seed.photos : [], sv: seed.sv || "" } });
+        photos: Array.isArray(seed.photos) ? seed.photos : [],
+        videos: Array.isArray(seed.videos) ? seed.videos : [], sv: seed.sv || "" } });
   }, [ready, restaurants, seedTick]);
 
   // 1.598.0 (N2, tn2c): in the new look the welcome is a one-time notice row on Home, not a toast.
@@ -15386,6 +15909,54 @@ function App({openShare}){
   // launch, when the phone says it is online, when the app comes back to the
   // front, and every 30 seconds while one waits and the app is on screen.
   const [pendingScans, setPendingScans] = useState(()=> pendingScansList());
+  // 1.650.0: short videos on a visit (see the SHORT VIDEOS block).
+  const [videoJobs, setVideoJobs] = useState(()=> vjList());
+  const [vidLb, setVidLb] = useState(null);        // "Your video is ready" -> the clip in the viewer
+  useEffect(()=>{
+    const on = ()=> setVideoJobs(vjList());
+    window.addEventListener("mc-video-jobs", on);
+    return ()=> window.removeEventListener("mc-video-jobs", on);
+  }, []);
+  useEffect(()=>{
+    if (!ready || needSetup || !configComplete(config)) return;
+    // Housekeeping: a finished notice older than 2 days, and anything left from a visit never saved (7 days).
+    const now = Date.now();
+    vjList().forEach(j => {
+      if (j.status === "ready" && j.attached && now - (j.at || 0) > 2 * 86400000) vjDrop(j.lid);
+      else if (!j.attached && now - (j.created || j.at || 0) > 7 * 86400000) cancelVideoJob(config, j.lid);
+    });
+    resumeVideoJobs(config);
+    const go = ()=> resumeVideoJobs(config);
+    const onVis = ()=>{ if (document.visibilityState === "visible") go(); };
+    window.addEventListener("online", go);
+    document.addEventListener("visibilitychange", onVis);
+    return ()=>{ window.removeEventListener("online", go); document.removeEventListener("visibilitychange", onVis); };
+  // eslint-disable-next-line
+  }, [ready, needSetup]);
+  // A finished clip joins its visit once the visit is saved (Save never waits for a clip). Held clips belong to a
+  // form that is still open; that form's Save adds them itself.
+  // RULE: the test is "the visit lacks this clip", checked on every change, never a one-time flag. The first sync
+  // after launch replaces the visit list, and a clip added just before it (found by test_16500) was lost for good
+  // when a flag said "done". A finished job stays until its notice is seen (or 2 days), and removing a clip on
+  // the form drops its job too, so nothing removed comes back.
+  useEffect(()=>{
+    const waiting = videoJobs.filter(j => j.status === "ready" && j.sid && j.path && !VJ_HELD.has(j.lid));
+    if (!waiting.length) return;
+    const vs = (liveRef.current && liveRef.current.visits) || visits || [];
+    let changed = false;
+    const next = vs.map(v => {
+      const mine = waiting.filter(j => j.visitId === v.id);
+      if (!mine.length) return v;
+      const have = Array.isArray(v.videos) ? v.videos : [];
+      mine.forEach(j => { if (!j.attached) vjPatch(j.lid, { attached: true }); });
+      const add = mine.filter(j => !have.some(c => c && c.id === j.sid)).map(vjClip);
+      if (!add.length || have.length >= MAX_VISIT_VIDEOS) return v;
+      changed = true;
+      return Object.assign({}, v, { videos: have.concat(add).slice(0, MAX_VISIT_VIDEOS) });
+    });
+    if (changed) commit({ visits: next }, ["visits"]);
+  // eslint-disable-next-line
+  }, [videoJobs, visits]);
   async function resendPendingScans(){
     const list = pendingScansList();
     setPendingScans(list);
@@ -16378,8 +16949,70 @@ function App({openShare}){
   // item 7), so on Home they're handed to HomeView to show under its header.
   const noticesUnderHomeBar = tab === "home" && isNewLook();
   const homeTable = tab === "home" ? tableVisitFor(visits) : null;
+  // 1.650.0: the newest clip on its way, or just ready (attached to its saved visit), owns one notice.
+  const vidNote = (()=>{
+    const live = videoJobs.filter(j => ["sending", "waiting", "preparing", "failed", "lost"].indexOf(j.status) !== -1
+      || (j.status === "ready" && j.attached && !j.seen));
+    return live.sort((a, b) => (b.at || 0) - (a.at || 0))[0] || null;
+  })();
+  const vidVisit = vidNote ? (visits || []).find(v => v.id === vidNote.visitId) : null;
   const notices = (
       <>
+        {vidNote ? (
+          <div className="req-banner" style={{cursor: vidNote.status === "ready" ? "pointer" : "default"}}
+            role={vidNote.status === "ready" ? "button" : undefined}
+            onClick={()=>{ if (vidNote.status !== "ready") return;
+              vjPatch(vidNote.lid, { seen: true }); setVidLb(vjClip(vidNote)); }}>
+            <span className="req-banner-ic" style={vidNote.status === "ready" || vidNote.status === "failed" || vidNote.status === "lost" ? undefined : {background:"transparent"}}>
+              {vidNote.status === "ready" ? <Icon name="check" size={18} color="var(--on-accent)" />
+                : (vidNote.status === "failed" || vidNote.status === "lost") ? <Icon name="retry" size={18} color="var(--on-accent)" />
+                : (
+                  <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+                    <circle cx="17" cy="17" r="12" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="2.5"
+                      strokeDasharray={vidNote.status === "waiting" ? "3 4" : undefined} />
+                    <circle cx="17" cy="17" r="12" fill="none" stroke="currentColor" strokeWidth="2.5"
+                      strokeDasharray={vidNote.status === "preparing" ? "20 76" : (Math.max(3, Math.round(76 * (vidNote.pct || 0) / 100)) + " 76")}
+                      transform="rotate(-90 17 17)" />
+                  </svg>
+                )}
+            </span>
+            <div style={{flex:1, minWidth:0}}>
+              <div style={{fontWeight:600}}>
+                {vidNote.status === "ready" ? "Your video is ready"
+                  : vidNote.status === "preparing" ? "Preparing your video"
+                  : (vidNote.status === "failed" || vidNote.status === "lost") ? "Your video didn't send"
+                  : "Sending your video"}
+              </div>
+              <div className="tiny" style={{opacity:0.82}}>
+                {vidNote.status === "ready"
+                  ? ((vidNote.place || (vidVisit && vidVisit.restaurant_name) || "Your visit")
+                     + (vidNote.date ? ", " + fmtDayShort(vidNote.date) : "") + ". Tap to see it.")
+                  : vidNote.status === "preparing" ? "You can close the app now."
+                  : vidNote.status === "waiting" ? "Waiting for signal. It picks up where it left off."
+                  : (vidNote.status === "failed" || vidNote.status === "lost") ? (vidNote.place ? vidNote.place + ". " : "") + "Try again from the visit, or here."
+                  : (vidNote.pct || 0) + "% sent. Keep MenuCaptain open until it's done."}
+              </div>
+            </div>
+            {(vidNote.status === "failed" || vidNote.status === "lost") ? (
+              <button type="button" className="btn ghost sm" style={{flex:"none"}}
+                onClick={async (e)=>{ e.stopPropagation();
+                  const ok = await retryVideoJob(config, vidNote.lid);
+                  if (!ok){
+                    if (vidVisit){ cancelVideoJob(config, vidNote.lid); setOverlay({ type:"editVisit", visit: vidVisit }); flash("That video didn't send. Choose it again from your library."); }
+                    else { cancelVideoJob(config, vidNote.lid); flash("That video didn't send. Choose it again from your library."); }
+                  } }}>Try again</button>
+            ) : null}
+            {vidNote.status === "ready" || vidNote.status === "failed" || vidNote.status === "lost" ? (
+              <button className="req-banner-x" aria-label="Dismiss"
+                onClick={(e)=>{ e.stopPropagation();
+                  if (vidNote.status === "ready") vjPatch(vidNote.lid, { seen: true });
+                  else cancelVideoJob(config, vidNote.lid); }}>
+                <Icon name="close" size={15} color="var(--on-accent)" />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {vidLb ? <PhotoLightbox cfg={config} paths={[]} clips={[vidLb]} index={0} onClose={()=> setVidLb(null)} /> : null}
         {/* Rate tonight (1.631.0, Media's nB3): tonight's visit waits at the very top of Home, in the banner's shape,
             until it's saved from the form or noon tomorrow. No x: it ends on its own. Facts one a line, no dish names. */}
         {homeTable ? (
@@ -17102,7 +17735,7 @@ function App({openShare}){
             }
             setOverlay({ type:"logVisit", restaurantId: seed.rid,
               visitSeed: { date: seed.date || "", people: seed.people || [],
-                           photos: seed.photos || [], sv: seed.sv || "" } });
+                           photos: seed.photos || [], videos: seed.videos || [], sv: seed.sv || "" } });
           }} />
       )}
 
@@ -17776,6 +18409,9 @@ function App({openShare}){
           }}
           onDelete={overlay.type==="editVisit" ? ()=>{
             const gone = visits.find(v => v.id === overlay.visit.id) || overlay.visit;
+            // 1.650.0: its clips go with it, and any still on their way stop.
+            ((gone && gone.videos) || []).forEach(c => deleteSavedClip(config, c));
+            vjList().filter(j => gone && j.visitId === gone.id).forEach(j => cancelVideoJob(config, j.lid));
             const next = visits.filter(v => v.id !== gone.id);
             // #70.3 (audit, 2026-12): the place's score lives on the PLACE (latest wins), stamped there by each
             // visit save, so deleting the only visit left "Not visited yet" beside a score. RULE: when the LAST
@@ -19382,13 +20018,16 @@ function CollectionView({ cfg, collection, visits, restaurantById, onBack, onHom
               const photos = (v.photos || []).filter(p => p && !isReceiptPhotoPath(p, v)); // 1.640.0 (Batch D): receipts stay out of a visit's picture row, as in the passport and the send sheet (isReceiptPhotoPath)
               return (
                 <div key={v.id} className="card tap" style={{marginTop:8}} onClick={()=> onOpenVisit(v)}>
-                  {photos.length ? (
+                  {photos.length || (v.videos || []).length ? (
                     <div className="visit-photos" style={{marginTop:0, marginBottom:11}}>
                       {photos.map((p, i)=> (
                         <div key={i} className="visit-photo tap"
-                          onClick={(e)=>{ e.stopPropagation(); setLb({ paths: photos, index: i }); }}>
+                          onClick={(e)=>{ e.stopPropagation(); setLb({ paths: photos, index: i, clips: v.videos }); }}>
                           <PhotoImg cfg={cfg} path={p} />
                         </div>
+                      ))}
+                      {(v.videos || []).map((c, k)=> (
+                        <ClipTile key={"c" + k} cfg={cfg} clip={c} onOpen={()=> setLb({ paths: photos, index: photos.length + k, clips: v.videos })} />
                       ))}
                     </div>
                   ) : null}
@@ -19472,7 +20111,7 @@ function CollectionView({ cfg, collection, visits, restaurantById, onBack, onHom
           </div>
         </div>
       ) : null}
-      {lb ? <PhotoLightbox cfg={cfg} paths={lb.paths} index={lb.index} onClose={()=> setLb(null)} /> : null}
+      {lb ? <PhotoLightbox cfg={cfg} paths={lb.paths} index={lb.index} clips={lb.clips} onClose={()=> setLb(null)} /> : null}
     </div>
   );
 }
@@ -19736,13 +20375,16 @@ function HistoryView({visits, restaurantById, cfg, syncing, onOpen, onOpenYearIn
         const photos = Array.isArray(v.photos) ? v.photos.filter(p => p && !isReceiptPhotoPath(p, v)) : []; // 1.640.0 (Batch D): receipts stay out of a visit's picture row, as in the passport and the send sheet (isReceiptPhotoPath)
         return (
           <div key={v.id} className="card tap" onClick={()=> onOpen(v)}>
-            {photos.length > 0 && (
+            {(photos.length > 0 || (v.videos || []).length > 0) && (
               <div className="visit-photos" style={{marginTop:0,marginBottom:11}}>
                 {photos.map((p,i)=> (
                   <div key={i} className="visit-photo tap"
-                    onClick={(e)=>{ e.stopPropagation(); setLightbox({ paths:photos, index:i }); }}>
+                    onClick={(e)=>{ e.stopPropagation(); setLightbox({ paths:photos, index:i, clips: v.videos }); }}>
                     <PhotoImg cfg={cfg} path={p} />
                   </div>
+                ))}
+                {(v.videos || []).map((c, k)=> (
+                  <ClipTile key={"c" + k} cfg={cfg} clip={c} onOpen={()=> setLightbox({ paths:photos, index: photos.length + k, clips: v.videos })} />
                 ))}
               </div>
             )}
@@ -19829,7 +20471,7 @@ function HistoryView({visits, restaurantById, cfg, syncing, onOpen, onOpenYearIn
                             subject: { kind: talkDoor.kind, key: talkDoor.key, title: talkDoor.title } } : null}
         onClose={()=> setTalk(null)} onChanged={onRepliesChanged} />
       {lightbox && (
-        <PhotoLightbox cfg={cfg} paths={lightbox.paths} index={lightbox.index}
+        <PhotoLightbox cfg={cfg} paths={lightbox.paths} index={lightbox.index} clips={lightbox.clips}
           captions={lightbox.caps} onClose={()=> setLightbox(null)} />
       )}
     </div>
@@ -22503,13 +23145,16 @@ function RestaurantDetail({restaurant, menus, visits, cfg, onClose, onLogVisit,
           const vphotos = Array.isArray(v.photos) ? v.photos.filter(p => p && !isReceiptPhotoPath(p, v)) : []; // 1.640.0 (Batch D): receipts stay out of a visit's picture row, as in the passport and the send sheet (isReceiptPhotoPath)
           return (
             <div key={v.id} className="card tap" onClick={()=> onOpenVisit && onOpenVisit(v)}>
-              {vphotos.length > 0 && (
+              {(vphotos.length > 0 || (v.videos || []).length > 0) && (
                 <div className="visit-photos" style={{marginTop:0,marginBottom:10}}>
                   {vphotos.map((p,i)=> (
                     <div key={i} className="visit-photo tap"
-                      onClick={(e)=>{ e.stopPropagation(); setLightbox({ paths:vphotos, index:i }); }}>
+                      onClick={(e)=>{ e.stopPropagation(); setLightbox({ paths:vphotos, index:i, clips: v.videos }); }}>
                       <PhotoImg cfg={cfg} path={p} />
                     </div>
+                  ))}
+                  {(v.videos || []).map((c, k)=> (
+                    <ClipTile key={"c" + k} cfg={cfg} clip={c} onOpen={()=> setLightbox({ paths:vphotos, index: vphotos.length + k, clips: v.videos })} />
                   ))}
                 </div>
               )}
@@ -22642,7 +23287,7 @@ function RestaurantDetail({restaurant, menus, visits, cfg, onClose, onLogVisit,
           onClose={()=> setExpenseVisit(null)} />
       )}
       {lightbox && (
-        <PhotoLightbox cfg={cfg} paths={lightbox.paths} index={lightbox.index}
+        <PhotoLightbox cfg={cfg} paths={lightbox.paths} index={lightbox.index} clips={lightbox.clips}
           captions={lightbox.caps} onClose={()=> setLightbox(null)} />
       )}
     </div>
@@ -31633,7 +32278,7 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
   // A NEW visit's id, minted once. It used to be minted inside save(), so a
   // second Save after a failed upload asked for a different visit id and
   // therefore different photo paths, and re-sent every photo.
-  const newVisitIdRef = useRef(null);
+  const newVisitIdRef = useRef((!existing && D && D.vid) || null);
   const [saveWhy, setSaveWhy] = useState("");                  // why Save did nothing
   const [companions, setCompanions] = useState(()=> {
     if (D && Array.isArray(D.companions)) return D.companions;
@@ -32037,9 +32682,101 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
   const [branch,setBranch] = useState(()=> D && typeof D.branch === "string" ? D.branch : (existing && existing.branch) || "");
 
   // #66: keep the draft on this device while it differs from how the form opened (see loadVisitDraft).
+  // 1.650.0: short videos (see the SHORT VIDEOS block). clipSlots are clips already saved on this visit;
+  // clips on their way are jobs (vjList) for this form's visit id. Removing a saved clip waits for Save, like a
+  // photo; stopping one that is sending asks first (Media's screen 6).
+  const [clipSlots, setClipSlots] = useState(()=>{
+    const src = (D && Array.isArray(D.videos)) ? D.videos
+      : (existing && Array.isArray(existing.videos)) ? existing.videos
+      : (!existing && seedVisit && Array.isArray(seedVisit.videos)) ? seedVisit.videos : [];
+    return src.filter(c => c && c.id && c.path).slice(0, MAX_VISIT_VIDEOS);
+  });
+  const [removedClips, setRemovedClips] = useState([]);       // saved clips to delete on Save
+  const [removedLids, setRemovedLids] = useState([]);         // finished jobs left out (deleted on Save)
+  const [vjobs, setVjobs] = useState(()=> vjList());
+  const startedHere = useRef([]);                              // jobs this form began: dropped if it closes unsaved
+  const savedOkRef = useRef(false);
+  const [vidTier, setVidTier] = useState(()=> _usageTier);    // "pro" | "free" | null (not known yet)
+  const [tooLong, setTooLong] = useState(null);               // {dur, lid?} -> the "This video is 0:42" sheet
+  const [noCopy, setNoCopy] = useState(null);                 // a job with no kept copy -> "This video didn't send"
+  const [proOpen, setProOpen] = useState(false);              // the Go Pro card over the form
+  const videoRef = useRef(null);
+  useEffect(()=>{
+    const on = ()=> setVjobs(vjList());
+    window.addEventListener("mc-video-jobs", on);
+    let alive = true;
+    const loadTier = ()=> fetchUsage(cfg).then(u => { if (alive) setVidTier((u && u.tier) || null); }).catch(()=>{});
+    if (configComplete(cfg)) loadTier();
+    window.addEventListener("mc-plan-changed", loadTier);
+    return ()=>{
+      alive = false;
+      window.removeEventListener("mc-video-jobs", on);
+      window.removeEventListener("mc-plan-changed", loadTier);
+      // Closed without saving: what this form began goes (Media: "stop the send and discard the clip").
+      startedHere.current.forEach(lid => { VJ_HELD.delete(lid); if (!savedOkRef.current) cancelVideoJob(cfg, lid); });
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const formVid = existing ? existing.id : (newVisitIdRef.current || "");
+  const savedIds = clipSlots.map(c => c.id);
+  const formJobs = formVid ? vjobs.filter(j => j.visitId === formVid && removedLids.indexOf(j.lid) === -1
+    && !(j.status === "ready" && savedIds.indexOf(j.sid) !== -1)) : [];
+  const keptClips = clipSlots.filter(c => removedClips.indexOf(c.id) === -1);
+  const clipCount = keptClips.length + formJobs.length;
+  const clipsSending = formJobs.some(j => j.status === "sending" || j.status === "waiting" || j.status === "preparing");
+  const viewClips = keptClips.concat(formJobs.filter(j => j.status === "ready").map(vjClip));
+  // A free member on a build that can't sell (noBuy) sees no Video tile at all, like the other Go Pro offers.
+  const showVideoTile = clipCount < MAX_VISIT_VIDEOS && !(vidTier === "free" && noBuy());
+  function ensureVisitId(){
+    if (existing) return existing.id;
+    if (!newVisitIdRef.current) newVisitIdRef.current = uid("visit");
+    return newVisitIdRef.current;
+  }
+  async function onVideoTile(){
+    if (vidTier === "free"){
+      const go = await ask({ title: "Videos come with Pro",
+        why: "Add up to 2 short videos to each visit, 15 seconds each. They play wherever you share the visit.",
+        yes: "See Pro", no: "Not now" });
+      if (go === true) setProOpen(true);
+      return;
+    }
+    if (videoRef.current) videoRef.current.click();
+  }
+  async function onVideoPicked(e){
+    const file = e.target.files && e.target.files[0];
+    try { e.target.value = ""; } catch(_e){}
+    if (!file) return;
+    const info = await videoProbe(file);
+    if (info.dur && info.dur > VIDEO_MAX_SECONDS){ setTooLong({ dur: info.dur }); return; }
+    const r = restaurants.find(x => x.id === restId);
+    const job = await startVideoJob(cfg, file, { visitId: ensureVisitId(), place: r ? r.name : "", date: date,
+      dur: info.dur, poster: info.poster });
+    VJ_HELD.add(job.lid);
+    startedHere.current.push(job.lid);
+    setVjobs(vjList());
+  }
+  async function removeJob(j){
+    if (j.status === "sending" || j.status === "waiting" || j.status === "preparing"){
+      const stop = await ask({ title: "Stop sending this video?", why: "It won't be added to this visit.",
+        yes: "Stop sending", no: "Keep sending", danger: true });
+      if (stop === true) cancelVideoJob(cfg, j.lid);
+      return;
+    }
+    if (j.status === "ready") setRemovedLids(l => l.concat([j.lid]));   // goes on Save, like a photo
+    else cancelVideoJob(cfg, j.lid);                                     // over 15 s, or didn't send
+  }
+  async function retryJob(j){
+    const ok = await retryVideoJob(cfg, j.lid);
+    if (!ok) setNoCopy(j);
+  }
+  function openClip(k){
+    const paths = photoSlots.map(ps => ps.kind === "pending" ? ps.previewUrl : ps.path);
+    setPhotoLightbox({ paths: paths, index: paths.length + k, clips: viewClips });
+  }
   const draftForm = { restId: restId, date: date, notes: notes, companions: companions, dishes: dishes, loved: loved,
     ratingParts: ratingParts, branch: branch, splitDraft: splitDraft, receiptTotal: receiptTotal,
-    photos: photoSlots.filter(sl => sl.kind === "existing").map(sl => sl.path) };
+    photos: photoSlots.filter(sl => sl.kind === "existing").map(sl => sl.path),
+    vid: existing ? "" : (newVisitIdRef.current || ""), videos: keptClips };
   const draftPending = photoSlots.filter(sl => sl.kind === "pending").length;
   const draftJSON = stableJSON(draftForm) + "|" + draftPending;
   const draftOpenedAs = useRef(null);
@@ -32073,7 +32810,7 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
   const [branchAdding,setBranchAdding] = useState(false);
   const [branchNew,setBranchNew] = useState("");
   const [photoBusy, setPhotoBusy] = useState(false);
-  const [photoLightbox, setPhotoLightbox] = useState(null);  // {paths, index} | null
+  const [photoLightbox, setPhotoLightbox] = useState(null);  // {paths, index, clips?} | null
   const photoFileRef = useRef(null);
   const photoCamRef  = useRef(null);   // camera-capture input (separate from library picker)
   const showCal = caloriesWhenLogging(visits);   // Settings, Logging a visit (1.555.0)
@@ -32807,6 +33544,14 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
       loved: loved,                              // visit-level "loved" (feeds "Visits I loved")
     });
     if (svLink && !rec.sv) rec.sv = svLink;      // shared from this form, not yet saved
+    {
+      const liveV = (((visits || []).find(v => v && v.id === vid)) || {}).videos || [];
+      const merged = [];
+      keptClips.concat(liveV.filter(c => c && removedClips.indexOf(c.id) === -1),
+                       formJobs.filter(j => j.status === "ready").map(vjClip))
+        .forEach(c => { if (c && c.id && c.path && !merged.some(x => x.id === c.id)) merged.push(c); });
+      if (merged.length || (existing && Array.isArray(existing.videos))) rec.videos = merged.slice(0, MAX_VISIT_VIDEOS);
+    }
     // Saving from the form, stars or not, ends "Rate tonight" everywhere (#55). False rather than deleted, so a
     // merge on the way to storage can't bring the old true back.
     if (rec.from_table) rec.from_table = false;
@@ -32855,6 +33600,16 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
       try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch(e){ }
       return;
     }
+    // 1.650.0: saved. Clips removed here go now; clips still on their way are released to App, which adds each
+    // to this visit when it is ready.
+    savedOkRef.current = true;
+    removedClips.forEach(id => {
+      const c = clipSlots.find(x => x.id === id); if (c) deleteSavedClip(cfg, c);
+      vjList().filter(j => j.sid === id).forEach(j => vjDrop(j.lid));   // so App doesn't add it back
+    });
+    removedLids.forEach(lid => cancelVideoJob(cfg, lid));
+    formJobs.forEach(j => VJ_HELD.delete(j.lid));
+    try { window.dispatchEvent(new Event("mc-video-jobs")); } catch(e){}
     // Deliberately not cleared on success: the form is closing, and clearing it
     // would flash the button back to "Save" on the way out.
   }
@@ -33086,7 +33841,11 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
             Photos <span className="faint" style={{fontWeight:400}}>
               ({photoSlots.length} / {MAX_PHOTOS})
             </span>
+            {vidTier !== "free" ? (
+              <>{" \u00b7 "}Videos <span className="faint" style={{fontWeight:400}}>({clipCount} / {MAX_VISIT_VIDEOS})</span></>
+            ) : null}
           </span>
+          <input ref={videoRef} type="file" accept="video/*" style={{display:"none"}} onChange={onVideoPicked} />
           <input ref={photoFileRef} type="file" accept="image/*" multiple
             style={{display:"none"}} onChange={onVisitPhotoFiles} />
           <input ref={dishPicRef} type="file" accept="image/*" multiple
@@ -33132,6 +33891,17 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
                   )}
               </div>
             ))}
+            {/* 1.650.0: clips sit after the photos and are never the cover. */}
+            {keptClips.map((c, k) => (
+              <ClipTile key={"c" + c.id} cfg={cfg} clip={c} onOpen={()=> openClip(k)}
+                onRemove={()=> setRemovedClips(l => l.concat([c.id]))} />
+            ))}
+            {formJobs.map(j => (
+              <ClipTile key={"j" + j.lid} cfg={cfg} job={j}
+                onOpen={()=>{ const k = viewClips.findIndex(x => x.id === j.sid); openClip(Math.max(0, k)); }}
+                onRemove={()=> removeJob(j)} onRetry={()=> retryJob(j)}
+                onTooLong={()=> setTooLong({ dur: j.dur, lid: j.lid })} />
+            ))}
             {photoSlots.length < MAX_PHOTOS && (
               <div className="photo-slot"
                 onClick={()=> addPhotosFrom("camera")}>
@@ -33150,7 +33920,22 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
                 </div>
               </div>
             )}
+            {showVideoTile ? (
+              <div className="photo-slot" role="button" aria-label={vidTier === "free" ? "Video, part of Pro" : "Add a video"}
+                onClick={onVideoTile}>
+                {vidTier === "free" ? <span className="pro-tag">PRO</span> : null}
+                <div>
+                  <div className="ic"><Icon name="video" size={20} color="var(--icon-dim)" /></div>
+                  <div>Video</div>
+                </div>
+              </div>
+            ) : null}
           </div>
+          {clipsSending ? (
+            <div className="tiny faint" style={{marginTop:8}}>Your video is sending. You can save now: it keeps going.</div>
+          ) : (vidTier === "pro" && clipCount === 0) ? (
+            <div className="tiny faint" style={{marginTop:8}}>Up to 2 videos, 15 seconds each.</div>
+          ) : null}
           {photoBusy && (
             <div className="tiny faint" style={{marginTop:6}}>Preparing photo&hellip;</div>
           )}
@@ -34168,8 +34953,44 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
       )}
       {photoLightbox && (
         <PhotoLightbox cfg={cfg} paths={photoLightbox.paths} index={photoLightbox.index}
-          onClose={()=> setPhotoLightbox(null)} />
+          clips={photoLightbox.clips} onClose={()=> setPhotoLightbox(null)} />
       )}
+      {tooLong ? (
+        <div className="sheet-bg" onClick={()=> setTooLong(null)} style={{zIndex:70}}>
+          <div className="sheet vc-sheet ask-sheet" onClick={e=> e.stopPropagation()} role="alertdialog" aria-labelledby="vid-long-t">
+            <div className="grip" />
+            <div className="vc-title" id="vid-long-t">{"This video is " + (tooLong.dur ? fmtClipTime(tooLong.dur) : "over 15 seconds")}</div>
+            <div className="small muted vc-why">{clipTrimWords()}</div>
+            <button className="btn primary vc-b" style={{width:"100%"}}
+              onClick={()=>{ if (tooLong.lid) cancelVideoJob(cfg, tooLong.lid); setTooLong(null); if (videoRef.current) videoRef.current.click(); }}>Choose another</button>
+            <button className="btn ghost vc-b" style={{width:"100%"}}
+              onClick={()=>{ if (tooLong.lid) cancelVideoJob(cfg, tooLong.lid); setTooLong(null); }}>{tooLong.lid ? "Remove it" : "Cancel"}</button>
+          </div>
+        </div>
+      ) : null}
+      {noCopy ? (
+        <div className="sheet-bg" onClick={()=> setNoCopy(null)} style={{zIndex:70}}>
+          <div className="sheet vc-sheet ask-sheet" onClick={e=> e.stopPropagation()} role="alertdialog" aria-labelledby="vid-gone-t">
+            <div className="grip" />
+            <div className="vc-title" id="vid-gone-t">This video didn't send</div>
+            <div className="small muted vc-why">Choose it again from your library.</div>
+            <button className="btn primary vc-b" style={{width:"100%"}}
+              onClick={()=>{ cancelVideoJob(cfg, noCopy.lid); setNoCopy(null); if (videoRef.current) videoRef.current.click(); }}>Choose again</button>
+            <button className="btn ghost vc-b" style={{width:"100%"}}
+              onClick={()=>{ cancelVideoJob(cfg, noCopy.lid); setNoCopy(null); }}>Remove it</button>
+          </div>
+        </div>
+      ) : null}
+      {proOpen ? (
+        <div className="sheet-bg" onClick={()=> setProOpen(false)} style={{zIndex:70}}>
+          <div className="sheet" onClick={e=> e.stopPropagation()} role="dialog" aria-label="MenuCaptain Pro"
+            style={{maxHeight:"88vh", overflowY:"auto"}}>
+            <div className="grip" />
+            <ProCard config={cfg} />
+            <button className="btn ghost vc-b" style={{width:"100%", marginTop:10}} onClick={()=> setProOpen(false)}>Back to the visit</button>
+          </div>
+        </div>
+      ) : null}
       {leaveAsk ? (
         <div className="sheet-bg" onClick={()=> setLeaveAsk(false)} style={{zIndex:70}}>
           <div className="sheet vc-sheet" onClick={e=> e.stopPropagation()} role="dialog" aria-label="Leave without saving?">
@@ -35956,6 +36777,8 @@ function PublishedVisit({data, onSaved, onLogVisit, replySlot, senderId, autoLog
   }
 
   const photos = Array.isArray(data.ph) ? data.ph.filter(Boolean) : [];
+  const pubClips = (Array.isArray(data.vd) ? data.vd : []).filter(c => c && c.u)
+    .map(c => ({ path: c.u, poster: c.p || "", dur: c.d || null }));
   const people = Array.isArray(data.ppl) ? data.ppl.filter(Boolean) : [];
   const sections = Array.isArray(data.s) ? data.s : [];
 
@@ -36077,9 +36900,12 @@ function PublishedVisit({data, onSaved, onLogVisit, replySlot, senderId, autoLog
       }
       // Joining is the whole point: attach to the shared record so the person
       // who shared it hears you were there too, and you both keep the album.
+      // 1.650.0 (Chris by card 2026-12-09, "Copy for Pro only"): a Pro friend keeps the clips too (they count
+      // toward their 2); a free friend keeps the photos, and the clip still plays on the shared page.
+      const importedClips = await importSharedClips(myCfg, data.vd, null);
       if (data.sv){ try { await svJoin(myCfg, data.sv, {}); } catch(e){ /* still log it */ } }
       const seed = { rid: rid, name: data.r || "", date: data.dt || "",
-                     people: people, photos: importedPhotos, sv: data.sv || "" };
+                     people: people, photos: importedPhotos, videos: importedClips, sv: data.sv || "" };
       // Opened from inside the app (the "Shared with you" inbox)? Go straight
       // to the logger. A full reload would throw away the app you are standing
       // in - the seed hand-off below exists for the PUBLIC link viewer, where
@@ -36171,11 +36997,19 @@ function PublishedVisit({data, onSaved, onLogVisit, replySlot, senderId, autoLog
         </div>
       ) : null}
 
-      {photos.length > 0 && (
+      {(photos.length > 0 || pubClips.length > 0) && (
         <div className="visit-photos" style={{justifyContent:"center", marginTop:14, marginBottom:4}}>
           {photos.map((u,i)=>(
             <div key={i} className="visit-photo tap" onClick={()=> setLb(i)}>
               <img src={u} alt="" style={{width:"100%", height:"100%", objectFit:"cover"}} loading="lazy" onError={hideDeadPhoto} />
+            </div>
+          ))}
+          {pubClips.map((c, k)=>(
+            <div key={"c" + k} className="visit-photo tap vid-tile" role="button"
+              aria-label={"Video" + (c.dur ? ", " + Math.round(c.dur) + " seconds" : "")} onClick={()=> setLb(photos.length + k)}>
+              {c.poster ? <img src={c.poster} alt="" style={{width:"100%", height:"100%", objectFit:"cover"}} loading="lazy" />
+                : <div className="vid-blank" />}
+              <div className="vid-band"><span className="tri" />{c.dur ? fmtClipTime(c.dur) : "Video"}</div>
             </div>
           ))}
         </div>
@@ -36470,6 +37304,9 @@ function PublishedVisit({data, onSaved, onLogVisit, replySlot, senderId, autoLog
         </>
       ) : null}
 
+      {lb >= photos.length && pubClips[lb - photos.length] ? (
+        <PhotoLightbox cfg={null} paths={photos} clips={pubClips} index={lb} onClose={()=> setLb(-1)} />
+      ) : null}
       {lb >= 0 && photos[lb] ? (
         <div style={{position:"fixed", inset:0, zIndex:90, background:"rgba(0,0,0,0.92)",
              display:"flex", alignItems:"center", justifyContent:"center", padding:16, paddingLeft:"calc(16px + env(safe-area-inset-left))", paddingRight:"calc(16px + env(safe-area-inset-right))"}}
@@ -42948,6 +43785,7 @@ const PRO_PERKS = [
   "Plenty of menu scans, calorie estimates & ordering help",
   "Near me: discover places around you",
   "Expense reports: turn a check into a clean PDF",
+  "Short videos on your visits, 15 seconds each",   // 1.650.0
 ];
 
 function ProCard({config}){
@@ -46025,13 +46863,21 @@ function VisitShareSheet({cfg, visit, restaurant, menuList, onClose, onLinkShare
   // stands in when the visit has none of its own (signVisitHero), so only then is it shown, as "Top picture".
   const vPhotos = ((visit && visit.photos) || []).filter(Boolean);
   const placePhoto = !vPhotos.length && restaurant && restaurant.photo ? restaurant.photo : "";
-  const tiles = vPhotos.length ? vPhotos.map((pth, i) => ({ path:pth, label:"Photo " + (i + 1) }))
-                               : (placePhoto ? [{ path:placePhoto, top:true }] : []);
+  const tiles = (vPhotos.length ? vPhotos.map((pth, i) => ({ path:pth, label:"Photo " + (i + 1) }))
+                               : (placePhoto ? [{ path:placePhoto, top:true }] : []))
+    // 1.650.0: clips appear ticked like photos, and a tap leaves one out (Media's SPEC 7).
+    .concat(((visit && visit.videos) || []).filter(c => c && c.path)
+      .map((c, k) => ({ path:c.path, poster:c.poster || "", clip:true, label:"Video " + (k + 1) })));
   const [omit, setOmit] = useState({});
   const onCount = tiles.filter(x => !omit[x.path]).length;
+  const countPart = (list, one, many) => {
+    if (!list.length) return "";
+    const on = list.filter(x => !omit[x.path]).length;
+    return on === list.length ? (list.length === 1 ? "1 " + one : list.length + " " + many) : on + " of " + list.length + " " + many;
+  };
   const countText = !tiles.length ? "No photos"
-    : onCount === tiles.length ? (tiles.length === 1 ? "1 photo" : tiles.length + " photos")
-    : onCount + " of " + tiles.length + " photos";
+    : [countPart(tiles.filter(x => !x.clip), "photo", "photos"), countPart(tiles.filter(x => x.clip), "video", "videos")]
+        .filter(Boolean).join(" and ");
   const photoOpts = { omit: Object.keys(omit).filter(k => omit[k]), omitHero: !!(placePhoto && omit[placePhoto]) };
   return (
     <div className="sheet-bg" onClick={onClose}>
@@ -46075,7 +46921,7 @@ function VisitShareSheet({cfg, visit, restaurant, menuList, onClose, onLinkShare
                   return (
                     <button type="button" key={x.path} className={"vs-tile" + (off ? " off" : "")} aria-pressed={!off}
                       onClick={()=> setOmit(o => Object.assign({}, o, { [x.path]: !o[x.path] }))}>
-                      <span className="vs-img"><PhotoImg cfg={cfg} path={x.path} alt="" /></span>
+                      <span className="vs-img">{x.clip ? (x.poster ? <PhotoImg cfg={cfg} path={x.poster} alt="" /> : <span className="vid-blank" />) : <PhotoImg cfg={cfg} path={x.path} alt="" />}</span>
                       <span className={"vs-tick" + (off ? "" : " on")}>{off ? null : <Icon name="check" size={12} color="#fff" />}</span>
                       <span className="vs-cap">
                         {off ? <b>Left out</b> : x.top ? <><b>Top picture</b><i>The place's photo</i></> : x.label}
@@ -46520,6 +47366,8 @@ function SendVisitToConnection({cfg, visit, restaurant, menuList, label, onLinkS
       const heroUrl   = await signVisitHero(cfg, visit, restaurant);
       const rest      = await fillGoogleRating(cfg, restaurant);
       const payload = buildVisitPayload(visit, rest, menuList || [], photoUrls, heroUrl, note, special);
+      const vd = await signVisitClips(cfg, visit, null);       // 1.650.0
+      if (vd.length) payload.vd = vd;
       // Open (or reuse) the shared record, so anyone who was actually there can
       // JOIN this visit instead of starting a disconnected one of their own.
       let svId = (visit && visit.sv) || "";
