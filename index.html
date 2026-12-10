@@ -304,7 +304,8 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .tt-choose-acts{ display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
     .tt-choose-err{ flex-basis:100%; font-size:13px; color:var(--danger); }
     .tt-row.tt-lit .tt-n{ color:var(--n-accent-flat, var(--accent)); }
-    .tt-row.tt-lit{ box-shadow:inset 3px 0 0 var(--n-accent-flat, var(--accent)); padding-left:10px; transition:padding-left .08s; }
+    .tt-choosing .tt-row{ padding-left:10px; }
+    .tt-row.tt-lit{ box-shadow:inset 3px 0 0 var(--n-accent-flat, var(--accent)); }
     /* 1.621.0: "Left off: ...", as quiet as the group order count line. */
     .tt-left{ font:400 13px/1.45 'Outfit',sans-serif; color:var(--n-dim, var(--text-dim)); margin:10px 0 4px; text-wrap:pretty; }
     .tt-picks .tt-left{ padding-top:10px; border-top:1px solid var(--n-line, var(--line-soft)); margin-top:0; }
@@ -4390,7 +4391,7 @@ adds the dish if it isn't printed. Maybes are for tonight only.
 
 **Can't decide?** With two or more Maybes, the tray has **Pick one for me**: it
 chooses one of them and says why, from what you've loved (one AI request). Or tap
-**Just spin** for a free coin toss. Either way, **Ordered it** puts the pick on
+**Just spin** to pick one at random, free. Either way, **Ordered it** puts the pick on
 your order, and **Not this time** clears it.
 
 **I ordered this** puts the dish on today's visit at that restaurant. If you have not logged
@@ -12035,6 +12036,19 @@ async function wineForMe(cfg, ctx){
     const hits = list.filter(w => { const n = foldText(w.name); return n.indexOf(k) !== -1 || k.indexOf(n) !== -1; });
     return hits.length === 1 ? hits[0] : null;
   };
+  // 1.651.0 (Media DEFECT): "Like the X you loved" names one of THEIR rated wines, never the model's words.
+  // The model's like is matched to the book's Loved / Again wines (folded name, exact or one unique contains);
+  // the stored wine's own name and verdict are shown, and no match means no line.
+  const rated = wineTasted(c.book).filter(x => x.verdict === "loved" || x.verdict === "again");
+  const findRated = (name) => {
+    const k = foldText(String(name || "")).trim();
+    if (!k) return null;
+    const exact = rated.filter(x => foldText(x.name || "").trim() === k);
+    if (exact.length) return exact[0];
+    if (k.length < 5) return null;
+    const hits = rated.filter(x => { const n = foldText(x.name || "").trim(); return n && (n.indexOf(k) !== -1 || k.indexOf(n) !== -1); });
+    return hits.length === 1 ? hits[0] : null;
+  };
   const seen = new Set();
   const picks = [];
   (Array.isArray(parsed.picks) ? parsed.picks : []).forEach(pk => {
@@ -12053,7 +12067,10 @@ async function wineForMe(cfg, ctx){
     picks.push({ name: w.name, section: w.section, price: w.price, description: w.description, serve: serve,
                  grape: String(pk.grape || "").trim().slice(0, 60), region: String(pk.region || "").trim().slice(0, 60),
                  why: String(pk.why || "").trim().slice(0, 220),
-                 like: way === "loved" ? String(pk.like || "").trim().slice(0, 80) : "" });
+                 like: "", likeVerdict: "" });
+    const lk = way === "loved" ? findRated(pk.like) : null;
+    if (lk){ picks[picks.length - 1].like = String(lk.name).slice(0, 80); picks[picks.length - 1].likeVerdict = lk.verdict; }
+    else if (way === "loved" && pk.like) logMsg("WARN", "Wine for me like not one of their rated wines, line left off");
   });
   if (!picks.length) throw new Error(serveWant !== "either"
     ? "No wines by the " + serveWant + " came up on this list. Try Either."
@@ -12579,12 +12596,12 @@ function WineForMeSheet({ cfg, restaurant, list, book, todayDishes, todayFrom, o
             {!res ? (
               <>
                 <div className="lbl" style={{marginBottom:6}}>Pick by</div>
-                <div className="wfm-ways" role="radiogroup" aria-label="Pick by" style={{display:"flex", flexWrap:"wrap", gap:6, marginBottom:6}}>
+                <div className="wfm-ways" role="radiogroup" aria-label="Pick by" style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:6, marginBottom:6}}>
                   {WINE_WAYS.map(x => {
                     const off = x.k === "loved" && !lovedN;
                     return (
                       <button key={x.k} type="button" role="radio" aria-checked={way === x.k} disabled={off}
-                        className={"chip" + (way === x.k ? " on" : "")} style={off ? {opacity:.45} : undefined}
+                        className={"chip" + (way === x.k ? " on" : "")} style={Object.assign({justifyContent:"center", textAlign:"center"}, off ? {opacity:.45} : {})}
                         onClick={()=> setWay(x.k)}>{x.label}</button>
                     );
                   })}
@@ -12638,7 +12655,7 @@ function WineForMeSheet({ cfg, restaurant, list, book, todayDishes, todayFrom, o
                       {[pk.serve === "glass" ? "By the glass" : pk.serve === "bottle" ? "By the bottle" : "",
                         pk.price, pk.grape, pk.region].filter(Boolean).join(" · ") || pk.section}
                     </div>
-                    {pk.like ? <div className="tiny" style={{marginTop:6, color:"var(--accent)", fontWeight:600}}>{"Like the " + pk.like + " you loved"}</div> : null}
+                    {pk.like ? <div className="tiny" style={{marginTop:6, color:"var(--accent)", fontWeight:600}}>{"Like the " + pk.like + (pk.likeVerdict === "again" ? " you’d order again" : " you loved")}</div> : null}
                     {pk.why ? <div className="small" style={{marginTop:7, lineHeight:1.45, color:"var(--text-dim)"}}>{pk.why}</div> : null}
                     <div style={{marginTop:9}}>
                       {had[pk.name] ? (
@@ -24003,12 +24020,13 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
   function tSpin(){
     const n = tMaybes.length; if (n < 2 || tPickBusy) return;
     setTPickErr(""); setTPick(null); setTPickBusy("spin");
-    const end = Math.floor(Math.random() * n), steps = n * 3 + end;
+    // 1.651.0 (Media NIT): about 14 steps whatever the count, slowing to a stop, near 1.8 s in all.
+    const end = Math.floor(Math.random() * n), steps = Math.max(2, Math.ceil(12 / n)) * n + end;
     let i = 0;
     const tick = ()=>{
       setTSpinAt(i % n);
       if (i >= steps){ setTPickBusy(""); setTSpinAt(-1); setTPick({ name: tMaybes[end].n, why: "", how: "spin" }); return; }
-      i += 1; setTimeout(tick, 70 + Math.round(i * i * 1.2));
+      i += 1; setTimeout(tick, 50 + Math.round(170 * Math.pow(i / steps, 3)));
     };
     tick();
   }
@@ -25071,7 +25089,8 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
       ) : null}
       {tTray ? (
         <div className="sheet-bg" onClick={()=> setTTray(false)}>
-          <div className="sheet n2-sheet tt-tray" onClick={e=> e.stopPropagation()} role="dialog"
+          <div className={"sheet n2-sheet tt-tray" + ((tPick || tPickBusy === "spin") && !tOrdered.length ? " tt-choosing" : "")}
+            onClick={e=> e.stopPropagation()} role="dialog"
             aria-label={tOrdered.length ? "Your order " + tonightWord() : "Thinking about"}>
             <div className="grip" />
             <div className="tt-hdr">
@@ -25135,7 +25154,7 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
                       {tPickBusy === "ai" ? <span className="spin" /> : <Icon name="sparkle" size={15} />}Pick one for me</button>
                     <button type="button" className="tt-choose-spin" disabled={!!tPickBusy} onClick={tSpin}>
                       {tPickBusy === "spin" ? "Spinning\u2026" : "Just spin"}</button>
-                    <div className="tt-choose-note">{"Can't choose? Pick one for me looks at what you've loved (an AI request). Just spin is a coin toss."}</div>
+                    <div className="tt-choose-note">{"Can't choose? Pick one for me looks at what you've loved (an AI request). Just spin picks one at random, free."}</div>
                   </>
                 )}
                 {tPickErr ? <div className="tt-choose-err">{tPickErr}</div> : null}

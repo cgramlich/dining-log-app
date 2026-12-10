@@ -588,7 +588,7 @@ adds the dish if it isn't printed. Maybes are for tonight only.
 
 **Can't decide?** With two or more Maybes, the tray has **Pick one for me**: it
 chooses one of them and says why, from what you've loved (one AI request). Or tap
-**Just spin** for a free coin toss. Either way, **Ordered it** puts the pick on
+**Just spin** to pick one at random, free. Either way, **Ordered it** puts the pick on
 your order, and **Not this time** clears it.
 
 **I ordered this** puts the dish on today's visit at that restaurant. If you have not logged
