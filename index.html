@@ -1180,6 +1180,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
        the group above it. See sectionGroups. */
     :root[data-look="new"] .mgroup{ font:400 34px/1.05 var(--serif); color:var(--n-ink); margin:38px 0 0; padding:0 0 9px; border-bottom:3px double var(--n-accent-flat); }
     :root[data-look="new"] .mgroup-sub{ font:500 12px/1.3 'Outfit',sans-serif; letter-spacing:.16em; text-transform:uppercase; color:var(--n-accent-flat); margin:22px 0 0; border:0; padding:0; }
+    :root[data-look="new"] .mgroup-end{ border-top:1px solid var(--n-accent-flat); margin:28px 0 0; }
     :root[data-look="new"] .mgroup .nm-en, :root[data-look="new"] .mgroup-sub .nm-en{ display:block; font:italic 400 15px/1.2 var(--serif); letter-spacing:0; text-transform:none; color:var(--n-dim); margin-top:4px; }
     :root[data-look="new"] .fold-bar + .mlook > .mgroup:first-child{ margin-top:26px; }
     :root[data-look="new"] .mlook .msec.in-group .msec-course{ padding-top:20px; }
@@ -1197,7 +1198,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     :root[data-look="new"] .mlook-diner .msec.in-sub .msec-course .nm{ font-size:13px; }
     :root[data-look="new"] .go-gsec.in-group .go-gsec-head{ font-size:21px !important; }
     :root[data-look="new"] .go-gsec.in-sub .go-gsec-head{ font-size:19px !important; }
-    :root[data-look="new"] .mgroup + .go-gsec .go-gsec-head, :root[data-look="new"] .mgroup-sub + .go-gsec .go-gsec-head{ border-top:0; }
+    :root[data-look="new"] .mgroup + .go-gsec .go-gsec-head, :root[data-look="new"] .mgroup-sub + .go-gsec .go-gsec-head, :root[data-look="new"] .mgroup-end + .go-gsec .go-gsec-head{ border-top:0; }
     :root[data-look="new"] .pub-menu .mgroup{ font-size:28px; margin-top:20px; }
     .pub-msec.own-size{ margin-top:12px; } .pub-msec.own-size .pub-msec-head .nm{ font-size:23px; }
     /* The Look sheet: the app's own sheet rows, a check on the current one. */
@@ -1988,6 +1989,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       border-bottom:3px double var(--accent); overflow-wrap:anywhere; text-wrap:balance;}
     .mgroup-sub{font-size:12px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--accent); margin:14px 2px 0; overflow-wrap:anywhere;}
     .mgroup .nm-en, .mgroup-sub .nm-en{display:block; font-size:12.5px; font-weight:500; letter-spacing:0; text-transform:none; color:var(--text-dim); margin-top:2px;}
+    .mgroup-end{border-top:1px solid var(--accent); margin:16px 2px 0;}
     .msec.in-group .msec-head .nm{font-size:15px;} .msec.own-size .msec-head .nm{font-size:19px;} .msec.own-size{margin-top:8px;}
     /* Section header = the fold toggle plus, on your own menus, a split icon. */
     .msec-headrow{display:flex; align-items:center; gap:2px;}
@@ -3291,6 +3293,7 @@ const MENU_GROUP_RULE =
   "\"Rich\" and \"Crisp\"), name each of those sections with the title, a space, a hyphen, a space and its own "+
   "heading: \"WHITE WINES - Aromatic\". Do this for EVERY section under that title, from the first to the last, and "+
   "spell the title the same way each time. A title with no headed sections under it is an ordinary section name. "+
+  "A title that stands over the WHOLE menu (the restaurant's name, \"DINNER\", \"WINE LIST\") is not a group title: leave it out. "+
   "Never put a title on a section it does not stand over, and never make one up.\n";
 // The same words for photos and for web pages, so both read a key the same way.
 const MENU_DIET_RULE =
@@ -11077,10 +11080,20 @@ function sectionHeading(name){
    Returns one entry per section: { name, top, sub, topKey, subKey, lone } (top/sub "" when there is none). */
 const GROUP_DASH = /(\s+[-–—]\s+)/;
 const GROUP_PLAIN = /^(?:main|menu|main menu)$/i;
+// "3 - 6 PM", "Monday - Friday", "$12 - $15": the dash joins a range, so the words around it stay together.
+const GROUP_DAY = "(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)s?";
+const GROUP_RANGE_A = new RegExp("(?:\\d|(?:\\d\\s*|\\b)[ap]\\.?m\\.?|\\bnoon|\\bmidnight|\\b" + GROUP_DAY + "\\.?)$", "i");
+const GROUP_RANGE_B = new RegExp("^(?:[$\u20ac\u00a3]?\\d|(?:noon|midnight|close|closing|late|" + GROUP_DAY + ")\\b)", "i");
 function groupParts(name){
-  const bits = String(name == null ? "" : name).trim().split(GROUP_DASH);
+  const t = String(name == null ? "" : name).trim(), bits = t.split(GROUP_DASH);
   // [words, dash, words, ...]; an empty piece means it was not a group title at all
-  return bits.every(b => b.trim()) ? bits : [String(name == null ? "" : name).trim()];
+  if (!bits.every(b => b.trim())) return [t];
+  const out = [bits[0]];
+  for (let k = 1; k < bits.length; k += 2){
+    if (GROUP_RANGE_A.test(out[out.length - 1].trim()) && GROUP_RANGE_B.test(bits[k + 1].trim())) out[out.length - 1] += bits[k] + bits[k + 1];
+    else out.push(bits[k], bits[k + 1]);
+  }
+  return out;
 }
 function sectionGroups(names, label){
   const low = x => foldText(sectionHeading(x)).trim();
@@ -11089,7 +11102,8 @@ function sectionGroups(names, label){
   const rest = (i, lv) => bits[i].slice(lv * 2).map((b, k) => k % 2 ? b : sectionHeading(b)).join("");
   const first = bits.length > 1 ? low(part(0, 0)) : "";
   const all = !!first && bits.every((b, i) => low(part(i, 0)) === first);
-  const from = all && (GROUP_PLAIN.test(first) || first === low(label || "")) ? 1 : 0;
+  const bare = x => x.replace(/\s+(?:menu|list)$/, "");   // "Late Night Menu" is the menu called Late Night
+  const from = all && (GROUP_PLAIN.test(first) || bare(first) === bare(low(label || ""))) ? 1 : 0;
   // runs of two or more neighbours with the same words at a level
   const runs = (lv, a, b) => {
     const out = {};
@@ -11106,9 +11120,9 @@ function sectionGroups(names, label){
     const t = tops[i];
     // alone: its whole name, each part in ordinary capitals ("BEERS & SPIRITS - Beers")
     const whole = sectionHeading(names[i]), plain = b.length > 1 && whole === String(names[i]).trim();
-    if (!t) return { name: from || plain ? rest(i, from) : whole, top:"", sub:"", topKey:-1, subKey:-1, level:from };
+    if (!t) return { at: i, name: from || plain ? rest(i, from) : whole, top:"", sub:"", topKey:-1, subKey:-1, level:from };
     const s = runs(from + 1, t[0], t[1])[i];
-    return { top: sectionHeading(part(i, from)), topKey: t[0], sub: s ? sectionHeading(part(i, from + 1)) : "", subKey: s ? s[0] : -1,
+    return { at: i, top: sectionHeading(part(i, from)), topKey: t[0], sub: s ? sectionHeading(part(i, from + 1)) : "", subKey: s ? s[0] : -1,
       // the print's title can carry dishes of its own, saved as a section with just that name: it is the title then
       own: t[0] > 0 && low(names[t[0] - 1]) === low(part(i, from)),
       name: rest(i, from + (s ? 2 : 1)), level: from + (s ? 2 : 1), topLevel: from };
@@ -11126,13 +11140,17 @@ function groupEnglish(name, en, level, one){
   if (!en || a.length !== b.length) return "";
   return one ? b[level * 2] || "" : b.slice(level * 2).join("");
 }
+// The same words, whatever their capitals: an English line that only repeats the heading is not shown.
+const sameText = (x, y)=> String(x || "").trim().toLowerCase() === String(y || "").trim().toLowerCase();
 /* The title(s) to draw above a section. `g` is sectionGroups' entry, `prev` the entry of the section drawn just before it
    (null for the first), so a search that hides sections still shows the right title. `en(level)` gives the English. */
 function GroupTitles({g, prev, en}){
   if (!g || !g.top) return null;
   const newTop = !prev || prev.topKey !== g.topKey;
-  const showTop = newTop && !(g.own && prev);
+  const showTop = newTop && !(g.own && prev && prev.at === g.topKey - 1);   // a search can hide the section that is the title
   const showSub = g.sub && (newTop || prev.subKey !== g.subKey);
+  // Cognac after the whiskies belongs to Drinks, not to the small label WHISKEY: a thin line says the label has ended.
+  if (!newTop && !g.sub && prev.sub) return <div className="mgroup-end" aria-hidden="true" />;
   if (!showTop && !showSub) return null;
   const line = (w, lv) => { const e = en ? en(lv) : ""; return <React.Fragment>{w}{e && !sameText(e, w) ? <span className="nm-en">{e}</span> : null}</React.Fragment>; };
   return (
@@ -26443,7 +26461,6 @@ function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, di
     ? menu.translation : null;
   const showEn = !!(showEnglish && tr);
   const enFor = (it)=> (tr && tr.item && tr.item[trKey(it.name, it.description)]) || null;
-  const sameText = (x, y)=> String(x || "").trim().toLowerCase() === String(y || "").trim().toLowerCase();
   // The dish whose card is open ("si:ii"), 1.590.0. I had this, your photo,
   // the estimates and web look-alikes all live in the card now.
   const [cardKey, setCardKey] = useState(null);
