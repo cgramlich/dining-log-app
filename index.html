@@ -3131,14 +3131,26 @@ function dietCanList(list){
   const set = new Set((Array.isArray(list) ? list : []).map(t => { const k = dietKey(t); return k === "gluten friendly" ? "gluten-friendly" : k; }));
   return DIET_CAN.filter(k => set.has(k));
 }
-// A net under the scan: the same words left in a dish's own name or description.
-const DIET_OPTION_WORDS = { "gluten-free":"gluten[\\s-]*free|gf", "vegan":"vegan|ve|vg", "vegetarian":"vegetarian|veggie", "dairy-free":"dairy[\\s-]*free|df", "nut-free":"nut[\\s-]*free|nf" };
+// A net under the scan: the same words left in a dish's own name or description. Whole words only, so "Burrito Vegano" is
+// not "vegan" + the O of GFO, and the "ve" of "we've" is nothing (Media). The O belongs to the short codes alone.
+const DIET_OPTION_WORDS = { "gluten-free":["gluten[\\s-]*free", "gf"], "vegan":["vegan", "ve|vg"], "vegetarian":["vegetarian|veggie", ""],
+  "dairy-free":["dairy[\\s-]*free", "df"], "nut-free":["nut[\\s-]*free", "nf"] };
 function dietOptionsIn(text){
-  const t = String(text || ""), out = [];
+  const t = String(text || "").replace(/’/g, "'"), out = [];
+  const START = "(?:^|[^\\p{L}\\p{N}'])", END = "(?![\\p{L}\\p{N}])";
   Object.keys(DIET_OPTION_WORDS).forEach(k => {
-    const w = "(?:" + DIET_OPTION_WORDS[k] + ")";
-    if (new RegExp("\\b" + w + "(?:o\\b|(?:\\s+[a-z]+){0,2}\\s+(?:option|available|avail\\b|on request|upon request|possible))", "i").test(t)
-        || new RegExp("\\b(?:can|may) be (?:made |prepared |served |ordered )?" + w + "\\b", "i").test(t)) out.push(k);
+    const word = DIET_OPTION_WORDS[k][0], code = DIET_OPTION_WORDS[k][1];
+    const w = "(?:" + word + (code ? "|" + code : "") + ")" + END;
+    const tests = [
+      w + "(?:\\s+[\\p{L}-]+){0,2}?\\s+(?:options?|optional|on request|upon request|possible)" + END,
+      // "available" is an option, "available daily" is a timetable
+      w + "(?:\\s+[\\p{L}-]+){0,2}?\\s+avail(?:able)?" + END + "(?!\\s+(?:daily|all day|every|until|till|from|after|before|only|while|weekends?|weekdays?|seasonally|mon|tue|wed|thu|fri|sat|sun))",
+      w + "(?:\\s+[\\p{L}-]+){0,2}?\\s*\\+\\s*\\$?\\d",                                   // "gluten free crust +3"
+      "(?:can|may) be (?:made |prepared |served |ordered |done )?(?:with )?(?:an? )?" + w,
+      "(?:make|made) (?:it|this) " + w, "(?:ask (?:for|about)|sub(?:stitute)?|available(?: as| in)?) (?:an? )?" + w,
+    ];
+    if (code) tests.push("(?:" + code + ")o" + END);                                       // GFO, VEO, VGO, DFO, NFO
+    if (tests.some(r => new RegExp(START + r, "iu").test(t))) out.push(k);
   });
   if (/\bgluten[\s-]*friendly\b/i.test(t)) out.push("gluten-friendly");
   return out;
@@ -3150,12 +3162,12 @@ function dietMarksOf(it){
   return dietList(it && it.marks).filter(k => !against.has(k) && can.indexOf(k) === -1
     && !(k === "gluten-free" && can.indexOf("gluten-friendly") !== -1));
 }
-// "wheat, milk, eggs and tree nuts" -> four words. Never cut inside a word: half an allergen is worse than none.
+// "wheat, milk, eggs and tree nuts" -> four words, whatever the menu puts between them (commas, dots, bars, dashes, lines).
+// Never cut: an entry this can't split stays whole, because a lost allergen is worse than a long line.
 function dietContains(list){
   const out = [];
-  (Array.isArray(list) ? list : []).forEach(x => String(x || "").split(/[,;\/&+]|\band\b/i).forEach(w => {
-    let t = w.replace(/^\s*(?:contains?|contient|contiene)\b:?/i, "").replace(/\s+/g, " ").trim().toLowerCase();
-    if (t.length > 40){ const sp = t.lastIndexOf(" ", 40); t = sp > 0 ? t.slice(0, sp) : t; }
+  (Array.isArray(list) ? list : []).forEach(x => String(x || "").split(/[,;\/&+|()\n\r\u2022\u00b7\u2219\u25cf\u2013\u2014*]|\s-\s|\band\b/i).forEach(w => {
+    const t = w.replace(/^\s*(?:contains?|contient|contiene)\b:?/i, "").replace(/\s+/g, " ").trim().toLowerCase();
     if (t && out.indexOf(t) === -1) out.push(t);
   }));
   return out.slice(0, 30);
@@ -3234,7 +3246,7 @@ const MENU_DIET_RULE =
   "same six values. Look at each item on its own and copy every mark it has. Two marks can share a letter and differ "+
   "only in shape (a solid circled V and an open circled V are two different marks): the key says which is which. A "+
   "lone V with no key means \"vegetarian\", never \"vegan\". A mark means the dish IS that, as it is served: \"GFO\", "+
-  "\"GF available\", \"gluten free option\", \"can be made vegan\" or \"gluten friendly\" is NOT a mark, a tag or a "+
+  "\"GF available\", \"gluten free option\", \"gluten free crust +3\", \"can be made vegan\" or \"gluten friendly\" is NOT a mark, a tag or a "+
   "diet_key entry; it goes in can_be. A "+
   "letter such as N or D is \"nut-free\" or \"dairy-free\" ONLY if the key says free; if the key says the dish "+
   "CONTAINS it, use contains instead. NEVER put something here that is not printed beside the item. Leave the field "+
@@ -9388,15 +9400,19 @@ function menuPageItemKey(it){
 
 /* Are these two rows ONE dish read twice? (1.652.0, Media.) Same name and price is not enough: a menu can print "Street
    Tacos 18" for the pork and again for the mushroom, and joining them put the mushroom's vegan mark on the pork.
-   RULE: the descriptions must agree. On one page nothing is photographed twice, so they must be equal. Across pages one
+   RULE: the descriptions must agree. On one page nothing is photographed twice, so they and the marks must be equal
+   ("Taco 5" and "Taco 5 (v)" with no descriptions are two dishes). Across pages one
    may be empty or a shorter piece of the other, since the edge of a photo cuts lines. Unsure means two rows: a dish
    listed twice is untidy, a mark on the wrong dish can hurt someone. */
 function sameDishRead(a, b, onePage){
   if (menuPageItemKey(a) !== menuPageItemKey(b)) return false;
   const t = x => foldText(String((x && x.description) || "")).replace(/[^a-z0-9]+/g, " ").trim();
   const x = t(a), y = t(b);
+  if (onePage){
+    const facts = d => JSON.stringify([dietList(d && d.marks), dietContains(d && d.contains).sort(), dietCanList(d && d.can_be)]);
+    return x === y && facts(a) === facts(b);
+  }
   if (x === y) return true;
-  if (onePage) return false;
   return !x || !y || (" " + x + " ").indexOf(" " + y + " ") !== -1 || (" " + y + " ").indexOf(" " + x + " ") !== -1;
 }
 // The row in `list` that `it` is a second reading of, or null. Two that could match, with no exact one, is "unsure".
@@ -18536,7 +18552,7 @@ function App({openShare}){
             });
             commit({ menus: Object.assign({}, menus, { [rid]:nextList }) }, ["menus"]);
           }}
-          onSaveItemTags={(si, ii, tags, marks)=>{
+          onSaveItemTags={(si, ii, tags, marks, canBe)=>{
             // Manual dietary tags on a menu item, by section + item index.
             const rid = overlay.restaurantId, mid = overlay.menuId;
             const list = menus[rid] || [];
@@ -18545,7 +18561,7 @@ function App({openShare}){
               const sections = (m.sections || []).map((s, sidx) =>
                 sidx !== si ? s : Object.assign({}, s, {
                   items: s.items.map((it, iidx) =>
-                    iidx !== ii ? it : Object.assign({}, it, { tags:tags }, marks ? { marks:marks } : {})),
+                    iidx !== ii ? it : Object.assign({}, it, { tags:tags }, marks ? { marks:marks } : {}, canBe ? { can_be:canBe } : {})),
                 }));
               return Object.assign({}, m, { sections:sections, last_updated:todayISO() });
             });
@@ -26756,7 +26772,10 @@ function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, di
                             // unless the menu prints vegetarian as well.
                             const gone = tag === "vegan" && marks.indexOf("vegetarian") === -1 ? ["vegan", "vegetarian"] : [tag];
                             const tags = (it.tags || []).filter(t => gone.indexOf(dietKey(t)) === -1).concat(has ? [] : gone);
-                            onSaveItemTags(i, oj, tags, marks);
+                            // Setting a mark by hand answers a "can be made" read of the same diet, so that goes
+                            // (Media R3): left in, it hid the mark just set and the chip never turned on.
+                            const can = dietCanList(it.can_be).filter(k => k !== tag && !(tag === "gluten-free" && k === "gluten-friendly"));
+                            onSaveItemTags(i, oj, tags, marks, has ? undefined : can);
                           }}><DietMark k={tag} />{label}</button>
                       );
                     })}
