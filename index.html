@@ -1477,6 +1477,8 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .dkey span{ display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
     .dkey .dmk{ color:var(--text); }
     .dkey-n{ flex:1 0 100%; margin:2px 0 0; font-size:11.5px; line-height:1.45; }
+    .diet-unsure{ margin-bottom:16px; }
+    .diet-unsure-l{ margin:8px 0 0; padding-left:18px; line-height:1.5; overflow-wrap:anywhere; }
     .dwords{ margin-top:6px; font-size:12.5px; line-height:1.45; color:var(--text-dim); }
     :root[data-look="new"] .mlook-diner .dmks, .pub-mitem-head .dmks{ vertical-align:-3.5px; }   /* capitals sit lower than the serif names */
     .chip.dpick{ display:inline-flex; align-items:center; gap:6px; }
@@ -2943,7 +2945,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.655.0";
+const APP_VERSION   = "1.656.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -3152,7 +3154,8 @@ function dietList(list){
 const DIET_PLANT = /\b(coconut|almond|oat|soya?|rice|cashew|hazelnut|pea|peanut|nut|cocoa|shea)[\s-]+(milk|butter|cream|cheese|yogh?urt)s?\b/gi;
 const DIET_HAS = {
   gluten: /gluten|wheat|barley|\brye\b|spelt|semolina|\bmalt/i,
-  nuts:   /\b(?:pea|tree\s*|hazel|wal|pine\s*|brazil\s*|chest|ground)?nuts?\b|almond|cashew|pecan|pistachio|macadamia|praline|marzipan/i,
+  // Nuts in the five languages the app meets most, because a menu abroad names them in its own words.
+  nuts:   /\b(?:pea|tree\s*|hazel|wal|pine\s*|brazil\s*|chest|ground)?nuts?\b|almond|cashew|pecan|pistac{1,2}h|macadamia|pralin|marzipan|nutella|gianduja|frangipane|\bnuez\b|\bnueces\b|almendra|cacahuete|\bman(?:i\b|í)|avellana|anacard|\bnoci\b|mandorl|nocciol|arachid|\bnoix\b|\bamand|noisette|cajou|\bmandeln?\b|\bnuss\b|n[uü]sse|(?:erd|hasel|wal)n[uü]ss/i,
   dairy:  /milk|dairy|cheese|\bbutter\b|cream|lactose|whey|casein|yogh?urt|\bghee\b/i,
   animal: /\begg|honey|gelatin/i,
   flesh:  /\bmeat|\bbeef|pork|bacon|\bham\b|chicken|poultry|turkey|\bduck\b|\blamb\b|\bveal\b|fish|anchov|crustacean|mollus|shrimp|prawn|\bcrab|lobster|oyster|\bclam|mussel|scallop|squid|octopus|gelatin|\blard\b/i,
@@ -3168,6 +3171,36 @@ function dietAgainst(contains){
   if (DIET_HAS.animal.test(t)) out.add("vegan");
   if (DIET_HAS.flesh.test(t)){ out.add("vegan"); out.add("vegetarian"); }
   return out;
+}
+/* THE DISH'S OWN WORDS WIN TOO (1.656.0; Sugar Mill, 2026-12-13). A real scan marked a salad "nut free" whose own
+   description says "Jerked Cashew". The menu printed no such mark: the scan had filled in what the dishes around it
+   carry. So nut free never shows, and is never guessed, on a dish whose name or description names a nut.
+   NUTS ONLY for a printed mark, on purpose: "Gluten Free Fusilli" names pasta and is still gluten free, and a dairy
+   free "cheese" can be a vegan one. Taking a true mark away there would be our mistake, not a safer one.
+   Set aside first: what the menu says is NOT in it ("no nuts", "nut-free pesto"), and nuts in name only. */
+const DIET_NOT_NUT = new RegExp("\\b(?:\\p{L}*nuts?|almonds?|cashews?|pistachios?|pecans?)[\\s-]*free\\b"
+  + "|\\b(?:free (?:of|from)|without(?: any)?|no|sans|sin|senza|ohne)\\s+(?:(?:tree|added|any|pine)\\s+)?(?:pea)?(?:nuts?|almonds?|cashews?|pecans?|noix|nueces|noci)\\b"
+  + "|\\bwater\\s*chestnuts?\\b|\\bgrape[\\s-]*nuts?\\b|\\bnoix de (?:coco|muscade|saint|st)\\b|\\bnuez moscada\\b|\\bbeurre noisette\\b", "giu");
+// The nut a dish names, as the menu writes it, or "".
+function dietNutWord(it){
+  const t = (String((it && it.name) || "") + " . " + String((it && it.description) || "")).replace(DIET_NOT_NUT, " ");
+  const m = DIET_HAS.nuts.exec(t);
+  if (!m) return "";
+  // The whole word, not the piece that matched ("pistach" -> "pistachios").
+  const tail = /^[\p{L}]*/u.exec(t.slice(m.index + m[0].length));
+  return (m[0] + (tail ? tail[0] : "")).trim().toLowerCase();
+}
+function dietAgainstDish(it){
+  const out = dietAgainst(it && it.contains);
+  if (dietNutWord(it)) out.add("nut-free");
+  return out;
+}
+// A GUESS has to clear a higher bar than a printed mark. "Looks gluten free" stood on sandwiches served on wheat bread
+// and on a salad with croutons (saved menus, 2026-12-13). A dish that says "gluten" itself is left alone.
+const DIET_WHEAT = /\b(?:whole[\s-]?)?wheat\b|\bbarley\b|\bsemolina\b|\bcouscous\b|\bcroutons?\b|\bbrioche\b|\bciabatta\b|\bfocaccia\b|\bsourdough\b|\bpanko\b|\bbaguette\b/i;
+function dietWheatWord(it){
+  const t = String((it && it.name) || "") + " . " + String((it && it.description) || "");
+  return !/gluten|\bgf\b/i.test(t) && DIET_WHEAT.test(t);
 }
 /* "CAN BE MADE" IS NOT "IS" (Media, 1.652.0). GFO, "GF available" and "gluten friendly" say the dish is NOT gluten free as
    it comes. Never a symbol, never a tag: words only (dietWordsOf), and no guess of that diet on that dish. */
@@ -3206,7 +3239,7 @@ function dietOptionsIn(text){
 // The marks to SHOW. Every screen, share and prompt goes through this one, so no path can show a symbol that the
 // dish's own "contains" line or "can be made" line argues with.
 function dietMarksOf(it){
-  const against = dietAgainst(it && it.contains), can = dietCanList(it && it.can_be);
+  const against = dietAgainstDish(it), can = dietCanList(it && it.can_be);
   return dietList(it && it.marks).filter(k => !against.has(k) && can.indexOf(k) === -1
     && !(k === "gluten-free" && can.indexOf("gluten-friendly") !== -1));
 }
@@ -3229,11 +3262,22 @@ function dietCarry(it, short){
   if (o.length) out[short ? "o" : "can_be"] = o;
   return out;
 }
-function dietFromShort(it){ return dietCarry({ marks: it && it.k, contains: it && it.a, can_be: it && it.o }); }
+// With the dish's name and words, so a link sent before 1.656.0 gets the nut check too.
+function dietFromShort(it){ return dietCarry({ name: it && it.n, description: it && it.d, marks: it && it.k, contains: it && it.a, can_be: it && it.o }); }
+// The diets among a dish's tags that may be said at all: its printed marks, and guesses its own words don't argue with.
+function dietTagKeys(it){
+  const marks = dietMarksOf(it), against = dietAgainstDish(it), can = dietCanList(it && it.can_be), wheat = dietWheatWord(it);
+  return dietList(it && it.tags).filter(k => marks.indexOf(k) !== -1 || (!against.has(k) && can.indexOf(k) === -1
+    && !(k === "gluten-free" && (wheat || can.indexOf("gluten-friendly") !== -1))));
+}
+// A dish's tags for every other use (the diet filter, a share, a link, an AI question): the same tags, less any diet
+// dietTagKeys refuses. Menus saved before 1.656.0 still hold the wrong ones, so nothing may read it.tags for a diet.
+function dietTagsOf(it){
+  const ok = dietTagKeys(it), known = DIET_MARKS.map(m => m.k);
+  return (Array.isArray(it && it.tags) ? it.tags : []).filter(t => known.indexOf(dietKey(t)) === -1 || ok.indexOf(dietKey(t)) !== -1);
+}
 function dietGuesses(it){
-  const marks = dietMarksOf(it), against = dietAgainst(it && it.contains), can = dietCanList(it && it.can_be);
-  const tags = dietList(it && it.tags).filter(k => !against.has(k) && can.indexOf(k) === -1
-    && !(k === "gluten-free" && can.indexOf("gluten-friendly") !== -1));
+  const marks = dietMarksOf(it), tags = dietTagKeys(it);
   return tags.filter(k => marks.indexOf(k) === -1
     && !(k === "vegetarian" && (marks.indexOf("vegan") !== -1 || tags.indexOf("vegan") !== -1)));
 }
@@ -3272,12 +3316,12 @@ function cleanDiet(parsed){
   const block = new Set(key);
   each(it => dietCanList(it.can_be).forEach(k => block.add(k === "gluten-friendly" ? "gluten-free" : k)));
   each(it => {
-    const marks = dietMarksOf(it), against = dietAgainst(it.contains);
+    const marks = dietMarksOf(it), against = dietAgainstDish(it), wheat = dietWheatWord(it);
     const tags = marks.slice();
     if (marks.indexOf("vegan") !== -1 && tags.indexOf("vegetarian") === -1) tags.push("vegetarian");
     (Array.isArray(it.tags) ? it.tags : []).forEach(t => {
       const k = dietKey(t);
-      if (!k || tags.indexOf(k) !== -1 || block.has(k) || against.has(k)) return;
+      if (!k || tags.indexOf(k) !== -1 || block.has(k) || against.has(k) || (k === "gluten-free" && wheat)) return;
       tags.push(k);
     });
     it.tags = tags;
@@ -3295,6 +3339,99 @@ const MENU_GROUP_RULE =
   "spell the title the same way each time. A title with no headed sections under it is an ordinary section name. "+
   "A title that stands over the WHOLE menu (the restaurant's name, \"DINNER\", \"WINE LIST\") is not a group title: leave it out. "+
   "Never put a title on a section it does not stand over, and never make one up.\n";
+/* THE SYMBOLS ARE READ TWICE (1.656.0; Sugar Mill, 2026-12-13). Chris's real scan read 95 of the menu's 96 printed
+   symbols right and added three that are not printed, one of them "nut free" on a salad with cashews. Two causes, two
+   fixes:
+   1. The photo was too small. At 1200 px a symbol is 8 to 10 px wide; two test scans at that size made the same two
+      mistakes as his, and at 2000 px two scans had no mistake at all (SCAN_PHOTO_EDGE).
+   2. A scan fills in what the dishes around it carry. So the server reads the same photo again for the symbols alone
+      (SECOND LOOK in main.py), copied as drawn before they are explained, and never told what the first reading said.
+   RULE: a diet mark stays only when BOTH readings have it. What they disagree on is left out and named on the review
+   screen, so the person can look at the menu; it is never settled by picking one. Spicy is a taste, not a promise, so
+   it isn't checked. Menus read from a web page have printed letters, not drawings, and are read once. */
+const SCAN_PHOTO_EDGE = 2000;
+const DIET_CHECK_PROMPT =
+  "You are checking the small diet symbols on a photo of a restaurant menu. People with allergies rely on this, so copy "+
+  "only what you can see. Never fill in a symbol because the dishes around it have one, and never work one out from the "+
+  "ingredients.\n\n"+
+  "First find the menu's key (the legend that explains the symbols) and read what each symbol means.\n"+
+  "Then go through the DISHES below one at a time. For each one, find its line in the photo and look at what is printed "+
+  "right beside it. Copy its symbols from left to right, exactly as they are drawn, before you think about what they mean.\n\n"+
+  "Return ONLY valid JSON, no markdown:\n"+
+  "{\"key\":{\"<symbol>\":\"<meaning>\"},\"items\":[[\"<dish name exactly as listed>\",\"<its symbols from left to right, with a "+
+  "space between them>\"]]}\n"+
+  "- Write a symbol as its letters. If two symbols share a letter and differ only in shape, add the shape: \"V-open\" for a "+
+  "light circle with a dark letter, \"V-solid\" for a dark circle with a light letter. Write a picture as one word: \"chili\".\n"+
+  "- <meaning> is one of: gluten-free, vegan, vegetarian, dairy-free, nut-free, spicy, other. If the key says the dish "+
+  "CONTAINS the thing, or CAN BE MADE that way, it is \"other\".\n"+
+  "- A dish with no symbol gets \"\". If you cannot see a symbol well enough to be sure, write \"?\" in its place.\n"+
+  "- Give every dish in the list, in the same order.\n\n"+
+  "DISHES:";
+function dietCheckName(t){ return foldText(String(t || "")).replace(/[^\p{L}\p{N}]+/gu, " ").trim(); }
+// The second reading -> { dish name: [its diets, once per time the name is on the photo] }, or null when it is no answer.
+function readDietCheck(text){
+  let j;
+  try { j = parseJsonLoose(String(text || "")); } catch(e){ return null; }
+  if (!j || !Array.isArray(j.items)) return null;
+  const known = DIET_MARKS.map(m => m.k), key = {}, out = {};
+  Object.keys((j.key && typeof j.key === "object") ? j.key : {}).forEach(k => { key[k.trim().toLowerCase()] = dietKey(j.key[k]); });
+  j.items.forEach(r => {
+    const n = dietCheckName(Array.isArray(r) ? r[0] : r && r.name), sym = String((Array.isArray(r) ? r[1] : r && r.symbols) || "");
+    if (!n) return;
+    const got = new Set(sym.split(/[\s,]+/).filter(Boolean).map(x => { const k = x.toLowerCase(); return key[k] || dietKey(k); })
+      .filter(k => known.indexOf(k) !== -1));
+    (out[n] = out[n] || []).push(got);
+  });
+  return out;
+}
+/* One photo's reading + its second look -> the reading, with only the marks both agree on. Runs BEFORE pages are merged,
+   because the second look belongs to one photo. Changes `parsed` and returns it:
+     diet_unsure     [{ name, marks }]: what only one of the readings saw
+     diet_unchecked  true when there was no second look to agree with, so every diet mark was left out */
+function applySecondLook(parsed, check){
+  if (!parsed || !Array.isArray(parsed.sections)) return parsed;
+  const items = [];
+  parsed.sections.forEach(s => ((s && s.items) || []).forEach(it => { if (it && String(it.name || "").trim()) items.push(it); }));
+  const promise = it => dietList(it.marks).filter(k => k !== "spicy");
+  if (!items.some(it => promise(it).length)) return parsed;
+  // The menu answers for these diets even where a mark is left out, so the app must not guess them instead (cleanDiet).
+  parsed.diet_key = dietList((Array.isArray(parsed.diet_key) ? parsed.diet_key : []).concat(...items.map(it => dietList(it.marks))));
+  const seen = readDietCheck(check);
+  const count = {}, at = {}, unsure = [];
+  if (!seen) parsed.diet_unchecked = true;
+  items.forEach(it => { const n = dietCheckName(it.name); count[n] = (count[n] || 0) + 1; });
+  items.forEach(it => {
+    const mine = promise(it), n = dietCheckName(it.name), rows = (seen && seen[n]) || [];
+    const i = at[n] = (at[n] === undefined ? 0 : at[n] + 1);
+    // The same name twice on one photo: line them up when both readings count the same, else a mark has to be on them all.
+    const has = k => rows.length === count[n] ? rows[i].has(k) : rows.length > 0 && rows.every(r => r.has(k));
+    // Vegan says vegetarian too, so a menu that draws both loses nothing when one reading writes only the stronger one.
+    const ok = k => has(k) || (k === "vegetarian" && has("vegan"));
+    const keep = mine.filter(ok);
+    const odd = mine.filter(k => !ok(k)).concat(DIET_MARKS.map(m => m.k).filter(k => k !== "spicy" && mine.indexOf(k) === -1 && has(k)
+      && !(k === "vegetarian" && mine.indexOf("vegan") !== -1)));
+    if (seen && odd.length) unsure.push({ name: String(it.name).trim(), marks: dietList(odd) });
+    it.marks = keep.concat(dietList(it.marks).filter(k => k === "spicy"));
+    // A left out mark must not come back as a guess.
+    if (Array.isArray(it.tags)) it.tags = it.tags.filter(t => { const k = dietKey(t); return k === "spicy" || keep.indexOf(k) !== -1
+      || !DIET_MARKS.some(m => m.k === k); });
+  });
+  if (unsure.length) parsed.diet_unsure = unsure;
+  return parsed;
+}
+// What the review screen says about it, from the finished menu: a mark another photo confirmed, or one the dish's own
+// words rule out, is not worth asking about.
+function dietUnsureOf(result){
+  const all = [];
+  ((result && result.sections) || []).forEach(s => ((s && s.items) || []).forEach(it => all.push(it)));
+  const out = {};
+  ((result && result.diet_unsure) || []).forEach(u => {
+    const same = all.filter(it => dietCheckName(it.name) === dietCheckName(u.name));
+    const marks = dietList(u.marks).filter(k => !same.some(it => dietMarksOf(it).indexOf(k) !== -1 || dietAgainstDish(it).has(k)));
+    if (same.length && marks.length) out[u.name] = dietList((out[u.name] || []).concat(marks));
+  });
+  return Object.keys(out).map(n => ({ name: n, marks: out[n] }));
+}
 // The same words for photos and for web pages, so both read a key the same way.
 const MENU_DIET_RULE =
   "- diet_key: the diets that THIS menu's printed key or legend explains, from \"gluten-free\",\"vegan\","+
@@ -3324,7 +3461,8 @@ function sanitizeMenuForShare(sections){
       const out = { name: (it && it.name) || "" };
       if (it && it.description) out.description = it.description;
       if (it && it.price) out.price = it.price;
-      if (it && Array.isArray(it.tags) && it.tags.length) out.tags = it.tags.slice();
+      const tg = dietTagsOf(it);
+      if (tg.length) out.tags = tg;
       Object.assign(out, dietCarry(it));   // 1.652.0: what the menu printed
       if (it && it.calories != null) out.calories = it.calories;
       return out;
@@ -4398,8 +4536,10 @@ won't show, so it is a guide, not a guarantee.
 **Diet and allergy marks.** When a restaurant marks its dishes, MenuCaptain shows the
 same kind of symbols beside each name: **G** gluten free, an open **V** vegan, a solid
 **V** vegetarian, **D** dairy free, **N** nut free and a chili for spicy. A key at the top
-of the menu says what each one means. A symbol is a mark the scan read on the menu, or one
-set by hand in **Edit dishes**. If the menu says a dish contains something, you see it in
+of the of the menu says what each one means. A symbol is a mark the scan read on the menu, or one
+set by hand in **Edit dishes**. A scan reads these small symbols twice and keeps only what both
+readings agree on. Any they don't agree on are listed on the review screen, so you can check them
+on the menu while it is still in your hand. Nut free never shows on a dish that names a nut. If the menu says a dish contains something, you see it in
 words, like "Contains nuts". If the menu says a dish can be changed, you see "Can be made
 gluten free, ask your server". When a menu has no marks, the app may say "Looks gluten
 free, ask your server". That is its best read of the description, not a promise. Menus you
@@ -7041,7 +7181,7 @@ function buildListPayload(title, selected, visits, menusObj){
             const x = { n: (it && it.name) || "" };
             if (it && it.description) x.d = it.description;
             if (it && it.price)       x.p = it.price;
-            if (it && it.tags && it.tags.length) x.t = it.tags.slice(0, 8);
+            const tg = dietTagsOf(it); if (tg.length) x.t = tg.slice(0, 8);
             Object.assign(x, dietCarry(it, true));   // 1.652.0
             return x;
           }),
@@ -7068,7 +7208,7 @@ function buildMenuPayload(restaurant, menu){
       const o = { n: (it && it.name) || "" };
       if (it && it.description) o.d = it.description;
       if (it && it.price)       o.p = it.price;
-      if (it && it.tags && it.tags.length) o.t = it.tags.slice(0, 8);
+      const tg = dietTagsOf(it); if (tg.length) o.t = tg.slice(0, 8);
       Object.assign(o, dietCarry(it, true));   // 1.652.0: printed marks
       if (it && it.sig) o.g = 1;   // signature: one key, on every item of every share
       return o;
@@ -7341,7 +7481,7 @@ function buildVisitPayload(visit, restaurant, menuList, photoUrls, heroUrl, note
       const x = { n: (it && it.name) || "" };
       if (it && it.description) x.d = it.description;
       if (it && it.price)       x.p = it.price;
-      if (it && it.tags && it.tags.length) x.t = it.tags.slice(0, 8);
+      const tg = dietTagsOf(it); if (tg.length) x.t = tg.slice(0, 8);
       Object.assign(x, dietCarry(it, true));   // 1.652.0
       return x;
     }),
@@ -9511,6 +9651,8 @@ function mergeMenuPages(pages){
     if (lk) out.look = lk;
     // The key is often on one page only, so what any page explains counts for them all (1.652.0).
     if (Array.isArray(pg.diet_key)) out.diet_key = (out.diet_key || []).concat(pg.diet_key);
+    if (Array.isArray(pg.diet_unsure)) out.diet_unsure = (out.diet_unsure || []).concat(pg.diet_unsure);   // 1.656.0
+    if (pg.diet_unchecked) out.diet_unchecked = true;
     const here = new Set();   // rows this page added
     (pg.sections || []).forEach((sec, si) => {
       const nm = String((sec && sec.name) || "").trim();
@@ -9628,7 +9770,7 @@ async function digitizeMenuByPage(cfg, dataUrls){
   const res = await fetch(apiBase(cfg) + "/api/ai/scan-pages", {
     method:"POST",
     headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
-    body:JSON.stringify({ max_tokens:32000, pages:pages }),
+    body:JSON.stringify({ max_tokens:32000, pages:pages, check_prompt:DIET_CHECK_PROMPT }),
   });
   if (!res.ok) throw new Error("server answered " + res.status);
   return scanPagesToMenu(await res.json(), dataUrls.length);
@@ -9648,7 +9790,7 @@ function scanPagesToMenu(json, n){
     const text = (pg.content || []).filter(b => b.type === "text").map(b => b.text).join("\n");
     const parsed = parseJsonLoose(text);
     if (!Array.isArray(parsed.sections)) throw new Error("page " + (i + 1) + " had no sections");
-    return parsed;
+    return applySecondLook(parsed, pg.check);
   });
   if (menuPagesDisagreeOnLanguage(raws)) throw new Error("the pages are in different languages");
   // Each photo's own reading, kept beside the merged menu (1.566.0) so the
@@ -9817,6 +9959,7 @@ async function digitizeMenu(cfg, dataUrls){
         model:VISION_MODEL,       // advisory fallback for older backends
         max_tokens:32000,
         messages:[{ role:"user", content:content }],
+        check_prompt:DIET_CHECK_PROMPT,   // 1.656.0: the symbols are read twice
       }),
     });
   } catch(err){
@@ -9865,7 +10008,7 @@ function scanSingleToMenu(json){
     throw new Error("The digitized menu came back incomplete or malformed. " +
                     "Try again, or scan fewer pages at once.");
   }
-  return finishDigitizedMenu(parsed);
+  return finishDigitizedMenu(applySecondLook(parsed, json.check));
 }
 
 /* ---- Background scans (app 1.523.0, server 0.139.0) ----------------------
@@ -9897,11 +10040,11 @@ function buildScanJobBody(dataUrls, extra){
   const one = menuScanPrompt(false);
   if (dataUrls.length >= 2 && dataUrls.length <= SCAN_PAGES_MAX){
     const perPage = menuScanPrompt(true);
-    return Object.assign({ kind:"pages", max_tokens:32000, single_prompt:one,
+    return Object.assign({ kind:"pages", max_tokens:32000, single_prompt:one, check_prompt:DIET_CHECK_PROMPT,
       pages: dataUrls.map(u => ({ messages:[{ role:"user", content:[ img(u), { type:"text", text:perPage } ] }] })) },
       extra || {});
   }
-  return Object.assign({ kind:"single", max_tokens:32000,
+  return Object.assign({ kind:"single", max_tokens:32000, check_prompt:DIET_CHECK_PROMPT,
     messages:[{ role:"user", content: dataUrls.map(img).concat([{ type:"text", text:one }]) }] }, extra || {});
 }
 
@@ -11222,7 +11365,7 @@ function menuToText(menu){
       else if (it.paid && it.paid.amount) line += " ($" + Number(it.paid.amount).toFixed(2) + ")";
       if (it.description) line += ": " + it.description;
       // 1.652.0: printed marks are the restaurant's word; the rest is a guess and is called one.
-      const mk = dietMarksOf(it), gs = (it.tags || []).filter(t => mk.indexOf(dietKey(t)) === -1), cb = dietCanList(it.can_be);
+      const mk = dietMarksOf(it), gs = dietTagsOf(it).filter(t => mk.indexOf(dietKey(t)) === -1), cb = dietCanList(it.can_be);
       if (mk.length) line += " [marked on the menu: " + mk.join(", ") + "]";
       if (it.contains && it.contains.length) line += " [menu says it contains: " + it.contains.join(", ") + "]";
       if (cb.length) line += " [NOT as served, menu says it can be or is friendly: " + cb.join(", ") + "]";
@@ -13355,7 +13498,7 @@ async function estimateNutrition(cfg, file){
 // caller. Returns normalized nutrition WITHOUT source/estimated_at.
 async function estimateItemNutrition(cfg, restaurantName, item){
   const desc = item.description ? (" - " + item.description) : "";
-  const tags = (item.tags && item.tags.length) ? (" (" + item.tags.join(", ") + ")") : "";
+  const tl = dietTagsOf(item), tags = tl.length ? (" (" + tl.join(", ") + ")") : "";
   const prompt =
     "Estimate the nutrition of a single restaurant menu item, for someone's "+
     "curiosity and memory - not dieting, so be realistic and non-judgmental.\n\n"+
@@ -13556,7 +13699,32 @@ function DietKey({ sections }){
   return (
     <div className="dkey" role="note" aria-label="What the marks on this menu mean">
       {show.map(m => <span key={m.k}><DietMark k={m.k} />{m.label}</span>)}
-      <p className="dkey-n">Read from the menu's own marks. A scan can miss one, so always tell your server about an allergy.</p>
+      <p className="dkey-n">Read from the menu's own marks. A scan can get one wrong, so always tell your server about an allergy.</p>
+    </div>
+  );
+}
+
+// On the review screen after a scan: the diet symbols the two readings disagreed on (applySecondLook). Names the dish
+// and the symbol, because the person still has the menu in their hand and can settle it at a glance.
+function DietUnsure({ result }){
+  const list = dietUnsureOf(result), none = !!(result && result.diet_unchecked);
+  if (!list.length && !none) return null;
+  const word = k => DIET_MARKS.find(m => m.k === k).word;
+  return (
+    <div className="card diet-unsure" role="note">
+      <div className="small" style={{fontWeight:600}}>{list.length ? "Check these symbols on the menu" : "Diet symbols left out"}</div>
+      {none ? <div className="small muted" style={{marginTop:4}}>
+        We couldn't double check the diet symbols on {list.length ? "one of the photos" : "this menu"}, so we left them out. Scan it again, or add them in Edit dishes after you save.</div> : null}
+      {list.length ? (
+        <>
+          <div className="small muted" style={{marginTop:4}}>
+            We read the diet symbols twice, and the two readings didn't match here. We left these out. If the menu shows them, add them in Edit dishes after you save.</div>
+          <ul className="small diet-unsure-l">
+            {list.slice(0, 8).map(u => <li key={u.name}><strong>{u.name}</strong>: {u.marks.map(word).join(", ")}</li>)}
+            {list.length > 8 ? <li>{"and " + (list.length - 8) + " more " + (list.length - 8 === 1 ? "dish" : "dishes")}</li> : null}
+          </ul>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -22812,7 +22980,7 @@ function RestaurantDetail({restaurant, menus, visits, cfg, onClose, onLogVisit,
   // for both the chip counts and the filtered view.
   const dietLabelsOf = (it) => {
     const set = new Set();
-    (it.tags || []).forEach(t => { const L = DIET_LABELS[normTag(t)]; if (L) set.add(L); });
+    dietTagsOf(it).forEach(t => { const L = DIET_LABELS[normTag(t)]; if (L) set.add(L); });
     if (set.has("Vegan")) set.add("Vegetarian");
     return set;
   };
@@ -26982,10 +27150,10 @@ function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, di
                     {DIET_MARKS.map(({ k:tag, label })=>{
                       const has = dietMarksOf(it).indexOf(tag) !== -1;
                       // The menu's own "contains" line says otherwise, so this mark can't be set (contains wins).
-                      const no = dietAgainst(it.contains).has(tag);
+                      const no = dietAgainstDish(it).has(tag), nut = tag === "nut-free" ? dietNutWord(it) : "";
                       return (
                         <button key={tag} className={"chip pick dpick" + (has ? " on" : "")} aria-pressed={has} disabled={no}
-                          title={no ? "The menu says this contains " + dietContains(it.contains).join(", ") : undefined}
+                          title={!no ? undefined : nut ? "This dish names " + nut : "The menu says this contains " + dietContains(it.contains).join(", ")}
                           onClick={()=>{
                             const marks = has ? dietMarksOf(it).filter(k => k !== tag) : dietList(dietMarksOf(it).concat([tag]));
                             // Vegan carries vegetarian in the tags (for the filter), so the two go on and off together,
@@ -27006,6 +27174,7 @@ function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, di
                         onSaveItemTags(i, oj, (it.tags || []).filter(t => gone.indexOf(dietKey(t)) === -1), dietMarksOf(it));
                       }}>{"Remove \u201clooks " + dietGuesses(it).map(k => DIET_MARKS.find(m => m.k === k).word).join(", ") + "\u201d"}</button>
                     ) : null}
+                    {dietNutWord(it) ? <div className="tiny faint" style={{flexBasis:"100%"}}>{"Nut free can't be set here, because this dish names " + dietNutWord(it) + "."}</div> : null}
                   </div>
                 )}
                 {it.nutrition && !editTags ? <div className="mitem-nut" style={{marginTop:6}}><NutriLine n={it.nutrition} /></div> : null}
@@ -36090,7 +36259,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
       // state - users see thumbnails populate one by one instead of all at the
       // end. This is the most visible part of the iOS post-conversion delay.
       for (let i=0; i<files.length; i++){
-        const blob = await resizeImageToBlob(files[i], 1200, 0.82);
+        const blob = await resizeImageToBlob(files[i], SCAN_PHOTO_EDGE, 0.82);
         const url  = await blobToDataUrl(blob);
         setDataUrls(d => d.concat([url]));
         setPreviews(p => p.concat([url]));
@@ -37084,6 +37253,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
                 ? "No dishes on this page, but it tells the restaurant's story. Choose the place and save, and it goes into In their words."
                 : "Review the digitized menu, choose which restaurant it belongs to, then name it."}
             </div>
+            <DietUnsure result={result} />
 
             <label className="fld"><span className="lbl">Save menu to</span>
               <select className="input" value={restId}
@@ -38072,7 +38242,7 @@ function PublishedVisit({data, onSaved, onLogVisit, replySlot, senderId, autoLog
                         </div>
                         {it.p && isWidePrice(it.p) ? <div className="iprl">{it.p}</div> : null}
                         {it.d ? <div className="idesc">{it.d}</div> : null}
-                        <DietWords it={Object.assign({ tags:it.t }, dietFromShort(it))} />
+                        <DietWords it={Object.assign({ name:it.n, description:it.d, tags:it.t }, dietFromShort(it))} />
                       </div>
                     </div>
                   ))}
@@ -43982,7 +44152,7 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
                         </div>
                       ) : null}
                       {it.d ? <div className="idesc">{it.d}</div> : null}
-                      <DietWords it={Object.assign({ tags:it.t }, dietFromShort(it))} />
+                      <DietWords it={Object.assign({ name:it.n, description:it.d, tags:it.t }, dietFromShort(it))} />
                     </div>
                   </div>
                 );
@@ -44001,7 +44171,7 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
                     </div>
                     {it.p && isWidePrice(it.p) ? <div className="iprl">{it.p}</div> : null}
                     {it.d ? <div className="idesc">{it.d}</div> : null}
-                    <DietWords it={Object.assign({ tags:it.t }, dietFromShort(it))} />
+                    <DietWords it={Object.assign({ name:it.n, description:it.d, tags:it.t }, dietFromShort(it))} />
                   </div>
                 </div>
                 {on && (
