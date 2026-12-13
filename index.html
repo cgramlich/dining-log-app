@@ -1442,12 +1442,13 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .dkey{ display:flex; flex-wrap:wrap; gap:8px 14px; padding:16px 0 12px; font-size:12.5px; line-height:17px; color:var(--text-dim); }
     .dkey span{ display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
     .dkey .dmk{ color:var(--text); }
+    .dkey-n{ flex:1 0 100%; margin:2px 0 0; font-size:11.5px; line-height:1.45; }
     .dwords{ margin-top:6px; font-size:12.5px; line-height:1.45; color:var(--text-dim); }
     :root[data-look="new"] .mlook-diner .dmks, .pub-mitem-head .dmks{ vertical-align:-3.5px; }   /* capitals sit lower than the serif names */
     .chip.dpick{ display:inline-flex; align-items:center; gap:6px; }
     :root[data-look="new"] .mlook-chalkboard .dkey, :root[data-look="new"] .mlook-chalkboard .dwords{ color:var(--chalk-dim); }
     :root[data-look="new"] .mlook-chalkboard .dkey .dmk{ color:var(--chalk); }
-    :root[data-look="new"] .mlook-trattoria .dkey{ justify-content:center; }
+    :root[data-look="new"] .mlook-trattoria .dkey{ justify-content:center; text-align:center; }
     .chip.tag{background:rgba(154,168,119,0.12); border-color:rgba(154,168,119,0.3); color:#bcc79c; font-size:11px; padding:2px 8px;}
     .chip.pick{cursor:pointer;}
     .chip.pick:active{transform:scale(0.94);}
@@ -3100,18 +3101,93 @@ function dietList(list){
   return DIET_MARKS.map(m => m.k).filter(k => set.has(k));
 }
 // What the app worked out: tags that are not printed marks. Vegan says vegetarian, so it isn't said twice.
+/* CONTAINS WINS (Media, 1.652.0). A menu read as "nut free" AND "contains peanuts" is a misread or a misprint, and the
+   app must not show both. The printed allergen is the safer fact, so it takes the opposite mark and tag away.
+   Plant "milks" and nut butters are set aside first: coconut milk is not milk. */
+const DIET_PLANT = /\b(coconut|almond|oat|soya?|rice|cashew|hazelnut|pea|peanut|nut|cocoa|shea)[\s-]+(milk|butter|cream|cheese|yogh?urt)s?\b/gi;
+const DIET_HAS = {
+  gluten: /gluten|wheat|barley|\brye\b|spelt|semolina|\bmalt/i,
+  nuts:   /\b(?:pea|tree\s*|hazel|wal|pine\s*|brazil\s*|chest|ground)?nuts?\b|almond|cashew|pecan|pistachio|macadamia|praline|marzipan/i,
+  dairy:  /milk|dairy|cheese|\bbutter\b|cream|lactose|whey|casein|yogh?urt|\bghee\b/i,
+  animal: /\begg|honey|gelatin/i,
+  flesh:  /\bmeat|\bbeef|pork|bacon|\bham\b|chicken|poultry|turkey|\bduck\b|\blamb\b|\bveal\b|fish|anchov|crustacean|mollus|shrimp|prawn|\bcrab|lobster|oyster|\bclam|mussel|scallop|squid|octopus|gelatin|\blard\b/i,
+};
+function dietAgainst(contains){
+  const raw = (Array.isArray(contains) ? contains : []).join(" | ");
+  const out = new Set();
+  if (!raw.trim()) return out;
+  const t = raw.replace(DIET_PLANT, "$1");
+  if (DIET_HAS.gluten.test(t)) out.add("gluten-free");
+  if (DIET_HAS.nuts.test(t)) out.add("nut-free");
+  if (DIET_HAS.dairy.test(t)){ out.add("dairy-free"); out.add("vegan"); }
+  if (DIET_HAS.animal.test(t)) out.add("vegan");
+  if (DIET_HAS.flesh.test(t)){ out.add("vegan"); out.add("vegetarian"); }
+  return out;
+}
+/* "CAN BE MADE" IS NOT "IS" (Media, 1.652.0). GFO, "GF available" and "gluten friendly" say the dish is NOT gluten free as
+   it comes. Never a symbol, never a tag: words only (dietWordsOf), and no guess of that diet on that dish. */
+const DIET_CAN = ["gluten-free", "vegan", "vegetarian", "dairy-free", "nut-free", "gluten-friendly"];
+function dietCanList(list){
+  const set = new Set((Array.isArray(list) ? list : []).map(t => { const k = dietKey(t); return k === "gluten friendly" ? "gluten-friendly" : k; }));
+  return DIET_CAN.filter(k => set.has(k));
+}
+// A net under the scan: the same words left in a dish's own name or description.
+const DIET_OPTION_WORDS = { "gluten-free":"gluten[\\s-]*free|gf", "vegan":"vegan|ve|vg", "vegetarian":"vegetarian|veggie", "dairy-free":"dairy[\\s-]*free|df", "nut-free":"nut[\\s-]*free|nf" };
+function dietOptionsIn(text){
+  const t = String(text || ""), out = [];
+  Object.keys(DIET_OPTION_WORDS).forEach(k => {
+    const w = "(?:" + DIET_OPTION_WORDS[k] + ")";
+    if (new RegExp("\\b" + w + "(?:o\\b|(?:\\s+[a-z]+){0,2}\\s+(?:option|available|avail\\b|on request|upon request|possible))", "i").test(t)
+        || new RegExp("\\b(?:can|may) be (?:made |prepared |served |ordered )?" + w + "\\b", "i").test(t)) out.push(k);
+  });
+  if (/\bgluten[\s-]*friendly\b/i.test(t)) out.push("gluten-friendly");
+  return out;
+}
+// The marks to SHOW. Every screen, share and prompt goes through this one, so no path can show a symbol that the
+// dish's own "contains" line or "can be made" line argues with.
+function dietMarksOf(it){
+  const against = dietAgainst(it && it.contains), can = dietCanList(it && it.can_be);
+  return dietList(it && it.marks).filter(k => !against.has(k) && can.indexOf(k) === -1
+    && !(k === "gluten-free" && can.indexOf("gluten-friendly") !== -1));
+}
+// "wheat, milk, eggs and tree nuts" -> four words. Never cut inside a word: half an allergen is worse than none.
+function dietContains(list){
+  const out = [];
+  (Array.isArray(list) ? list : []).forEach(x => String(x || "").split(/[,;\/&+]|\band\b/i).forEach(w => {
+    let t = w.replace(/^\s*(?:contains?|contient|contiene)\b:?/i, "").replace(/\s+/g, " ").trim().toLowerCase();
+    if (t.length > 40){ const sp = t.lastIndexOf(" ", 40); t = sp > 0 ? t.slice(0, sp) : t; }
+    if (t && out.indexOf(t) === -1) out.push(t);
+  }));
+  return out.slice(0, 30);
+}
+// The diet facts of one dish, for anything that copies a dish: a share, a group order, a save. `short` is the link
+// form: k = marks, a = contains, o = can be made.
+function dietCarry(it, short){
+  const m = dietMarksOf(it), c = dietContains(it && it.contains), o = dietCanList(it && it.can_be), out = {};
+  if (m.length) out[short ? "k" : "marks"] = m;
+  if (c.length) out[short ? "a" : "contains"] = c;
+  if (o.length) out[short ? "o" : "can_be"] = o;
+  return out;
+}
+function dietFromShort(it){ return dietCarry({ marks: it && it.k, contains: it && it.a, can_be: it && it.o }); }
 function dietGuesses(it){
-  const marks = dietList(it && it.marks);
-  const tags = dietList(it && it.tags);
+  const marks = dietMarksOf(it), against = dietAgainst(it && it.contains), can = dietCanList(it && it.can_be);
+  const tags = dietList(it && it.tags).filter(k => !against.has(k) && can.indexOf(k) === -1
+    && !(k === "gluten-free" && can.indexOf("gluten-friendly") !== -1));
   return tags.filter(k => marks.indexOf(k) === -1
     && !(k === "vegetarian" && (marks.indexOf("vegan") !== -1 || tags.indexOf("vegan") !== -1)));
 }
 function dietWordsOf(it){
   const out = [];
-  const contains = ((it && it.contains) || []).map(x => String(x || "").trim()).filter(Boolean);
-  if (contains.length) out.push("Contains " + contains.join(", "));
+  const contains = dietContains(it && it.contains);
+  const list = (a, w) => a.length === 1 ? a[0] : a.slice(0, -1).join(", ") + " " + w + " " + a[a.length - 1];
+  if (contains.length) out.push("Contains " + list(contains, "and"));
+  const can = dietCanList(it && it.can_be);
+  const canBe = can.filter(k => k !== "gluten-friendly").map(k => DIET_MARKS.find(m => m.k === k).word);
+  if (canBe.length) out.push("Can be made " + list(canBe, "or") + ", ask your server");
+  if (can.indexOf("gluten-friendly") !== -1) out.push("The menu says gluten friendly, ask your server");
   const g = dietGuesses(it).map(k => DIET_MARKS.find(m => m.k === k).word);
-  if (g.length) out.push("Looks " + (g.length === 1 ? g[0] : g.slice(0, -1).join(", ") + " and " + g[g.length - 1]) + ", ask your server");
+  if (g.length) out.push("Looks " + list(g, "and") + ", ask your server");
   // Anything else on the dish (raw, halal, kosher, pescatarian) keeps its own word, as before.
   const known = DIET_MARKS.map(m => m.k);
   const rest = ((it && it.tags) || []).map(t => String(t || "").trim()).filter(t => t && known.indexOf(dietKey(t)) === -1);
@@ -3125,21 +3201,27 @@ function cleanDiet(parsed){
   if (!parsed || !Array.isArray(parsed.sections)) return parsed;
   const key = new Set(dietList(parsed.diet_key));
   const each = fn => parsed.sections.forEach(s => ((s && s.items) || []).forEach(fn));
-  each(it => { dietList(it.marks).forEach(k => key.add(k)); });
+  // Options found in the dish's own words, then anything the menu marks (or offers) counts as a diet it answers for.
   each(it => {
-    const marks = dietList(it.marks);
+    const can = dietCanList((Array.isArray(it.can_be) ? it.can_be : []).concat(dietOptionsIn((it.name || "") + " . " + (it.description || ""))));
+    if (can.length) it.can_be = can; else delete it.can_be;
+    const c = dietContains(it.contains);
+    if (c.length) it.contains = c; else delete it.contains;
+    dietList(it.marks).forEach(k => key.add(k));
+  });
+  const block = new Set(key);
+  each(it => dietCanList(it.can_be).forEach(k => block.add(k === "gluten-friendly" ? "gluten-free" : k)));
+  each(it => {
+    const marks = dietMarksOf(it), against = dietAgainst(it.contains);
     const tags = marks.slice();
     if (marks.indexOf("vegan") !== -1 && tags.indexOf("vegetarian") === -1) tags.push("vegetarian");
     (Array.isArray(it.tags) ? it.tags : []).forEach(t => {
       const k = dietKey(t);
-      if (!k || tags.indexOf(k) !== -1 || key.has(k)) return;
+      if (!k || tags.indexOf(k) !== -1 || block.has(k) || against.has(k)) return;
       tags.push(k);
     });
     it.tags = tags;
     if (marks.length) it.marks = marks; else delete it.marks;
-    const c = Array.from(new Set((Array.isArray(it.contains) ? it.contains : [])
-      .map(x => String(x || "").trim().toLowerCase().slice(0, 24)).filter(Boolean))).slice(0, 14);
-    if (c.length) it.contains = c; else delete it.contains;
   });
   if (key.size) parsed.diet_key = DIET_MARKS.map(m => m.k).filter(k => key.has(k)); else delete parsed.diet_key;
   return parsed;
@@ -3151,11 +3233,17 @@ const MENU_DIET_RULE =
   "- marks: ONLY the diet symbols, letters or icons PRINTED beside THIS item, read with the menu's own key, from the "+
   "same six values. Look at each item on its own and copy every mark it has. Two marks can share a letter and differ "+
   "only in shape (a solid circled V and an open circled V are two different marks): the key says which is which. A "+
+  "lone V with no key means \"vegetarian\", never \"vegan\". A mark means the dish IS that, as it is served: \"GFO\", "+
+  "\"GF available\", \"gluten free option\", \"can be made vegan\" or \"gluten friendly\" is NOT a mark, a tag or a "+
+  "diet_key entry; it goes in can_be. A "+
   "letter such as N or D is \"nut-free\" or \"dairy-free\" ONLY if the key says free; if the key says the dish "+
   "CONTAINS it, use contains instead. NEVER put something here that is not printed beside the item. Leave the field "+
   "out when the item has no mark.\n"+
+  "- can_be: ONLY when the menu PRINTS that this item can be made or ordered that way, or is \"friendly\" (\"GFO\", \"GF "+
+  "available\", \"vegan option\", \"can be made dairy free\", \"gluten friendly\", or a symbol its key explains like that): "+
+  "from \"gluten-free\",\"vegan\",\"vegetarian\",\"dairy-free\",\"nut-free\",\"gluten-friendly\". Leave it out otherwise.\n"+
   "- contains: allergens the menu prints as IN this item (a number, letter or icon its key lists as an allergen, or the "+
-  "words \"contains nuts\"), as plain English words such as \"nuts\", \"milk\", \"shellfish\". Not from a "+
+  "words \"contains nuts\"), ONE allergen per entry, as plain English words such as \"nuts\", \"milk\", \"shellfish\". Not from a "+
   "general notice about the kitchen, and never from your own reading of the ingredients. Leave it out when there is none.\n";
 // Strip a menu to PUBLIC fields before sharing: keep name/description/price/tags/
 // calories; drop anything derived from the user (paid prices, the user's nutrition
@@ -3168,8 +3256,7 @@ function sanitizeMenuForShare(sections){
       if (it && it.description) out.description = it.description;
       if (it && it.price) out.price = it.price;
       if (it && Array.isArray(it.tags) && it.tags.length) out.tags = it.tags.slice();
-      if (dietList(it && it.marks).length) out.marks = dietList(it.marks);   // 1.652.0: what the menu printed
-      if (it && Array.isArray(it.contains) && it.contains.length) out.contains = it.contains.slice();
+      Object.assign(out, dietCarry(it));   // 1.652.0: what the menu printed
       if (it && it.calories != null) out.calories = it.calories;
       return out;
     }),
@@ -4241,12 +4328,14 @@ won't show, so it is a guide, not a guarantee.
 **Diet and allergy marks.** When a restaurant marks its dishes, MenuCaptain shows the
 same kind of symbols beside each name: **G** gluten free, an open **V** vegan, a solid
 **V** vegetarian, **D** dairy free, **N** nut free and a chili for spicy. A key at the top
-of the menu says what each one means. A symbol always means the restaurant printed it.
-If the menu says a dish contains something, you see it in words, like "Contains nuts".
-When a menu has no marks, the app may say "Looks gluten free, ask your server". That is
-its best read of the description, not a promise, so always tell your server about an
-allergy. Menus you scanned before December 2026 show the "Looks" words until you scan
+of the menu says what each one means. A symbol is a mark the scan read on the menu, or one
+set by hand in **Edit dishes**. If the menu says a dish contains something, you see it in
+words, like "Contains nuts". If the menu says a dish can be changed, you see "Can be made
+gluten free, ask your server". When a menu has no marks, the app may say "Looks gluten
+free, ask your server". That is its best read of the description, not a promise. Menus you
+scanned before December 2026 show the "Looks" words until you scan
 them again, or open the menu, tap **Edit dishes** and set the marks the menu prints.
+Symbols or words, always tell your server about an allergy.
 
 **Menus in another language.** A menu is kept exactly as the restaurant
 printed it. On a menu in Spanish, French or another language, tap **Show
@@ -6877,8 +6966,7 @@ function buildListPayload(title, selected, visits, menusObj){
             if (it && it.description) x.d = it.description;
             if (it && it.price)       x.p = it.price;
             if (it && it.tags && it.tags.length) x.t = it.tags.slice(0, 8);
-            if (dietList(it && it.marks).length) x.k = dietList(it.marks);   // 1.652.0
-            if (it && it.contains && it.contains.length) x.a = it.contains.slice();
+            Object.assign(x, dietCarry(it, true));   // 1.652.0
             return x;
           }),
         }))).filter(s => s.i.length);
@@ -6896,7 +6984,7 @@ function buildListPayload(title, selected, visits, menusObj){
    omitted - a shared menu is the restaurant's menu only, never the owner's
    private per-dish calorie estimates. Shape:
      { k:"m", v:1, r:<restaurant>, c:<city?>, l:<menu label?>,
-       s:[ { n:<section>, i:[ { n:<dish>, d:<desc?>, p:<price?>, t:[tags?], k:[printed marks?], a:[contains?] } ] } ] } */
+       s:[ { n:<section>, i:[ { n:<dish>, d:<desc?>, p:<price?>, t:[tags?], k:[printed marks?], a:[contains?], o:[can be made?] } ] } ] } */
 function buildMenuPayload(restaurant, menu){
   const sections = ((menu && menu.sections) || []).map(s => ({
     n: (s && s.name) || "",
@@ -6905,8 +6993,7 @@ function buildMenuPayload(restaurant, menu){
       if (it && it.description) o.d = it.description;
       if (it && it.price)       o.p = it.price;
       if (it && it.tags && it.tags.length) o.t = it.tags.slice(0, 8);
-      if (dietList(it && it.marks).length) o.k = dietList(it.marks);   // 1.652.0: printed marks
-      if (it && it.contains && it.contains.length) o.a = it.contains.slice();
+      Object.assign(o, dietCarry(it, true));   // 1.652.0: printed marks
       if (it && it.sig) o.g = 1;   // signature: one key, on every item of every share
       return o;
     }),
@@ -7179,8 +7266,7 @@ function buildVisitPayload(visit, restaurant, menuList, photoUrls, heroUrl, note
       if (it && it.description) x.d = it.description;
       if (it && it.price)       x.p = it.price;
       if (it && it.tags && it.tags.length) x.t = it.tags.slice(0, 8);
-      if (dietList(it && it.marks).length) x.k = dietList(it.marks);   // 1.652.0
-      if (it && it.contains && it.contains.length) x.a = it.contains.slice();
+      Object.assign(x, dietCarry(it, true));   // 1.652.0
       return x;
     }),
   }))).filter(s => s.i.length);
@@ -9203,7 +9289,7 @@ function menuScanPrompt(onePage){
     "compact so it is not truncated. Schema:\n"+
     '{'+(onePage ? '"lang": string or null, ' : '')+'"restaurant_name": string or null, "house_story": string or null, '+
     '"look": {"style": string, "confidence": number, "reason": string}, "diet_key":[string], "sections":[{"name":string,'+
-    '"items":[{"name":string,"description":string,"price":string,"marks":[string],"contains":[string],'+
+    '"items":[{"name":string,"description":string,"price":string,"marks":[string],"can_be":[string],"contains":[string],'+
     '"tags":[string],"notes":string,"calories":number or null,"includes":INCLUDES or null}],'+
     '"includes":INCLUDES or null}]}\n'+
     'where INCLUDES is {"sides":number,"drink":boolean,"text":string,"from":string or null,'+
@@ -9300,6 +9386,34 @@ function menuPageItemKey(it){
   return nm + "|" + pr;
 }
 
+/* Are these two rows ONE dish read twice? (1.652.0, Media.) Same name and price is not enough: a menu can print "Street
+   Tacos 18" for the pork and again for the mushroom, and joining them put the mushroom's vegan mark on the pork.
+   RULE: the descriptions must agree. On one page nothing is photographed twice, so they must be equal. Across pages one
+   may be empty or a shorter piece of the other, since the edge of a photo cuts lines. Unsure means two rows: a dish
+   listed twice is untidy, a mark on the wrong dish can hurt someone. */
+function sameDishRead(a, b, onePage){
+  if (menuPageItemKey(a) !== menuPageItemKey(b)) return false;
+  const t = x => foldText(String((x && x.description) || "")).replace(/[^a-z0-9]+/g, " ").trim();
+  const x = t(a), y = t(b);
+  if (x === y) return true;
+  if (onePage) return false;
+  return !x || !y || (" " + x + " ").indexOf(" " + y + " ") !== -1 || (" " + y + " ").indexOf(" " + x + " ") !== -1;
+}
+// The row in `list` that `it` is a second reading of, or null. Two that could match, with no exact one, is "unsure".
+function dishReadBefore(list, it, fromThisPage){
+  const hits = (list || []).filter(p => sameDishRead(p, it, fromThisPage ? fromThisPage.has(p) : false));
+  if (hits.length < 2) return hits[0] || null;
+  return hits.find(p => sameDishRead(p, it, true)) || null;
+}
+function joinDishRead(prev, it){
+  // Read twice: a mark or an allergen seen in either photo was printed.
+  const both = f => Array.from(new Set((prev[f] || []).concat(it[f] || [])));
+  const marks = both("marks"), contains = both("contains"), can = both("can_be");
+  if (String(it.description || "").length > String(prev.description || "").length) Object.assign(prev, it);
+  if (marks.length) prev.marks = marks;
+  if (contains.length) prev.contains = contains;
+  if (can.length) prev.can_be = can;
+}
 // Pure: fold pages that were read separately into one menu, in photo order.
 // - a first section named "" on a page carries on the previous page's last section;
 // - sections with the same name (any page) are one section;
@@ -9316,6 +9430,7 @@ function mergeMenuPages(pages){
     if (lk) out.look = lk;
     // The key is often on one page only, so what any page explains counts for them all (1.652.0).
     if (Array.isArray(pg.diet_key)) out.diet_key = (out.diet_key || []).concat(pg.diet_key);
+    const here = new Set();   // rows this page added
     (pg.sections || []).forEach((sec, si) => {
       const nm = String((sec && sec.name) || "").trim();
       const items = ((sec && sec.items) || []).filter(it => it && String(it.name || "").trim());
@@ -9331,19 +9446,10 @@ function mergeMenuPages(pages){
         out.sections.push(tgt);
         if (nm) byName[nm.toLowerCase()] = tgt;
       }
-      const have = {};
-      tgt.items.forEach(it => { have[menuPageItemKey(it)] = it; });
       items.forEach(it => {
-        const k = menuPageItemKey(it), prev = have[k];
-        if (!prev){ tgt.items.push(it); have[k] = it; }
-        else {
-          // Read twice: a mark seen in either photo was printed (1.652.0).
-          const both = f => Array.from(new Set((prev[f] || []).concat(it[f] || [])));
-          const marks = both("marks"), contains = both("contains");
-          if (String(it.description || "").length > String(prev.description || "").length) Object.assign(prev, it);
-          if (marks.length) prev.marks = marks;
-          if (contains.length) prev.contains = contains;
-        }
+        const prev = dishReadBefore(tgt.items, it, here);
+        if (prev) joinDishRead(prev, it);
+        else { tgt.items.push(it); here.add(it); }
       });
     });
   });
@@ -9399,14 +9505,16 @@ function joinContinuedSections(targetSecs, newSecs){
       out.push(tgt);
       if (k) byName[k] = tgt;
     }
-    const have = {};
-    (tgt.items || []).forEach(it => { have[menuPageItemKey(it)] = true; });
-    tgt.items = (tgt.items || []).concat(items.filter(it => {
-      const key = menuPageItemKey(it);
-      if (have[key]) return false;
-      have[key] = true;
-      return true;
-    }));
+    const here = new Set();
+    tgt.items = tgt.items || [];
+    items.forEach(it => {
+      const prev = dishReadBefore(tgt.items, it, here);
+      if (!prev){ tgt.items.push(it); here.add(it); return; }
+      // The saved dish stays as it is, plus any diet facts this page printed for it (1.652.0).
+      const d = dietCarry({ marks: (prev.marks || []).concat(it.marks || []), contains: (prev.contains || []).concat(it.contains || []),
+        can_be: (prev.can_be || []).concat(it.can_be || []) });
+      Object.assign(prev, d);
+    });
   });
   return out;
 }
@@ -10089,7 +10197,8 @@ function finishDigitizedMenu(parsed){
         description:String(it.description || "").trim(),
         price:String(it.price || "").trim(),
         tags:Array.isArray(it.tags) ? it.tags.map(String) : [],
-        marks:Array.isArray(it.marks) ? it.marks : [], contains:Array.isArray(it.contains) ? it.contains : [],   // 1.652.0, see cleanDiet
+        marks:Array.isArray(it.marks) ? it.marks : [], contains:Array.isArray(it.contains) ? it.contains : [],
+        can_be:Array.isArray(it.can_be) ? it.can_be : [],   // 1.652.0, see cleanDiet
         notes:String(it.notes || "").trim(),
       };
       const inc = cleanIncludes(it.includes);
@@ -10151,9 +10260,11 @@ function _mergeMenus(a, b){
     if (idx[k] != null){
       const tgt = out.sections[idx[k]];
       if (!tgt.includes && s.includes) tgt.includes = s.includes;   // 1.646.1: the line may be on the later page
-      const have = new Set((tgt.items||[]).map(it => String(it.name||"").trim().toLowerCase()));
-      (s.items||[]).forEach(it => { const n = String(it.name||"").trim().toLowerCase();
-        if (n && !have.has(n)){ have.add(n); tgt.items.push(it); } });
+      // 1.652.0: by name AND description, as for photos; a second dish of the same name was dropped here.
+      const here = new Set();
+      (s.items||[]).forEach(it => { if (!String(it.name||"").trim()) return;
+        const prev = dishReadBefore(tgt.items, it, here);
+        if (prev) joinDishRead(prev, it); else { tgt.items.push(it); here.add(it); } });
     } else {
       idx[k] = out.sections.length; out.sections.push(Object.assign({ name:s.name, items:(s.items||[]).slice() },
         s.includes ? { includes:s.includes } : {}));
@@ -10209,7 +10320,7 @@ function textMenuPromptHead(){
     "it too.\n\n"+
     "Return ONLY valid JSON. No markdown, no commentary. Keep it compact. Schema:\n"+
     '{"restaurant_name": string or null, "house_story": string or null, "diet_key":[string], "sections":[{"name":string,'+
-    '"items":[{"name":string,"description":string,"price":string,"marks":[string],"contains":[string],'+
+    '"items":[{"name":string,"description":string,"price":string,"marks":[string],"can_be":[string],"contains":[string],'+
     '"tags":[string],"notes":string,"calories":number or null,"includes":INCLUDES or null}],'+
     '"includes":INCLUDES or null}]}\n'+
     'where INCLUDES is {"sides":number,"drink":boolean,"text":string,"from":string or null,'+
@@ -10320,7 +10431,8 @@ function parseTextMenuReply(text){
         description:String(it.description || "").trim(),
         price:String(it.price || "").trim(),
         tags:Array.isArray(it.tags) ? it.tags.map(String) : [],
-        marks:Array.isArray(it.marks) ? it.marks : [], contains:Array.isArray(it.contains) ? it.contains : [],   // 1.652.0, see cleanDiet
+        marks:Array.isArray(it.marks) ? it.marks : [], contains:Array.isArray(it.contains) ? it.contains : [],
+        can_be:Array.isArray(it.can_be) ? it.can_be : [],   // 1.652.0, see cleanDiet
         notes:String(it.notes || "").trim(),
       };
       const inc = cleanIncludes(it.includes);
@@ -10933,9 +11045,10 @@ function menuToText(menu){
       else if (it.paid && it.paid.amount) line += " ($" + Number(it.paid.amount).toFixed(2) + ")";
       if (it.description) line += ": " + it.description;
       // 1.652.0: printed marks are the restaurant's word; the rest is a guess and is called one.
-      const mk = dietList(it.marks), gs = (it.tags || []).filter(t => mk.indexOf(dietKey(t)) === -1);
+      const mk = dietMarksOf(it), gs = (it.tags || []).filter(t => mk.indexOf(dietKey(t)) === -1), cb = dietCanList(it.can_be);
       if (mk.length) line += " [marked on the menu: " + mk.join(", ") + "]";
       if (it.contains && it.contains.length) line += " [menu says it contains: " + it.contains.join(", ") + "]";
+      if (cb.length) line += " [NOT as served, menu says it can be or is friendly: " + cb.join(", ") + "]";
       if (gs.length) line += " [looks, not marked on the menu: " + gs.join(", ") + "]";
       line += nutritionHint(it);   // phase-2: calorie/macro hint when known
       lines.push(line);
@@ -11238,7 +11351,7 @@ function askAllergenTests(qs){
 // "calamari"), or "" when the dish's own name says it (then no "which lists").
 function askLeftWord(x, tests){
   if (tests.some(re => re.test(x.name))) return "";
-  const d = String(x.desc || "");
+  const d = String(x.net || x.desc || "");
   for (const re of tests){
     const m = d.match(re); if (!m) continue;
     let a = m.index, b = m.index + m[0].length;
@@ -11387,8 +11500,8 @@ async function askMenu(cfg, restaurant, menu, visits, question, allVisits, threa
     "- On the very LAST line, write PICKS: and then the exact menu names of the dishes you are recommending, "+
     "separated by \" | \" (at most 4). Only dishes you are recommending: never a dish you mention to warn "+
     "against or to skip, and never a side, sauce, topping or ingredient line unless that is what they asked "+
-    "for. If they named an allergy or something they can't or won't eat, never list a dish whose name or "+
-    "description suggests it contains that. If you recommend nothing, write just PICKS:\n";
+    "for. If they named an allergy or something they can't or won't eat, never list a dish whose name, "+
+    "description or \"menu says it contains\" note suggests it contains that. If you recommend nothing, write just PICKS:\n";
   prompt +=
     "\nMENU:\n" + menuText +
     "\n\nTHE DINER SAYS: \"" + question + "\"";
@@ -13244,7 +13357,7 @@ function DietMark({ k }){
 }
 // Beside the dish name: what the restaurant printed.
 function DietMarksOf({ it }){
-  const marks = dietList(it && it.marks);
+  const marks = dietMarksOf(it);
   if (!marks.length) return null;
   return (
     <> <span className="dmks" role="img" aria-label={"Marked " + marks.map(k => DIET_MARKS.find(m => m.k === k).word).join(", ")}>
@@ -13260,12 +13373,13 @@ function DietWords({ it }){
 // The key, above the dishes: only the marks this menu uses.
 function DietKey({ sections }){
   const used = new Set();
-  (sections || []).forEach(s => ((s && (s.items || s.i)) || []).forEach(it => dietList(it && (it.marks || it.k)).forEach(k => used.add(k))));
+  (sections || []).forEach(s => ((s && (s.items || s.i)) || []).forEach(it => (it && it.k ? dietMarksOf(dietFromShort(it)) : dietMarksOf(it)).forEach(k => used.add(k))));
   const show = DIET_MARKS.filter(m => used.has(m.k));
   if (!show.length) return null;
   return (
     <div className="dkey" role="note" aria-label="What the marks on this menu mean">
       {show.map(m => <span key={m.k}><DietMark k={m.k} />{m.label}</span>)}
+      <p className="dkey-n">Read from the menu's own marks. A scan can miss one, so always tell your server about an allergy.</p>
     </div>
   );
 }
@@ -15482,7 +15596,7 @@ function App({openShare}){
       try {
         const cm = await communityGetMenu(config, list[i].id);
         fetched.push({ menu_id: uid("menu"), label: cm.label || "Menu",
-          sections: (cm.menu && cm.menu.sections) || [], last_updated: todayISO(),
+          sections: (cm.menu && cm.menu.sections) || [], diet_key: (cm.menu && cm.menu.diet_key) || undefined, last_updated: todayISO(),
           source: "community", community_at: cm.updated_at || cm.created_at || null });
       } catch(e){ /* skip */ }
     }
@@ -21698,7 +21812,7 @@ function CommunityMenuPanel({cfg, restaurant, localMenus, onImport, initialOpen,
         fetched.push({
           menu_id: uid("menu"),
           label: cm.label || "Menu",
-          sections: (cm.menu && cm.menu.sections) || [],
+          sections: (cm.menu && cm.menu.sections) || [], diet_key: (cm.menu && cm.menu.diet_key) || undefined,
           last_updated: todayISO(),
           source: "community",
           community_at: cm.updated_at || cm.created_at || null,
@@ -23371,7 +23485,7 @@ function RestaurantDetail({restaurant, menus, visits, cfg, onClose, onLogVisit,
                   <div className="small muted">No {dietFilter} items found in this place's menus.</div>
                 </div>}
             <div className="tiny faint" style={{textAlign:"center", marginTop:8}}>
-              A symbol is what the menu prints. "Looks" is the app's best read, so ask your server. Some dishes may not be tagged.
+              A symbol is a mark read from the menu. "Looks" is the app's best read. Always tell your server about an allergy. Some dishes may not be tagged.
             </div>
           </div>
         )}
@@ -24143,8 +24257,12 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
     const out = {};
     tPlaceMenus.forEach(m => (m && m.sections || []).forEach(s => (s && s.items || []).forEach(it => {
       const k = offMenuKey(it && it.name);
-      if (!k || out[k]) return;
-      out[k] = { name: String(it.name).trim(), price: offMenuPrice(it.price), desc: String((it && it.description) || ""),
+      if (!k) return;
+      // net: what the allergy check reads (1.652.0, Media): the description and the menu's printed "contains" words, of
+      // EVERY dish with this name here, because a row can't say which of two same-named dishes it means.
+      const net = String((it && it.description) || "") + " " + dietContains(it && it.contains).join(", ");
+      if (out[k]){ out[k].net += " . " + net; return; }
+      out[k] = { name: String(it.name).trim(), price: offMenuPrice(it.price), desc: String((it && it.description) || ""), net: net,
                  where: (tPlaceMenus.length > 1 && (m.label || m.name) ? (m.label || m.name) + " \u00b7 " : "") + ((s && s.name) || "") };
     })));
     offRows.forEach(r => { if (!out[r.key]) out[r.key] = { name: r.name, price: r.price, where: "Off the menu", star: !!r.special }; });
@@ -24963,7 +25081,7 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
                     }
                     const allergenTests = askAllergenTests(askThread.slice(0, i + 1).map(h => h.q || ""));
                     const before = keep;
-                    keep = keep.filter(x => !allergenTests.some(re => re.test(x.name + " " + (x.desc || ""))));
+                    keep = keep.filter(x => !allergenTests.some(re => re.test(x.name + " " + (x.net || x.desc || ""))));
                     // 1.621.0 (Media's "Left off" spec, Chris by card): a dish the check took away gets one dim
                     // line, so a missing button isn't a mystery. #73.1 (2026-12-06): EVERY dish the check took away,
                     // in the order the answer mentions them (unmentioned ones last). 1.621.0 kept only dishes whose
@@ -25619,6 +25737,7 @@ function DishCard({cfg, it, pics, restaurantName, en, flags, fxOf, had, hist, on
             ) : null}
             {usually ? <div className="dc-desc"><strong style={{color:"var(--text-faint)"}}>Usually:</strong> {usually}</div> : null}
             <DietWords it={it} />
+            {dietMarksOf(it).length ? <div className="dwords">Always tell your server about an allergy.</div> : null}
           </div>
 
           {(had || hist || onHadThis) ? (
@@ -26625,11 +26744,14 @@ function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, di
                     {/* 1.652.0: these are the marks PRINTED on the menu, so on = a symbol. One the app only worked out
                         starts off; a tap says the menu prints it. Turning a mark off takes the tag away too. */}
                     {DIET_MARKS.map(({ k:tag, label })=>{
-                      const has = dietList(it.marks).indexOf(tag) !== -1;
+                      const has = dietMarksOf(it).indexOf(tag) !== -1;
+                      // The menu's own "contains" line says otherwise, so this mark can't be set (contains wins).
+                      const no = dietAgainst(it.contains).has(tag);
                       return (
-                        <button key={tag} className={"chip pick dpick" + (has ? " on" : "")} aria-pressed={has}
+                        <button key={tag} className={"chip pick dpick" + (has ? " on" : "")} aria-pressed={has} disabled={no}
+                          title={no ? "The menu says this contains " + dietContains(it.contains).join(", ") : undefined}
                           onClick={()=>{
-                            const marks = has ? dietList(it.marks).filter(k => k !== tag) : dietList((it.marks || []).concat([tag]));
+                            const marks = has ? dietMarksOf(it).filter(k => k !== tag) : dietList(dietMarksOf(it).concat([tag]));
                             // Vegan carries vegetarian in the tags (for the filter), so the two go on and off together,
                             // unless the menu prints vegetarian as well.
                             const gone = tag === "vegan" && marks.indexOf("vegetarian") === -1 ? ["vegan", "vegetarian"] : [tag];
@@ -26641,8 +26763,8 @@ function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, di
                     {dietGuesses(it).length ? (
                       <button className="chip pick" onClick={()=>{
                         const g = dietGuesses(it);
-                        const gone = g.indexOf("vegan") !== -1 && dietList(it.marks).indexOf("vegetarian") === -1 ? g.concat(["vegetarian"]) : g;
-                        onSaveItemTags(i, oj, (it.tags || []).filter(t => gone.indexOf(dietKey(t)) === -1), dietList(it.marks));
+                        const gone = g.indexOf("vegan") !== -1 && dietMarksOf(it).indexOf("vegetarian") === -1 ? g.concat(["vegetarian"]) : g;
+                        onSaveItemTags(i, oj, (it.tags || []).filter(t => gone.indexOf(dietKey(t)) === -1), dietMarksOf(it));
                       }}>{"Remove \u201clooks " + dietGuesses(it).map(k => DIET_MARKS.find(m => m.k === k).word).join(", ") + "\u201d"}</button>
                     ) : null}
                   </div>
@@ -36099,7 +36221,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
         source: result.source || "photo_ocr", taken: result.source === "web" ? "web" : "photo",
         sections: sm.menu.sections, raw_text: "",
         translation: sm.menu.translation || undefined,
-        look_auto: menuLookAuto(result),
+        look_auto: menuLookAuto(result), diet_key: sm.menu.diet_key || undefined,
         _scan_pages: pagesFor(sm.idxs || []),
       });
       // A printed story belongs to the place whose photos printed it.
@@ -36150,7 +36272,9 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
       // refreshes that menu in place instead of adding a second one.
       const t = contInfo.target;
       menusToSave = [Object.assign({}, t, {
-        sections:     joinContinuedSections(t.sections, sections),
+        // The joined menu is checked again with BOTH keys (1.652.0, Media): the new page may lack the key.
+        ...(function(){ const j = cleanDiet({ diet_key: (t.diet_key || []).concat(result.diet_key || []),
+          sections: joinContinuedSections(t.sections, sections) }); return { sections: j.sections, diet_key: j.diet_key }; })(),
         translation:  mergeTranslation(t.translation, result.translation),
         last_updated: todayISO(),
       })];
@@ -36169,6 +36293,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
         last_updated:  todayISO(),
         source:        result.source || "photo_ocr",   // keep "web" on a web re-pull
         look_auto:     menuLookAuto(result),
+        diet_key:      result.diet_key || undefined,   // 1.652.0: the diets this menu's key answers for
         taken:         result.source === "web" ? "web" : "photo",   // price discovery: where the prices came from
         sections:      sections,
         raw_text:      result.raw_text || "",
@@ -36202,6 +36327,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
         // menus cannot tell a website from a photo. taken says it plainly.
         source:        result.source || "photo_ocr",
         look_auto:     menuLookAuto(result),
+        diet_key:      result.diet_key || undefined,   // 1.652.0: the diets this menu's key answers for
         taken:         result.source === "web" ? "web" : "photo",
         sections:      g.sections,
         raw_text:      "",
@@ -36222,6 +36348,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
         // menus cannot tell a website from a photo. taken says it plainly.
         source:        result.source || "photo_ocr",
         look_auto:     menuLookAuto(result),
+        diet_key:      result.diet_key || undefined,   // 1.652.0: the diets this menu's key answers for
         taken:         result.source === "web" ? "web" : "photo",
         sections:      sections,
         raw_text:      result.raw_text || "",
@@ -37253,8 +37380,7 @@ function PublishedVisit({data, onSaved, onLogVisit, replySlot, senderId, autoLog
       items: (s.i || []).map(it => ({
         name: it.n || "", description: it.d || "", price: it.p || "",
         tags: Array.isArray(it.t) ? it.t : [],
-        ...(Array.isArray(it.k) && it.k.length ? { marks: dietList(it.k) } : {}),
-        ...(Array.isArray(it.a) && it.a.length ? { contains: it.a } : {}),
+        ...dietFromShort(it),
       })),
     }));
   }
@@ -37704,12 +37830,12 @@ function PublishedVisit({data, onSaved, onLogVisit, replySlot, senderId, autoLog
                     <div key={ii} className="pub-mitem" style={{cursor:"default"}}>
                       <div style={{flex:1, minWidth:0}}>
                         <div className="pub-mitem-head">
-                          <span className="inm">{it.n}<DietMarksOf it={{ marks:it.k }} /></span>
+                          <span className="inm">{it.n}<DietMarksOf it={dietFromShort(it)} /></span>
                           {it.p && !isWidePrice(it.p) ? <span className="ipr">{it.p}</span> : null}
                         </div>
                         {it.p && isWidePrice(it.p) ? <div className="iprl">{it.p}</div> : null}
                         {it.d ? <div className="idesc">{it.d}</div> : null}
-                        <DietWords it={{ tags:it.t, marks:it.k, contains:it.a }} />
+                        <DietWords it={Object.assign({ tags:it.t }, dietFromShort(it))} />
                       </div>
                     </div>
                   ))}
@@ -37830,8 +37956,7 @@ async function groupCreate(cfg, menu, restaurantName){
         price: it.price || "",
         description: it.description || "",
         tags: Array.isArray(it.tags) ? it.tags : [],
-      }, dietList(it.marks).length ? { marks: dietList(it.marks) } : {}, (it.contains || []).length ? { contains: it.contains } : {},
-      cleanIncludes(it.includes) ? { includes: cleanIncludes(it.includes) } : {})),
+      }, dietCarry(it), cleanIncludes(it.includes) ? { includes: cleanIncludes(it.includes) } : {})),
     }, cleanIncludes(s.includes) ? { includes: cleanIncludes(s.includes) } : {})),   // 1.646.1: "comes with" rides along
   };
   const res = await fetch(apiBase(cfg) + "/api/group/create", {
@@ -42067,8 +42192,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
       last_updated: todayISO(), source: "group", raw_text: "",
       sections: secs.map(s => ({ name: (s && s.name) || "", items: ((s && s.items) || []).map(it => ({
         name: (it && it.name) || "", description: (it && it.description) || "", price: (it && it.price) || "", tags: (it && Array.isArray(it.tags)) ? it.tags : [],
-        ...(dietList(it && it.marks).length ? { marks: dietList(it.marks) } : {}),
-        ...(it && Array.isArray(it.contains) && it.contains.length ? { contains: it.contains } : {}) })) })) } : null;
+        ...dietCarry(it) })) })) } : null;
     const mineNm = groupNorm((myOrder && myOrder.guest_name) || "");
     const people = [];
     const host = String((data && data.host_name) || "").trim();
@@ -43377,8 +43501,7 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
       items: (s.i || []).map(it => ({
         name: it.n || "", description: it.d || "", price: it.p || "",
         tags: Array.isArray(it.t) ? it.t : [],
-        ...(Array.isArray(it.k) && it.k.length ? { marks: dietList(it.k) } : {}),
-        ...(Array.isArray(it.a) && it.a.length ? { contains: it.a } : {}),
+        ...dietFromShort(it),
       })),
     }));
   }
@@ -43609,7 +43732,7 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
                   <div key={ii} className="pub-mitem" style={{cursor:"default"}}>
                     <div style={{flex:1, minWidth:0}}>
                       <div className="pub-mitem-head">
-                        <span className="inm">{it.n}<DietMarksOf it={{ marks:it.k }} /></span>
+                        <span className="inm">{it.n}<DietMarksOf it={dietFromShort(it)} /></span>
                         {it.p && !isWidePrice(it.p) ? <span className="ipr">{it.p}</span> : null}
                       </div>
                       {it.p && isWidePrice(it.p) ? <div className="iprl">{it.p}</div> : null}
@@ -43622,7 +43745,7 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
                         </div>
                       ) : null}
                       {it.d ? <div className="idesc">{it.d}</div> : null}
-                      <DietWords it={{ tags:it.t, marks:it.k, contains:it.a }} />
+                      <DietWords it={Object.assign({ tags:it.t }, dietFromShort(it))} />
                     </div>
                   </div>
                 );
@@ -43636,12 +43759,12 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
                     aria-label={on ? "Picked" : "Pick this dish"}>{on ? "\u2713" : "+"}</div>
                   <div style={{flex:1, minWidth:0}}>
                     <div className="pub-mitem-head">
-                      <span className="inm">{it.n}<DietMarksOf it={{ marks:it.k }} /></span>
+                      <span className="inm">{it.n}<DietMarksOf it={dietFromShort(it)} /></span>
                       {it.p && !isWidePrice(it.p) ? <span className="ipr">{it.p}</span> : null}
                     </div>
                     {it.p && isWidePrice(it.p) ? <div className="iprl">{it.p}</div> : null}
                     {it.d ? <div className="idesc">{it.d}</div> : null}
-                    <DietWords it={{ tags:it.t, marks:it.k, contains:it.a }} />
+                    <DietWords it={Object.assign({ tags:it.t }, dietFromShort(it))} />
                   </div>
                 </div>
                 {on && (
@@ -47470,7 +47593,8 @@ function ShareSheet({cfg, restaurant, menuList, onClose, onShared, initialView, 
       for (let i = 0; i < ms.length; i++){
         await communityShareMenu(cfg, { place_id: placeId, place_name: restaurant.name || "",
           label: ms[i].label || "Main", menu: { sections: sanitizeMenuForShare(ms[i].sections),
-            captured_date: ms[i].captured_date || undefined, taken: ms[i].taken || undefined } });
+            captured_date: ms[i].captured_date || undefined, taken: ms[i].taken || undefined,
+            diet_key: ms[i].diet_key || undefined } });
         n++;
       }
       try { await communityPruneMine(cfg, placeId, myMenus.map(m => m.label || "Main")); } catch(_e){}

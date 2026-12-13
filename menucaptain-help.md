@@ -339,12 +339,14 @@ won't show, so it is a guide, not a guarantee.
 **Diet and allergy marks.** When a restaurant marks its dishes, MenuCaptain shows the
 same kind of symbols beside each name: **G** gluten free, an open **V** vegan, a solid
 **V** vegetarian, **D** dairy free, **N** nut free and a chili for spicy. A key at the top
-of the menu says what each one means. A symbol always means the restaurant printed it.
-If the menu says a dish contains something, you see it in words, like "Contains nuts".
-When a menu has no marks, the app may say "Looks gluten free, ask your server". That is
-its best read of the description, not a promise, so always tell your server about an
-allergy. Menus you scanned before December 2026 show the "Looks" words until you scan
+of the menu says what each one means. A symbol is a mark the scan read on the menu, or one
+set by hand in **Edit dishes**. If the menu says a dish contains something, you see it in
+words, like "Contains nuts". If the menu says a dish can be changed, you see "Can be made
+gluten free, ask your server". When a menu has no marks, the app may say "Looks gluten
+free, ask your server". That is its best read of the description, not a promise. Menus you
+scanned before December 2026 show the "Looks" words until you scan
 them again, or open the menu, tap **Edit dishes** and set the marks the menu prints.
+Symbols or words, always tell your server about an allergy.
 
 **Menus in another language.** A menu is kept exactly as the restaurant
 printed it. On a menu in Spanish, French or another language, tap **Show
