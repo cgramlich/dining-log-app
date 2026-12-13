@@ -333,8 +333,18 @@ the first course and go straight to it.
 **Dietary filters.** On a place's page, tap the diet chips (vegetarian, vegan,
 gluten-free, and friends) to gather the dishes that fit from **every** menu
 there, each section labelled with the menu it came from ("Drinks · Cocktails").
-Tags come from the menu itself plus the scan's best read of each dish. A dish nobody tagged
+They use the marks the menu prints, plus the app's best read of each dish. A dish nobody tagged
 won't show, so it is a guide, not a guarantee.
+
+**Diet and allergy marks.** When a restaurant marks its dishes, MenuCaptain shows the
+same kind of symbols beside each name: **G** gluten free, an open **V** vegan, a solid
+**V** vegetarian, **D** dairy free, **N** nut free and a chili for spicy. A key at the top
+of the menu says what each one means. A symbol always means the restaurant printed it.
+If the menu says a dish contains something, you see it in words, like "Contains nuts".
+When a menu has no marks, the app may say "Looks gluten free, ask your server". That is
+its best read of the description, not a promise, so always tell your server about an
+allergy. Menus you scanned before December 2026 show the "Looks" words until you scan
+them again, or open the menu, tap **Edit dishes** and set the marks the menu prints.
 
 **Menus in another language.** A menu is kept exactly as the restaurant
 printed it. On a menu in Spanish, French or another language, tap **Show

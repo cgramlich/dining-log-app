@@ -1436,6 +1436,18 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     }
     /* un-rated dish chips are neutral; the verdict modifiers below add the color/meaning */
     .chip.dish{background:var(--surface-2); border-color:var(--line); color:var(--text-dim);}
+    /* Diet marks (1.652.0) */
+    .dmks{ display:inline-flex; gap:4px; vertical-align:-1px; white-space:nowrap; }
+    .dmk{ display:block; flex:none; }
+    .dkey{ display:flex; flex-wrap:wrap; gap:8px 14px; padding:16px 0 12px; font-size:12.5px; line-height:17px; color:var(--text-dim); }
+    .dkey span{ display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+    .dkey .dmk{ color:var(--text); }
+    .dwords{ margin-top:6px; font-size:12.5px; line-height:1.45; color:var(--text-dim); }
+    :root[data-look="new"] .mlook-diner .dmks, .pub-mitem-head .dmks{ vertical-align:-3.5px; }   /* capitals sit lower than the serif names */
+    .chip.dpick{ display:inline-flex; align-items:center; gap:6px; }
+    :root[data-look="new"] .mlook-chalkboard .dkey, :root[data-look="new"] .mlook-chalkboard .dwords{ color:var(--chalk-dim); }
+    :root[data-look="new"] .mlook-chalkboard .dkey .dmk{ color:var(--chalk); }
+    :root[data-look="new"] .mlook-trattoria .dkey{ justify-content:center; }
     .chip.tag{background:rgba(154,168,119,0.12); border-color:rgba(154,168,119,0.3); color:#bcc79c; font-size:11px; padding:2px 8px;}
     .chip.pick{cursor:pointer;}
     .chip.pick:active{transform:scale(0.94);}
@@ -2885,7 +2897,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.651.0";
+const APP_VERSION   = "1.652.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -3060,6 +3072,91 @@ function communityAgeNote(iso){
     return { label, stale: days > 270 };
   } catch(e){ return { label:"", stale:false }; }
 }
+/* DIET MARKS (1.652.0; Chris, 2026-12-12, after Sugar Mill in Montego Bay: menus should show the symbols diners know).
+   Two different facts, never mixed, because a wrong gluten free mark can hurt someone:
+     item.marks     what the RESTAURANT printed beside the dish, read with its own key. Shown as a symbol.
+     item.contains  allergens the restaurant printed as IN the dish. Shown as words, never as a symbol: on one menu
+                    N means nut free, on the next it means contains nuts.
+     item.tags      marks plus what the app worked out. Feeds the diet filter. A tag that is not a mark shows as words
+                    ("Looks gluten free, ask your server"; Chris by card).
+   Menus saved before this have no marks, so their tags show as words until the menu is scanned again.
+   The drawings are ours, in the plain letter-in-a-circle style many menus use. NOT the Crossed Grain or the V-Label:
+   both are registered trademarks used under licence. Vegan is the open circle, vegetarian the solid one. */
+const DIET_MARKS = [
+  { k:"gluten-free", label:"Gluten free", word:"gluten free" },
+  { k:"vegan",       label:"Vegan",       word:"vegan" },
+  { k:"vegetarian",  label:"Vegetarian",  word:"vegetarian" },
+  { k:"dairy-free",  label:"Dairy free",  word:"dairy free" },
+  { k:"nut-free",    label:"Nut free",    word:"nut free" },
+  { k:"spicy",       label:"Spicy",       word:"spicy" },
+];
+const DIET_SAME = { "gf":"gluten-free", "glutenfree":"gluten-free", "gluten free":"gluten-free", "dairy free":"dairy-free",
+  "dairyfree":"dairy-free", "df":"dairy-free", "lactose-free":"dairy-free", "lactose free":"dairy-free",
+  "nut free":"nut-free", "nutfree":"nut-free", "nf":"nut-free", "hot":"spicy" };
+function dietKey(t){ const k = String(t || "").trim().toLowerCase(); return DIET_SAME[k] || k; }
+// Known marks only, in the order of the key, once each.
+function dietList(list){
+  const set = new Set((Array.isArray(list) ? list : []).map(dietKey));
+  return DIET_MARKS.map(m => m.k).filter(k => set.has(k));
+}
+// What the app worked out: tags that are not printed marks. Vegan says vegetarian, so it isn't said twice.
+function dietGuesses(it){
+  const marks = dietList(it && it.marks);
+  const tags = dietList(it && it.tags);
+  return tags.filter(k => marks.indexOf(k) === -1
+    && !(k === "vegetarian" && (marks.indexOf("vegan") !== -1 || tags.indexOf("vegan") !== -1)));
+}
+function dietWordsOf(it){
+  const out = [];
+  const contains = ((it && it.contains) || []).map(x => String(x || "").trim()).filter(Boolean);
+  if (contains.length) out.push("Contains " + contains.join(", "));
+  const g = dietGuesses(it).map(k => DIET_MARKS.find(m => m.k === k).word);
+  if (g.length) out.push("Looks " + (g.length === 1 ? g[0] : g.slice(0, -1).join(", ") + " and " + g[g.length - 1]) + ", ask your server");
+  // Anything else on the dish (raw, halal, kosher, pescatarian) keeps its own word, as before.
+  const known = DIET_MARKS.map(m => m.k);
+  const rest = ((it && it.tags) || []).map(t => String(t || "").trim()).filter(t => t && known.indexOf(dietKey(t)) === -1);
+  if (rest.length) out.push(rest.map(t => t.charAt(0).toUpperCase() + t.slice(1)).join(", "));
+  return out;
+}
+/* A scan's answer -> the menu the app stores. RULE: when the menu has a key, or marks any dish with a diet, the app
+   never guesses that diet on the dishes it left unmarked. The unmarked dish is the restaurant's own answer. (Sugar
+   Mill: the scallops are marked nut free only, and the scan had called them gluten free.) */
+function cleanDiet(parsed){
+  if (!parsed || !Array.isArray(parsed.sections)) return parsed;
+  const key = new Set(dietList(parsed.diet_key));
+  const each = fn => parsed.sections.forEach(s => ((s && s.items) || []).forEach(fn));
+  each(it => { dietList(it.marks).forEach(k => key.add(k)); });
+  each(it => {
+    const marks = dietList(it.marks);
+    const tags = marks.slice();
+    if (marks.indexOf("vegan") !== -1 && tags.indexOf("vegetarian") === -1) tags.push("vegetarian");
+    (Array.isArray(it.tags) ? it.tags : []).forEach(t => {
+      const k = dietKey(t);
+      if (!k || tags.indexOf(k) !== -1 || key.has(k)) return;
+      tags.push(k);
+    });
+    it.tags = tags;
+    if (marks.length) it.marks = marks; else delete it.marks;
+    const c = Array.from(new Set((Array.isArray(it.contains) ? it.contains : [])
+      .map(x => String(x || "").trim().toLowerCase().slice(0, 24)).filter(Boolean))).slice(0, 14);
+    if (c.length) it.contains = c; else delete it.contains;
+  });
+  if (key.size) parsed.diet_key = DIET_MARKS.map(m => m.k).filter(k => key.has(k)); else delete parsed.diet_key;
+  return parsed;
+}
+// The same words for photos and for web pages, so both read a key the same way.
+const MENU_DIET_RULE =
+  "- diet_key: the diets that THIS menu's printed key or legend explains, from \"gluten-free\",\"vegan\","+
+  "\"vegetarian\",\"dairy-free\",\"nut-free\",\"spicy\". Empty array if it prints no key.\n"+
+  "- marks: ONLY the diet symbols, letters or icons PRINTED beside THIS item, read with the menu's own key, from the "+
+  "same six values. Look at each item on its own and copy every mark it has. Two marks can share a letter and differ "+
+  "only in shape (a solid circled V and an open circled V are two different marks): the key says which is which. A "+
+  "letter such as N or D is \"nut-free\" or \"dairy-free\" ONLY if the key says free; if the key says the dish "+
+  "CONTAINS it, use contains instead. NEVER put something here that is not printed beside the item. Leave the field "+
+  "out when the item has no mark.\n"+
+  "- contains: allergens the menu prints as IN this item (a number, letter or icon its key lists as an allergen, or the "+
+  "words \"contains nuts\"), as plain English words such as \"nuts\", \"milk\", \"shellfish\". Not from a "+
+  "general notice about the kitchen, and never from your own reading of the ingredients. Leave it out when there is none.\n";
 // Strip a menu to PUBLIC fields before sharing: keep name/description/price/tags/
 // calories; drop anything derived from the user (paid prices, the user's nutrition
 // estimates, photos, notes).
@@ -3071,6 +3168,8 @@ function sanitizeMenuForShare(sections){
       if (it && it.description) out.description = it.description;
       if (it && it.price) out.price = it.price;
       if (it && Array.isArray(it.tags) && it.tags.length) out.tags = it.tags.slice();
+      if (dietList(it && it.marks).length) out.marks = dietList(it.marks);   // 1.652.0: what the menu printed
+      if (it && Array.isArray(it.contains) && it.contains.length) out.contains = it.contains.slice();
       if (it && it.calories != null) out.calories = it.calories;
       return out;
     }),
@@ -4136,8 +4235,18 @@ the first course and go straight to it.
 **Dietary filters.** On a place's page, tap the diet chips (vegetarian, vegan,
 gluten-free, and friends) to gather the dishes that fit from **every** menu
 there, each section labelled with the menu it came from ("Drinks · Cocktails").
-Tags come from the menu itself plus the scan's best read of each dish. A dish nobody tagged
+They use the marks the menu prints, plus the app's best read of each dish. A dish nobody tagged
 won't show, so it is a guide, not a guarantee.
+
+**Diet and allergy marks.** When a restaurant marks its dishes, MenuCaptain shows the
+same kind of symbols beside each name: **G** gluten free, an open **V** vegan, a solid
+**V** vegetarian, **D** dairy free, **N** nut free and a chili for spicy. A key at the top
+of the menu says what each one means. A symbol always means the restaurant printed it.
+If the menu says a dish contains something, you see it in words, like "Contains nuts".
+When a menu has no marks, the app may say "Looks gluten free, ask your server". That is
+its best read of the description, not a promise, so always tell your server about an
+allergy. Menus you scanned before December 2026 show the "Looks" words until you scan
+them again, or open the menu, tap **Edit dishes** and set the marks the menu prints.
 
 **Menus in another language.** A menu is kept exactly as the restaurant
 printed it. On a menu in Spanish, French or another language, tap **Show
@@ -6767,7 +6876,9 @@ function buildListPayload(title, selected, visits, menusObj){
             const x = { n: (it && it.name) || "" };
             if (it && it.description) x.d = it.description;
             if (it && it.price)       x.p = it.price;
-            if (it && it.tags && it.tags.length) x.t = it.tags.slice(0, 6);
+            if (it && it.tags && it.tags.length) x.t = it.tags.slice(0, 8);
+            if (dietList(it && it.marks).length) x.k = dietList(it.marks);   // 1.652.0
+            if (it && it.contains && it.contains.length) x.a = it.contains.slice();
             return x;
           }),
         }))).filter(s => s.i.length);
@@ -6785,7 +6896,7 @@ function buildListPayload(title, selected, visits, menusObj){
    omitted - a shared menu is the restaurant's menu only, never the owner's
    private per-dish calorie estimates. Shape:
      { k:"m", v:1, r:<restaurant>, c:<city?>, l:<menu label?>,
-       s:[ { n:<section>, i:[ { n:<dish>, d:<desc?>, p:<price?>, t:[tags?] } ] } ] } */
+       s:[ { n:<section>, i:[ { n:<dish>, d:<desc?>, p:<price?>, t:[tags?], k:[printed marks?], a:[contains?] } ] } ] } */
 function buildMenuPayload(restaurant, menu){
   const sections = ((menu && menu.sections) || []).map(s => ({
     n: (s && s.name) || "",
@@ -6793,7 +6904,9 @@ function buildMenuPayload(restaurant, menu){
       const o = { n: (it && it.name) || "" };
       if (it && it.description) o.d = it.description;
       if (it && it.price)       o.p = it.price;
-      if (it && it.tags && it.tags.length) o.t = it.tags.slice(0, 6);
+      if (it && it.tags && it.tags.length) o.t = it.tags.slice(0, 8);
+      if (dietList(it && it.marks).length) o.k = dietList(it.marks);   // 1.652.0: printed marks
+      if (it && it.contains && it.contains.length) o.a = it.contains.slice();
       if (it && it.sig) o.g = 1;   // signature: one key, on every item of every share
       return o;
     }),
@@ -7065,7 +7178,9 @@ function buildVisitPayload(visit, restaurant, menuList, photoUrls, heroUrl, note
       const x = { n: (it && it.name) || "" };
       if (it && it.description) x.d = it.description;
       if (it && it.price)       x.p = it.price;
-      if (it && it.tags && it.tags.length) x.t = it.tags.slice(0, 6);
+      if (it && it.tags && it.tags.length) x.t = it.tags.slice(0, 8);
+      if (dietList(it && it.marks).length) x.k = dietList(it.marks);   // 1.652.0
+      if (it && it.contains && it.contains.length) x.a = it.contains.slice();
       return x;
     }),
   }))).filter(s => s.i.length);
@@ -9087,8 +9202,8 @@ function menuScanPrompt(onePage){
     "Return ONLY valid JSON. No markdown, no commentary. Keep the response "+
     "compact so it is not truncated. Schema:\n"+
     '{'+(onePage ? '"lang": string or null, ' : '')+'"restaurant_name": string or null, "house_story": string or null, '+
-    '"look": {"style": string, "confidence": number, "reason": string}, "sections":[{"name":string,'+
-    '"items":[{"name":string,"description":string,"price":string,'+
+    '"look": {"style": string, "confidence": number, "reason": string}, "diet_key":[string], "sections":[{"name":string,'+
+    '"items":[{"name":string,"description":string,"price":string,"marks":[string],"contains":[string],'+
     '"tags":[string],"notes":string,"calories":number or null,"includes":INCLUDES or null}],'+
     '"includes":INCLUDES or null}]}\n'+
     'where INCLUDES is {"sides":number,"drink":boolean,"text":string,"from":string or null,'+
@@ -9140,8 +9255,9 @@ function menuScanPrompt(onePage){
     "14in 33.25\". NEVER return a bare run of numbers whose sizes cannot be told "+
     "apart.\n"+
     "- description: the ingredient or description line; empty string if none.\n"+
-    "- tags: apply any of \"gluten-free\",\"vegetarian\",\"vegan\",\"spicy\",\"raw\". "+
-    "Tag when EITHER the menu marks it (a 'gf'/'(v)'/'(ve)' symbol or a legend) OR the "+
+    MENU_DIET_RULE+
+    "- tags: what the WORDS tell you, apart from marks: any of \"gluten-free\",\"vegetarian\",\"vegan\",\"spicy\",\"raw\". "+
+    "Tag only when the "+
     "dish name/description makes it clearly unambiguous (a vegetables-and-vinaigrette "+
     "salad is vegetarian, and vegan if it lists no cheese/egg/dairy/honey/meat/fish; a "+
     "steak is none of these). If you tag \"vegan\", also add \"vegetarian\". Be "+
@@ -9198,6 +9314,8 @@ function mergeMenuPages(pages){
     if (story.length > String(out.house_story || "").length) out.house_story = story;
     const lk = pickMenuLook(out.look, pg.look);
     if (lk) out.look = lk;
+    // The key is often on one page only, so what any page explains counts for them all (1.652.0).
+    if (Array.isArray(pg.diet_key)) out.diet_key = (out.diet_key || []).concat(pg.diet_key);
     (pg.sections || []).forEach((sec, si) => {
       const nm = String((sec && sec.name) || "").trim();
       const items = ((sec && sec.items) || []).filter(it => it && String(it.name || "").trim());
@@ -9218,8 +9336,13 @@ function mergeMenuPages(pages){
       items.forEach(it => {
         const k = menuPageItemKey(it), prev = have[k];
         if (!prev){ tgt.items.push(it); have[k] = it; }
-        else if (String(it.description || "").length > String(prev.description || "").length){
-          Object.assign(prev, it);
+        else {
+          // Read twice: a mark seen in either photo was printed (1.652.0).
+          const both = f => Array.from(new Set((prev[f] || []).concat(it[f] || [])));
+          const marks = both("marks"), contains = both("contains");
+          if (String(it.description || "").length > String(prev.description || "").length) Object.assign(prev, it);
+          if (marks.length) prev.marks = marks;
+          if (contains.length) prev.contains = contains;
         }
       });
     });
@@ -9966,6 +10089,7 @@ function finishDigitizedMenu(parsed){
         description:String(it.description || "").trim(),
         price:String(it.price || "").trim(),
         tags:Array.isArray(it.tags) ? it.tags.map(String) : [],
+        marks:Array.isArray(it.marks) ? it.marks : [], contains:Array.isArray(it.contains) ? it.contains : [],   // 1.652.0, see cleanDiet
         notes:String(it.notes || "").trim(),
       };
       const inc = cleanIncludes(it.includes);
@@ -9986,7 +10110,7 @@ function finishDigitizedMenu(parsed){
   if (printed) parsed.translation = printed;
   parsed.look = cleanMenuLook(parsed.look);
   if (!parsed.look) delete parsed.look;
-  return cleanHouseStory(parsed);
+  return cleanHouseStory(cleanDiet(parsed));
 }
 
 // Split a big menu text near a line boundary closest to the middle, so a chunk
@@ -10016,6 +10140,7 @@ function _mergeMenus(a, b){
                 house_story: a.house_story || b.house_story || undefined,
                 look: pickMenuLook(a.look, b.look),
                 translation: mergeTranslation(a.translation, b.translation),
+                diet_key: (a.diet_key || []).concat(b.diet_key || []),   // 1.652.0: the key may be in the other half
                 sections: (a.sections || []).map(s => Object.assign({ name:s.name, items:(s.items||[]).slice() },
                   s.includes ? { includes:s.includes } : {})),   // 1.646.1: keep "comes with"
                 raw_text: "" };
@@ -10034,7 +10159,7 @@ function _mergeMenus(a, b){
         s.includes ? { includes:s.includes } : {}));
     }
   });
-  return out;
+  return cleanDiet(out);
 }
 
 // Digitize a menu from a web page's extracted TEXT (see fetchMenuText). Same
@@ -10083,8 +10208,8 @@ function textMenuPromptHead(){
     "the real items, descriptions, and prices are frequently in that JSON, so mine "+
     "it too.\n\n"+
     "Return ONLY valid JSON. No markdown, no commentary. Keep it compact. Schema:\n"+
-    '{"restaurant_name": string or null, "house_story": string or null, "sections":[{"name":string,'+
-    '"items":[{"name":string,"description":string,"price":string,'+
+    '{"restaurant_name": string or null, "house_story": string or null, "diet_key":[string], "sections":[{"name":string,'+
+    '"items":[{"name":string,"description":string,"price":string,"marks":[string],"contains":[string],'+
     '"tags":[string],"notes":string,"calories":number or null,"includes":INCLUDES or null}],'+
     '"includes":INCLUDES or null}]}\n'+
     'where INCLUDES is {"sides":number,"drink":boolean,"text":string,"from":string or null,'+
@@ -10118,8 +10243,9 @@ function textMenuPromptHead(){
     "14in 33.25\". NEVER return a bare run of numbers whose sizes cannot be told "+
     "apart.\n"+
     "- description: the ingredient/description line; empty string if none.\n"+
-    "- tags: apply any of \"gluten-free\",\"vegetarian\",\"vegan\",\"spicy\",\"raw\" only when "+
-    "the text marks it OR the dish is clearly unambiguous; if you tag \"vegan\" also add "+
+    MENU_DIET_RULE+
+    "- tags: what the words tell you, apart from marks: any of \"gluten-free\",\"vegetarian\",\"vegan\",\"spicy\",\"raw\" only when "+
+    "the dish is clearly unambiguous; if you tag \"vegan\" also add "+
     "\"vegetarian\". Be CONSERVATIVE - a WRONG tag is harmful. Empty array if none.\n"+
     "- calories: ONLY if a calorie number is printed for THAT item; otherwise null. "+
     "Never guess.\n"+
@@ -10194,6 +10320,7 @@ function parseTextMenuReply(text){
         description:String(it.description || "").trim(),
         price:String(it.price || "").trim(),
         tags:Array.isArray(it.tags) ? it.tags.map(String) : [],
+        marks:Array.isArray(it.marks) ? it.marks : [], contains:Array.isArray(it.contains) ? it.contains : [],   // 1.652.0, see cleanDiet
         notes:String(it.notes || "").trim(),
       };
       const inc = cleanIncludes(it.includes);
@@ -10208,7 +10335,7 @@ function parseTextMenuReply(text){
     }).filter(it => it.name),
   })).filter(s => s.items.length);
   if (printed) parsed.translation = printed;
-  return cleanHouseStory(parsed);
+  return cleanHouseStory(cleanDiet(parsed));
 }
 
 /* ============================================================
@@ -10805,7 +10932,11 @@ function menuToText(menu){
       if (it.price)       line += " (" + it.price + ")";
       else if (it.paid && it.paid.amount) line += " ($" + Number(it.paid.amount).toFixed(2) + ")";
       if (it.description) line += ": " + it.description;
-      if (it.tags && it.tags.length) line += " [tags: " + it.tags.join(", ") + "]";
+      // 1.652.0: printed marks are the restaurant's word; the rest is a guess and is called one.
+      const mk = dietList(it.marks), gs = (it.tags || []).filter(t => mk.indexOf(dietKey(t)) === -1);
+      if (mk.length) line += " [marked on the menu: " + mk.join(", ") + "]";
+      if (it.contains && it.contains.length) line += " [menu says it contains: " + it.contains.join(", ") + "]";
+      if (gs.length) line += " [looks, not marked on the menu: " + gs.join(", ") + "]";
       line += nutritionHint(it);   // phase-2: calorie/macro hint when known
       lines.push(line);
     });
@@ -13094,6 +13225,49 @@ function loadCache(){
 function saveCache(payload){
   try { localStorage.setItem(DATA_KEY, JSON.stringify(payload)); }
   catch(e){ logMsg("ERROR","saveCache failed: " + e.message); }
+}
+
+/* DIET MARKS, drawn (1.652.0). The letters are cut out of the circle (evenodd), so one drawing works on white, black
+   and the chalkboard. The open V (vegan) is a ring with the letter drawn in. */
+const DIET_V = "M5.700 5.900h2.500L10 11.700l1.800-5.800h2.500l-3.100 8.600H8.800z";
+const DIET_DISC = "M10 .5a9.500 9.500 0 1 0 0 19 9.500 9.500 0 0 0 0-19z";
+const DIET_PATH = {
+  "gluten-free": DIET_DISC + "M14.100 7.700 12.300 8.800A2.600 2.600 0 1 0 12.400 11.300H10.200V9.500h4.400v.6a4.600 4.600 0 1 1-.5-2.400z",
+  "vegan": DIET_DISC + "M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16z" + DIET_V,
+  "vegetarian": DIET_DISC + DIET_V,
+  "dairy-free": DIET_DISC + "M6.500 5.700h3.300c2.800 0 4.600 1.700 4.600 4.300s-1.800 4.300-4.600 4.300H6.500zM8.700 7.600v4.800h1c1.500 0 2.500-.9 2.500-2.400s-1-2.400-2.500-2.400z",
+  "nut-free": DIET_DISC + "M6.200 14.300V5.700h2.100l3.400 5V5.700h2.100v8.600h-2.100l-3.400-5v5z",
+  "spicy": "M14.700 1.700c.5-.4 1.300.2.800.8-.5.600-.8 1.200-.8 1.900 1.400.6 2 1.900 1.900 3.500-.700 6-6 9.700-13.100 9.900-.7 0-.8-.8-.2-1.100 4.200-1.400 6.800-4.300 7.400-8.500.4-1.900 1.400-3.200 2.800-3.500.1-.9.500-2.200 1.200-3z",
+};
+function DietMark({ k }){
+  return <svg className="dmk" viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path fill="currentColor" fillRule="evenodd" d={DIET_PATH[k]} /></svg>;
+}
+// Beside the dish name: what the restaurant printed.
+function DietMarksOf({ it }){
+  const marks = dietList(it && it.marks);
+  if (!marks.length) return null;
+  return (
+    <> <span className="dmks" role="img" aria-label={"Marked " + marks.map(k => DIET_MARKS.find(m => m.k === k).word).join(", ")}>
+      {marks.map(k => <DietMark key={k} k={k} />)}</span></>
+  );
+}
+// Under the description: allergens the menu names, and what the app only worked out.
+function DietWords({ it }){
+  const lines = dietWordsOf(it);
+  if (!lines.length) return null;
+  return <div className="dwords">{lines.map((t, i) => <div key={i}>{t}</div>)}</div>;
+}
+// The key, above the dishes: only the marks this menu uses.
+function DietKey({ sections }){
+  const used = new Set();
+  (sections || []).forEach(s => ((s && (s.items || s.i)) || []).forEach(it => dietList(it && (it.marks || it.k)).forEach(k => used.add(k))));
+  const show = DIET_MARKS.filter(m => used.has(m.k));
+  if (!show.length) return null;
+  return (
+    <div className="dkey" role="note" aria-label="What the marks on this menu mean">
+      {show.map(m => <span key={m.k}><DietMark k={m.k} />{m.label}</span>)}
+    </div>
+  );
 }
 
 /* ============================================================
@@ -18248,7 +18422,7 @@ function App({openShare}){
             });
             commit({ menus: Object.assign({}, menus, { [rid]:nextList }) }, ["menus"]);
           }}
-          onSaveItemTags={(si, ii, tags)=>{
+          onSaveItemTags={(si, ii, tags, marks)=>{
             // Manual dietary tags on a menu item, by section + item index.
             const rid = overlay.restaurantId, mid = overlay.menuId;
             const list = menus[rid] || [];
@@ -18257,7 +18431,7 @@ function App({openShare}){
               const sections = (m.sections || []).map((s, sidx) =>
                 sidx !== si ? s : Object.assign({}, s, {
                   items: s.items.map((it, iidx) =>
-                    iidx !== ii ? it : Object.assign({}, it, { tags:tags })),
+                    iidx !== ii ? it : Object.assign({}, it, { tags:tags }, marks ? { marks:marks } : {})),
                 }));
               return Object.assign({}, m, { sections:sections, last_updated:todayISO() });
             });
@@ -22340,7 +22514,7 @@ function RestaurantDetail({restaurant, menus, visits, cfg, onClose, onLogVisit,
   const DIET_LABELS = {
     "vegan":"Vegan", "vegetarian":"Vegetarian",
     "gluten-free":"Gluten-free", "gluten free":"Gluten-free", "glutenfree":"Gluten-free", "gf":"Gluten-free",
-    "dairy-free":"Dairy-free", "dairy free":"Dairy-free",
+    "dairy-free":"Dairy-free", "dairy free":"Dairy-free", "nut-free":"Nut-free",
     "keto":"Keto", "halal":"Halal", "kosher":"Kosher", "pescatarian":"Pescatarian",
   };
   const normTag = (t) => String(t || "").trim().toLowerCase();
@@ -23197,7 +23371,7 @@ function RestaurantDetail({restaurant, menus, visits, cfg, onClose, onLogVisit,
                   <div className="small muted">No {dietFilter} items found in this place's menus.</div>
                 </div>}
             <div className="tiny faint" style={{textAlign:"center", marginTop:8}}>
-              Based on each dish's tags. Some dishes may not be tagged.
+              A symbol is what the menu prints. "Looks" is the app's best read, so ask your server. Some dishes may not be tagged.
             </div>
           </div>
         )}
@@ -25421,7 +25595,7 @@ function DishCard({cfg, it, pics, restaurantName, en, flags, fxOf, had, hist, on
         <div className="dc-body">
           <div>
             <div className="dc-head">
-              <h2 id="dc-name" className="dc-name">{it.name}</h2>
+              <h2 id="dc-name" className="dc-name">{it.name}<DietMarksOf it={it} /></h2>
               {it.price && !isWidePrice(it.price) ? (
                 <span className="dc-pr">{it.price}
                   {fxOf && fxOf(it.price) ? <span className="ipr-fx">{"\u2248 " + fxOf(it.price)}</span> : null}</span>
@@ -25444,11 +25618,7 @@ function DishCard({cfg, it, pics, restaurantName, en, flags, fxOf, had, hist, on
                 {flags && flags.to ? <span className="flag" aria-hidden="true">{flags.to}</span> : null}{enDesc}</div>
             ) : null}
             {usually ? <div className="dc-desc"><strong style={{color:"var(--text-faint)"}}>Usually:</strong> {usually}</div> : null}
-            {it.tags && it.tags.length ? (
-              <div className="chips" style={{marginTop:8}}>
-                {it.tags.map((t, k)=> <span key={k} className="chip tag">{t}</span>)}
-              </div>
-            ) : null}
+            <DietWords it={it} />
           </div>
 
           {(had || hist || onHadThis) ? (
@@ -26194,12 +26364,12 @@ function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, di
           <button className="btn ghost sm" style={{flex:"none"}} onClick={()=> setEditTags(e=> !e)}>
             {editTags ? "Done editing" : "Edit dishes"}
           </button>
-          {!editTags ? <span className="tiny faint">Names, signature dish, diet tags</span> : null}
+          {!editTags ? <span className="tiny faint">Names, signature dish, diet marks</span> : null}
         </div>
       )}
       {editTags && (onSaveItemTags || onRenameItem) && (
         <div className="tiny faint" style={{margin:"-2px 2px 9px"}}>
-          Fix a dish's name, star the one this place is known for, or set its diet tags.
+          Fix a dish's name, star the one this place is known for, or set the diet marks the menu prints.
           Changes save as you go.
         </div>
       )}
@@ -26208,6 +26378,7 @@ function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, di
       )}
       <MenuFoldBar fold={fold} count={sections.length} />
       <div className={isNewLook() ? "mlook mlook-" + menuLookOf(menu) : undefined}>
+      <DietKey sections={(menu && menu.sections) || []} />
       {/* Off the menu (1.616.0): first in the dishes, out of the way while searching or editing. */}
       {(offMenu && offMenu.rows.length && !q && !editTags) ? (
         <OffMenuCourse key={"offm-" + (menu && menu.menu_id)} rows={offMenu.rows} startOpen={offMenu.first}
@@ -26376,7 +26547,7 @@ function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, di
                     <span className="inm">
                       {showEn && flags && flags.from && enFor(it) && enFor(it)[0] && !sameText(enFor(it)[0], it.name)
                         ? <span className="flag" aria-hidden="true">{flags.from}</span> : null}
-                      {it.name}</span>
+                      {it.name}<DietMarksOf it={it} /></span>
                   )}
                   {isNewLook() && it.price && !isWidePrice(it.price) ? <span className="mdots" aria-hidden="true" /> : null}
                   {it.price && !isWidePrice(it.price)
@@ -26430,9 +26601,9 @@ function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, di
                     </>
                   );
                 })()}
-                {!editTags && ((it.tags && it.tags.length) || had || verdict || (maybes || {})[nk]) ? (
+                {!editTags ? <DietWords it={it} /> : null}
+                {!editTags && (had || verdict || (maybes || {})[nk]) ? (
                   <div className="chips" style={{marginTop:6}}>
-                    {(it.tags || []).map((t,k)=> <span key={k} className="chip tag">{t}</span>)}
                     {had ? <span className="chip dish">{"\u2713 Ordered " + tonightWord()}</span>
                       : (maybes || {})[nk] ? <span className="chip dish tt-mby"><i aria-hidden="true" />{"Maybe " + tonightWord()}</span> : null}
                     {verdict ? (
@@ -26451,18 +26622,29 @@ function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, di
                 ) : null}
                 {editTags && onSaveItemTags && (
                   <div className="chips" style={{marginTop:6, gap:6}}>
-                    {[["vegan","Vegan"],["vegetarian","Vegetarian"],["gluten-free","Gluten-free"]].map(([tag,label])=>{
-                      const has = (it.tags || []).some(t => String(t).trim().toLowerCase() === tag);
+                    {/* 1.652.0: these are the marks PRINTED on the menu, so on = a symbol. One the app only worked out
+                        starts off; a tap says the menu prints it. Turning a mark off takes the tag away too. */}
+                    {DIET_MARKS.map(({ k:tag, label })=>{
+                      const has = dietList(it.marks).indexOf(tag) !== -1;
                       return (
-                        <button key={tag} className={"chip pick" + (has ? " on" : "")}
+                        <button key={tag} className={"chip pick dpick" + (has ? " on" : "")} aria-pressed={has}
                           onClick={()=>{
-                            const cur = (it.tags || []).slice();
-                            const ix = cur.findIndex(t => String(t).trim().toLowerCase() === tag);
-                            if (ix >= 0) cur.splice(ix, 1); else cur.push(tag);
-                            onSaveItemTags(i, oj, cur);
-                          }}>{label}</button>
+                            const marks = has ? dietList(it.marks).filter(k => k !== tag) : dietList((it.marks || []).concat([tag]));
+                            // Vegan carries vegetarian in the tags (for the filter), so the two go on and off together,
+                            // unless the menu prints vegetarian as well.
+                            const gone = tag === "vegan" && marks.indexOf("vegetarian") === -1 ? ["vegan", "vegetarian"] : [tag];
+                            const tags = (it.tags || []).filter(t => gone.indexOf(dietKey(t)) === -1).concat(has ? [] : gone);
+                            onSaveItemTags(i, oj, tags, marks);
+                          }}><DietMark k={tag} />{label}</button>
                       );
                     })}
+                    {dietGuesses(it).length ? (
+                      <button className="chip pick" onClick={()=>{
+                        const g = dietGuesses(it);
+                        const gone = g.indexOf("vegan") !== -1 && dietList(it.marks).indexOf("vegetarian") === -1 ? g.concat(["vegetarian"]) : g;
+                        onSaveItemTags(i, oj, (it.tags || []).filter(t => gone.indexOf(dietKey(t)) === -1), dietList(it.marks));
+                      }}>{"Remove \u201clooks " + dietGuesses(it).map(k => DIET_MARKS.find(m => m.k === k).word).join(", ") + "\u201d"}</button>
+                    ) : null}
                   </div>
                 )}
                 {it.nutrition && !editTags ? <div className="mitem-nut" style={{marginTop:6}}><NutriLine n={it.nutrition} /></div> : null}
@@ -37071,6 +37253,8 @@ function PublishedVisit({data, onSaved, onLogVisit, replySlot, senderId, autoLog
       items: (s.i || []).map(it => ({
         name: it.n || "", description: it.d || "", price: it.p || "",
         tags: Array.isArray(it.t) ? it.t : [],
+        ...(Array.isArray(it.k) && it.k.length ? { marks: dietList(it.k) } : {}),
+        ...(Array.isArray(it.a) && it.a.length ? { contains: it.a } : {}),
       })),
     }));
   }
@@ -37494,6 +37678,7 @@ function PublishedVisit({data, onSaved, onLogVisit, replySlot, senderId, autoLog
           <div className="tiny faint" style={{marginBottom:7}}>The menu</div>
           <MenuFoldBar fold={fold} count={sections.length}
             items={sections.reduce((n, s) => n + ((s && s.i) || []).length, 0)} />
+          <DietKey sections={sections} />
           {true ? (
             <div className="pub-menu" style={{marginTop:10}}>
               {sections.map((s,si)=>{
@@ -37519,16 +37704,12 @@ function PublishedVisit({data, onSaved, onLogVisit, replySlot, senderId, autoLog
                     <div key={ii} className="pub-mitem" style={{cursor:"default"}}>
                       <div style={{flex:1, minWidth:0}}>
                         <div className="pub-mitem-head">
-                          <span className="inm">{it.n}</span>
+                          <span className="inm">{it.n}<DietMarksOf it={{ marks:it.k }} /></span>
                           {it.p && !isWidePrice(it.p) ? <span className="ipr">{it.p}</span> : null}
                         </div>
                         {it.p && isWidePrice(it.p) ? <div className="iprl">{it.p}</div> : null}
                         {it.d ? <div className="idesc">{it.d}</div> : null}
-                        {it.t && it.t.length > 0 && (
-                          <div className="chips" style={{marginTop:6}}>
-                            {it.t.map((t,k)=> <span key={k} className="chip tag">{t}</span>)}
-                          </div>
-                        )}
+                        <DietWords it={{ tags:it.t, marks:it.k, contains:it.a }} />
                       </div>
                     </div>
                   ))}
@@ -37649,7 +37830,8 @@ async function groupCreate(cfg, menu, restaurantName){
         price: it.price || "",
         description: it.description || "",
         tags: Array.isArray(it.tags) ? it.tags : [],
-      }, cleanIncludes(it.includes) ? { includes: cleanIncludes(it.includes) } : {})),
+      }, dietList(it.marks).length ? { marks: dietList(it.marks) } : {}, (it.contains || []).length ? { contains: it.contains } : {},
+      cleanIncludes(it.includes) ? { includes: cleanIncludes(it.includes) } : {})),
     }, cleanIncludes(s.includes) ? { includes: cleanIncludes(s.includes) } : {})),   // 1.646.1: "comes with" rides along
   };
   const res = await fetch(apiBase(cfg) + "/api/group/create", {
@@ -41884,7 +42066,9 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
     const savedMenu = secs.length ? { menu_id: uid("menu"), label: "Menu", restaurant_id: rid, captured_date: todayISO(),
       last_updated: todayISO(), source: "group", raw_text: "",
       sections: secs.map(s => ({ name: (s && s.name) || "", items: ((s && s.items) || []).map(it => ({
-        name: (it && it.name) || "", description: (it && it.description) || "", price: (it && it.price) || "", tags: [] })) })) } : null;
+        name: (it && it.name) || "", description: (it && it.description) || "", price: (it && it.price) || "", tags: (it && Array.isArray(it.tags)) ? it.tags : [],
+        ...(dietList(it && it.marks).length ? { marks: dietList(it.marks) } : {}),
+        ...(it && Array.isArray(it.contains) && it.contains.length ? { contains: it.contains } : {}) })) })) } : null;
     const mineNm = groupNorm((myOrder && myOrder.guest_name) || "");
     const people = [];
     const host = String((data && data.host_name) || "").trim();
@@ -42635,6 +42819,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
             </div>
           ) : null}
           <MenuFoldBar fold={fold} count={(menu.sections || []).length} />
+          <DietKey sections={menu.sections} />
           {menu.sections.map((s, si)=>{
             const items = matchItems(s);
             if (dishQ.trim() && !items.length) return null;
@@ -42663,21 +42848,17 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
                       <div style={{flex:1, minWidth:0}}>
                         {isNewLook() ? (
                           <>
-                            <div className="go-gitem-top"><span className="go-gitem-name">{it.name}</span>
+                            <div className="go-gitem-top"><span className="go-gitem-name">{it.name}<DietMarksOf it={it} /></span>
                               {it.price ? <span className="go-gitem-pr">{it.price}</span> : null}</div>
                             {it.description ? <div className="go-gitem-desc">{it.description}</div> : null}
-                            {Array.isArray(it.tags) && it.tags.length ? (
-                              <div className="chips go-gitem-chips">{it.tags.map((tg, k)=> <span key={k} className="chip tag">{tg}</span>)}</div>
-                            ) : null}
+                            <DietWords it={it} />
                           </>
                         ) : (
                           <>
-                            <div className="go-gitem-name">{it.name}</div>
+                            <div className="go-gitem-name">{it.name}<DietMarksOf it={it} /></div>
                             {it.description ? <div className="go-gitem-desc">{it.description}</div> : null}
                             {it.price ? <div className="tiny faint" style={{marginTop:3}}>{it.price}</div> : null}
-                            {Array.isArray(it.tags) && it.tags.length ? (
-                              <div className="tiny faint" style={{marginTop:3}}>{it.tags.join("  \u00b7  ")}</div>
-                            ) : null}
+                            <DietWords it={it} />
                           </>
                         )}
                         {(()=>{ const inc = includesOf(it, s); return inc ? <div className="go-inc">{incLine(inc)}</div> : null; })()}
@@ -43196,6 +43377,8 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
       items: (s.i || []).map(it => ({
         name: it.n || "", description: it.d || "", price: it.p || "",
         tags: Array.isArray(it.t) ? it.t : [],
+        ...(Array.isArray(it.k) && it.k.length ? { marks: dietList(it.k) } : {}),
+        ...(Array.isArray(it.a) && it.a.length ? { contains: it.a } : {}),
       })),
     }));
   }
@@ -43400,6 +43583,7 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
       <div className="pub-menu">
         <MenuFoldBar fold={fold} count={(data.s || []).length}
           items={(data.s || []).reduce((n, s) => n + ((s && s.i) || []).length, 0)} />
+        <DietKey sections={data.s} />
         {data.s.map((s,si)=>(
           <React.Fragment key={si}>
           {/* After the first section, and only when there is more menu below -
@@ -43425,7 +43609,7 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
                   <div key={ii} className="pub-mitem" style={{cursor:"default"}}>
                     <div style={{flex:1, minWidth:0}}>
                       <div className="pub-mitem-head">
-                        <span className="inm">{it.n}</span>
+                        <span className="inm">{it.n}<DietMarksOf it={{ marks:it.k }} /></span>
                         {it.p && !isWidePrice(it.p) ? <span className="ipr">{it.p}</span> : null}
                       </div>
                       {it.p && isWidePrice(it.p) ? <div className="iprl">{it.p}</div> : null}
@@ -43438,11 +43622,7 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
                         </div>
                       ) : null}
                       {it.d ? <div className="idesc">{it.d}</div> : null}
-                      {it.t && it.t.length > 0 && (
-                        <div className="chips" style={{marginTop:6}}>
-                          {it.t.map((t,k)=> <span key={k} className="chip tag">{t}</span>)}
-                        </div>
-                      )}
+                      <DietWords it={{ tags:it.t, marks:it.k, contains:it.a }} />
                     </div>
                   </div>
                 );
@@ -43456,16 +43636,12 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
                     aria-label={on ? "Picked" : "Pick this dish"}>{on ? "\u2713" : "+"}</div>
                   <div style={{flex:1, minWidth:0}}>
                     <div className="pub-mitem-head">
-                      <span className="inm">{it.n}</span>
+                      <span className="inm">{it.n}<DietMarksOf it={{ marks:it.k }} /></span>
                       {it.p && !isWidePrice(it.p) ? <span className="ipr">{it.p}</span> : null}
                     </div>
                     {it.p && isWidePrice(it.p) ? <div className="iprl">{it.p}</div> : null}
                     {it.d ? <div className="idesc">{it.d}</div> : null}
-                    {it.t && it.t.length > 0 && (
-                      <div className="chips" style={{marginTop:6}}>
-                        {it.t.map((t,k)=> <span key={k} className="chip tag">{t}</span>)}
-                      </div>
-                    )}
+                    <DietWords it={{ tags:it.t, marks:it.k, contains:it.a }} />
                   </div>
                 </div>
                 {on && (
