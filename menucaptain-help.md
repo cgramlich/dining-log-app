@@ -422,6 +422,13 @@ To fix just one heading, tap the small icon beside a section and type its new na
 **Rename**. Give it the name of another section on the same menu and the two become one.
 Dishes keep their order, photos, stars and diet tags either way.
 
+**One title over several sections.** Many menus print a large title, such as **White Wines**,
+over smaller ones such as Aromatic, Rich and Crisp. The app shows it the same way: the large
+title once, with a line under it, and its sections beneath. This works on menus you already
+have, on menus you share and in group orders. The large title is the first part of each
+section's name, so a section named **White Wines - Crisp** sits under **White Wines**. To move
+a section in or out of a group, rename it.
+
 **Re-scanning and deleting.** Open a menu and tap **Refresh** beside the date it was
 captured (it is under **•••** at the top too) to replace it with a fresh version: photograph it again or pull it from a
 link. It asks first, so a stray tap does nothing. **Delete this menu** is there too. Refreshing replaces the
