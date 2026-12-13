@@ -3125,9 +3125,9 @@ function communityAgeNote(iso){
      item.marks     what the RESTAURANT printed beside the dish, read with its own key. Shown as a symbol.
      item.contains  allergens the restaurant printed as IN the dish. Shown as words, never as a symbol: on one menu
                     N means nut free, on the next it means contains nuts.
-     item.tags      marks plus what the app worked out. Feeds the diet filter. A tag that is not a mark shows as words
-                    ("Looks gluten free, ask your server"; Chris by card).
-   Menus saved before this have no marks, so their tags show as words until the menu is scanned again.
+     item.tags      old menus: marks plus what a scan WORKED OUT. Since 1.656.0 the app never uses a worked out one
+                    (Chris, 2026-12-13: "rely on the menu and not guess"; card "No guesses anywhere"). Read diets
+                    through dietTagsOf only: printed marks, and what the menu's own words say (dietSaid).
    The drawings are ours, in the plain letter-in-a-circle style many menus use. NOT the Crossed Grain or the V-Label:
    both are registered trademarks used under licence. Vegan is the open circle, vegetarian the solid one. */
 const DIET_MARKS = [
@@ -3147,7 +3147,6 @@ function dietList(list){
   const set = new Set((Array.isArray(list) ? list : []).map(dietKey));
   return DIET_MARKS.map(m => m.k).filter(k => set.has(k));
 }
-// What the app worked out: tags that are not printed marks. Vegan says vegetarian, so it isn't said twice.
 /* CONTAINS WINS (Media, 1.652.0). A menu read as "nut free" AND "contains peanuts" is a misread or a misprint, and the
    app must not show both. The printed allergen is the safer fact, so it takes the opposite mark and tag away.
    Plant "milks" and nut butters are set aside first: coconut milk is not milk. */
@@ -3174,7 +3173,7 @@ function dietAgainst(contains){
 }
 /* THE DISH'S OWN WORDS WIN TOO (1.656.0; Sugar Mill, 2026-12-13). A real scan marked a salad "nut free" whose own
    description says "Jerked Cashew". The menu printed no such mark: the scan had filled in what the dishes around it
-   carry. So nut free never shows, and is never guessed, on a dish whose name or description names a nut.
+   carry. So nut free never shows on a dish whose name or description names a nut.
    NUTS ONLY for a printed mark, on purpose: "Gluten Free Fusilli" names pasta and is still gluten free, and a dairy
    free "cheese" can be a vegan one. Taking a true mark away there would be our mistake, not a safer one.
    Set aside first: what the menu says is NOT in it ("no nuts", "nut-free pesto"), and nuts in name only. */
@@ -3195,15 +3194,8 @@ function dietAgainstDish(it){
   if (dietNutWord(it)) out.add("nut-free");
   return out;
 }
-// A GUESS has to clear a higher bar than a printed mark. "Looks gluten free" stood on sandwiches served on wheat bread
-// and on a salad with croutons (saved menus, 2026-12-13). A dish that says "gluten" itself is left alone.
-const DIET_WHEAT = /\b(?:whole[\s-]?)?wheat\b|\bbarley\b|\bsemolina\b|\bcouscous\b|\bcroutons?\b|\bbrioche\b|\bciabatta\b|\bfocaccia\b|\bsourdough\b|\bpanko\b|\bbaguette\b/i;
-function dietWheatWord(it){
-  const t = String((it && it.name) || "") + " . " + String((it && it.description) || "");
-  return !/gluten|\bgf\b/i.test(t) && DIET_WHEAT.test(t);
-}
 /* "CAN BE MADE" IS NOT "IS" (Media, 1.652.0). GFO, "GF available" and "gluten friendly" say the dish is NOT gluten free as
-   it comes. Never a symbol, never a tag: words only (dietWordsOf), and no guess of that diet on that dish. */
+   it comes. Never a symbol, never a tag: words only (dietWordsOf). */
 const DIET_CAN = ["gluten-free", "vegan", "vegetarian", "dairy-free", "nut-free", "gluten-friendly"];
 function dietCanList(list){
   const set = new Set((Array.isArray(list) ? list : []).map(t => { const k = dietKey(t); return k === "gluten friendly" ? "gluten-friendly" : k; }));
@@ -3264,22 +3256,66 @@ function dietCarry(it, short){
 }
 // With the dish's name and words, so a link sent before 1.656.0 gets the nut check too.
 function dietFromShort(it){ return dietCarry({ name: it && it.n, description: it && it.d, marks: it && it.k, contains: it && it.a, can_be: it && it.o }); }
-// The diets among a dish's tags that may be said at all: its printed marks, and guesses its own words don't argue with.
-function dietTagKeys(it){
-  const marks = dietMarksOf(it), against = dietAgainstDish(it), can = dietCanList(it && it.can_be), wheat = dietWheatWord(it);
-  return dietList(it && it.tags).filter(k => marks.indexOf(k) !== -1 || (!against.has(k) && can.indexOf(k) === -1
-    && !(k === "gluten-free" && (wheat || can.indexOf("gluten-friendly") !== -1))));
+/* WHAT THE MENU SAYS IN WORDS (1.656.0). "Gluten Free Fusilli", "Burrito Vegano", "House Black Daal (V)": the restaurant
+   said it, so the diet filter may use it. Never a symbol: a symbol is a printed mark, and the words are already on screen.
+   RULE: the words must be about the WHOLE dish. "Cauliflower Steak: vegan curry" and "bread (white, wheat or gluten-free)"
+   are not. So only: the dish's name starts or ends with the diet, a bracket code at the very end, or a sentence that says
+   nothing else. When in doubt it is left out. The road not taken: any mention anywhere, which was wrong on real menus.
+   V, VG and VE mean vegetarian on one menu and vegan on the next, so a bracket one counts as vegetarian, true both ways.
+   A menu that prints other single letters in brackets, "(G)(L)(V)", lists allergens, so its codes are left alone. */
+const DIET_SAY = [
+  ["gluten-free", "gluten[\\s-]*free|sin gluten|sans gluten|senza glutine|glutenfrei"],
+  ["vegan", "vegan[oaie]?s?|v[eé]gane?s?"],
+  ["vegetarian", "vegetarian[oaie]?s?|v[eé]g[eé]tarien(?:ne)?s?|vegetarisch"],
+  ["dairy-free", "dairy[\\s-]*free"],
+  ["nut-free", "nut[\\s-]*free"],
+];
+const DIET_SAY_CODE = { gf:"gluten-free", df:"dairy-free", nf:"nut-free", v:"vegetarian", vg:"vegetarian", ve:"vegetarian", vgn:"vegan" };
+const DIET_SAY_ANY = "(?:" + DIET_SAY.map(d => d[1]).join("|") + ")";
+const DIET_SAY_PART = "(?:cheese|ricotta|mozzarella|cheddar|parmesan|feta|mayo|mayonnaise|aioli|butter|cream|sauce|dressing|gravy|ranch|pesto|bun|bread|crust|tortilla|pasta|noodle|bacon|sausage|egg|meatball)s?";
+function dietSaid(it){
+  const name = String((it && it.name) || "").trim(), desc = String((it && it.description) || "").trim(), out = new Set();
+  const groups = t => (t.match(/\(([^()]*)\)/g) || []).map(g => g.slice(1, -1).trim());
+  const all = groups(name).concat(groups(desc));
+  const lettersOnly = all.some(g => /^\p{L}$/u.test(g) && !/^v$/i.test(g));
+  // "Chilli Chicken (V)" was on a real saved menu: a misread letter, so a V says nothing on a dish that names meat or fish.
+  const flesh = DIET_HAS.flesh.test(name + " . " + desc);
+  const word = w => { const d = DIET_SAY.find(x => new RegExp("^(?:" + x[1] + ")$", "iu").test(w)); return d ? d[0] : ""; };
+  // A bracket counts only when every piece of it is a diet: "(GF, V)" yes, "(white, wheat or gluten-free)" no.
+  const bracket = g => {
+    const ks = g.split(/\s*[,\/&|+]\s*/).map(w => word(w) || (lettersOnly || (flesh && /^v/i.test(w)) ? "" : DIET_SAY_CODE[w.toLowerCase()] || ""));
+    return ks.length && ks.every(Boolean) ? ks : [];
+  };
+  const tail = t => { const m = /((?:\s*\([^()]*\))+)[\s.]*$/.exec(t); return m ? groups(m[1]) : []; };
+  // A menu in two languages prints both names with a bar between, each with its codes.
+  name.split("|").forEach(n => tail(n).forEach(g => bracket(g).forEach(k => out.add(k))));
+  if (!/\b(?:add|choice|choose|sub|substitute|or|option)\b/i.test(desc)) tail(desc).forEach(g => bracket(g).forEach(k => out.add(k)));
+  const bare = name.replace(/\([^()]*\)/g, " ").replace(/\*+/g, " ").replace(/\s+/g, " ").trim();
+  DIET_SAY.forEach(([k, w]) => {
+    const W = "(?:" + w + ")(?![\\p{L}\\p{N}-])";
+    const first = new RegExp("^(?:(?:the|our|house|homemade)\\s+)?" + W + "(?!\\s*(?:$|or\\b|and\\b|and/or|&|/|,|friendly|menu|options?|available|items|dishes|" + DIET_SAY_PART + "\\s+\\p{L}))", "iu");
+    const only = new RegExp("^" + W + "$", "iu"), last = new RegExp("(?<![\\p{L}\\p{N}-])" + W + "$", "iu");
+    const notLast = /(?:\b(?:non|not|no|or|and|add|make|with|w|in|on|sub|half|side|a|is)|[&\/+])\s*$/i;
+    const m = last.exec(bare);
+    if (only.test(bare) || first.test(bare) || (m && !notLast.test(bare.slice(0, m.index)))) out.add(k);
+  });
+  // "Roasted peppers, hummus. Vegan and gluten free."
+  desc.split(/[.;|•\n]/).forEach(t => {
+    const x = t.trim().replace(/^(?:this (?:dish )?is|100%|naturally)\s+/i, "");
+    if (x && new RegExp("^" + DIET_SAY_ANY + "(?:\\s*(?:,|&|/|\\band\\b)\\s*" + DIET_SAY_ANY + ")*$", "iu").test(x))
+      x.split(/\s*(?:,|&|\/|\band\b)\s*/i).forEach(w => { const k = word(w); if (k) out.add(k); });
+  });
+  const against = dietAgainstDish(it), can = dietCanList(((it && it.can_be) || []).concat(dietOptionsIn(name + " . " + desc)));
+  return dietList([...out]).filter(k => !against.has(k) && can.indexOf(k) === -1 && !(k === "gluten-free" && can.indexOf("gluten-friendly") !== -1));
 }
-// A dish's tags for every other use (the diet filter, a share, a link, an AI question): the same tags, less any diet
-// dietTagKeys refuses. Menus saved before 1.656.0 still hold the wrong ones, so nothing may read it.tags for a diet.
+// The diets a dish may carry anywhere past its own line (the filter, a share, a link, an AI question): printed marks and
+// the menu's words. Never it.tags, which on menus saved before 1.656.0 still holds what a scan worked out.
+const DIET_OTHER = { "halal":/\bhalal\b/i, "kosher":/\bkosher\b/i, "pescatarian":/\bpescatarian\b/i, "keto":/\bketo\b/i };
 function dietTagsOf(it){
-  const ok = dietTagKeys(it), known = DIET_MARKS.map(m => m.k);
-  return (Array.isArray(it && it.tags) ? it.tags : []).filter(t => known.indexOf(dietKey(t)) === -1 || ok.indexOf(dietKey(t)) !== -1);
-}
-function dietGuesses(it){
-  const marks = dietMarksOf(it), tags = dietTagKeys(it);
-  return tags.filter(k => marks.indexOf(k) === -1
-    && !(k === "vegetarian" && (marks.indexOf("vegan") !== -1 || tags.indexOf("vegan") !== -1)));
+  const ks = dietList(dietMarksOf(it).concat(dietSaid(it)));
+  if (ks.indexOf("vegan") !== -1 && ks.indexOf("vegetarian") === -1) ks.push("vegetarian");
+  const t = String((it && it.name) || "") + " . " + String((it && it.description) || "");
+  return ks.concat(Object.keys(DIET_OTHER).filter(k => DIET_OTHER[k].test(t) && !/\b(?:not|non|no)[\s-]+(?:halal|kosher|keto)\b/i.test(t)));
 }
 function dietWordsOf(it){
   const out = [];
@@ -3290,17 +3326,10 @@ function dietWordsOf(it){
   const canBe = can.filter(k => k !== "gluten-friendly").map(k => DIET_MARKS.find(m => m.k === k).word);
   if (canBe.length) out.push("Can be made " + list(canBe, "or") + ", ask your server");
   if (can.indexOf("gluten-friendly") !== -1) out.push("The menu says gluten friendly, ask your server");
-  const g = dietGuesses(it).map(k => DIET_MARKS.find(m => m.k === k).word);
-  if (g.length) out.push("Looks " + list(g, "and") + ", ask your server");
-  // Anything else on the dish (raw, halal, kosher, pescatarian) keeps its own word, as before.
-  const known = DIET_MARKS.map(m => m.k);
-  const rest = ((it && it.tags) || []).map(t => String(t || "").trim()).filter(t => t && known.indexOf(dietKey(t)) === -1);
-  if (rest.length) out.push(rest.map(t => t.charAt(0).toUpperCase() + t.slice(1)).join(", "));
   return out;
 }
-/* A scan's answer -> the menu the app stores. RULE: when the menu has a key, or marks any dish with a diet, the app
-   never guesses that diet on the dishes it left unmarked. The unmarked dish is the restaurant's own answer. (Sugar
-   Mill: the scallops are marked nut free only, and the scan had called them gluten free.) */
+/* A scan's answer -> the menu the app stores. RULE: only what the menu prints is kept. An unmarked dish is the
+   restaurant's own answer. (Sugar Mill: the scallops are marked nut free only, and the scan had called them gluten free.) */
 function cleanDiet(parsed){
   if (!parsed || !Array.isArray(parsed.sections)) return parsed;
   const key = new Set(dietList(parsed.diet_key));
@@ -3313,19 +3342,10 @@ function cleanDiet(parsed){
     if (c.length) it.contains = c; else delete it.contains;
     dietList(it.marks).forEach(k => key.add(k));
   });
-  const block = new Set(key);
-  each(it => dietCanList(it.can_be).forEach(k => block.add(k === "gluten-friendly" ? "gluten-free" : k)));
   each(it => {
-    const marks = dietMarksOf(it), against = dietAgainstDish(it), wheat = dietWheatWord(it);
-    const tags = marks.slice();
-    if (marks.indexOf("vegan") !== -1 && tags.indexOf("vegetarian") === -1) tags.push("vegetarian");
-    (Array.isArray(it.tags) ? it.tags : []).forEach(t => {
-      const k = dietKey(t);
-      if (!k || tags.indexOf(k) !== -1 || block.has(k) || against.has(k) || (k === "gluten-free" && wheat)) return;
-      tags.push(k);
-    });
-    it.tags = tags;
+    const marks = dietMarksOf(it);
     if (marks.length) it.marks = marks; else delete it.marks;
+    it.tags = dietTagsOf(it);
   });
   if (key.size) parsed.diet_key = DIET_MARKS.map(m => m.k).filter(k => key.has(k)); else delete parsed.diet_key;
   return parsed;
@@ -3412,9 +3432,7 @@ function applySecondLook(parsed, check){
       && !(k === "vegetarian" && mine.indexOf("vegan") !== -1)));
     if (seen && odd.length) unsure.push({ name: String(it.name).trim(), marks: dietList(odd) });
     it.marks = keep.concat(dietList(it.marks).filter(k => k === "spicy"));
-    // A left out mark must not come back as a guess.
-    if (Array.isArray(it.tags)) it.tags = it.tags.filter(t => { const k = dietKey(t); return k === "spicy" || keep.indexOf(k) !== -1
-      || !DIET_MARKS.some(m => m.k === k); });
+    it.tags = dietTagsOf(it);   // no trace of a mark left out
   });
   if (unsure.length) parsed.diet_unsure = unsure;
   return parsed;
@@ -4530,21 +4548,21 @@ the first course and go straight to it.
 **Dietary filters.** On a place's page, tap the diet chips (vegetarian, vegan,
 gluten-free, and friends) to gather the dishes that fit from **every** menu
 there, each section labelled with the menu it came from ("Drinks · Cocktails").
-They use the marks the menu prints, plus the app's best read of each dish. A dish nobody tagged
-won't show, so it is a guide, not a guarantee.
+They use only what the menu says: its printed marks, and words such as "Gluten Free Fusilli".
+MenuCaptain doesn't guess from the ingredients, so a place whose menu says nothing about diets has no
+chips. Other dishes may fit too, so ask your server.
 
 **Diet and allergy marks.** When a restaurant marks its dishes, MenuCaptain shows the
 same kind of symbols beside each name: **G** gluten free, an open **V** vegan, a solid
 **V** vegetarian, **D** dairy free, **N** nut free and a chili for spicy. A key at the top
-of the of the menu says what each one means. A symbol is a mark the scan read on the menu, or one
+of the menu says what each one means. A symbol is a mark the scan read on the menu, or one
 set by hand in **Edit dishes**. A scan reads these small symbols twice and keeps only what both
 readings agree on. Any they don't agree on are listed on the review screen, so you can check them
 on the menu while it is still in your hand. Nut free never shows on a dish that names a nut. If the menu says a dish contains something, you see it in
 words, like "Contains nuts". If the menu says a dish can be changed, you see "Can be made
-gluten free, ask your server". When a menu has no marks, the app may say "Looks gluten
-free, ask your server". That is its best read of the description, not a promise. Menus you
-scanned before December 2026 show the "Looks" words until you scan
-them again, or open the menu, tap **Edit dishes** and set the marks the menu prints.
+gluten free, ask your server". MenuCaptain never works out a diet from the ingredients: if the menu
+doesn't say it, the app doesn't either. If an older menu in your collection has symbols you don't see,
+scan it again, or open it, tap **Edit dishes** and set the marks the menu prints.
 Symbols or words, always tell your server about an allergy.
 
 **Menus in another language.** A menu is kept exactly as the restaurant
@@ -9506,7 +9524,7 @@ function menuScanPrompt(onePage){
     '{'+(onePage ? '"lang": string or null, ' : '')+'"restaurant_name": string or null, "house_story": string or null, '+
     '"look": {"style": string, "confidence": number, "reason": string}, "diet_key":[string], "sections":[{"name":string,'+
     '"items":[{"name":string,"description":string,"price":string,"marks":[string],"can_be":[string],"contains":[string],'+
-    '"tags":[string],"notes":string,"calories":number or null,"includes":INCLUDES or null}],'+
+    '"notes":string,"calories":number or null,"includes":INCLUDES or null}],'+
     '"includes":INCLUDES or null}]}\n'+
     'where INCLUDES is {"sides":number,"drink":boolean,"text":string,"from":string or null,'+
     '"drink_from":string or null}\n\n'+
@@ -9558,14 +9576,6 @@ function menuScanPrompt(onePage){
     "apart.\n"+
     "- description: the ingredient or description line; empty string if none.\n"+
     MENU_DIET_RULE+
-    "- tags: what the WORDS tell you, apart from marks: any of \"gluten-free\",\"vegetarian\",\"vegan\",\"spicy\",\"raw\". "+
-    "Tag only when the "+
-    "dish name/description makes it clearly unambiguous (a vegetables-and-vinaigrette "+
-    "salad is vegetarian, and vegan if it lists no cheese/egg/dairy/honey/meat/fish; a "+
-    "steak is none of these). If you tag \"vegan\", also add \"vegetarian\". Be "+
-    "CONSERVATIVE: only tag when confident from what is printed - if ingredients are "+
-    "unstated or uncertain, do NOT tag. A missing tag is fine; a WRONG tag is harmful. "+
-    "Empty array if none.\n"+
     "- notes: anything extra about an item; usually empty.\n"+
     "- calories: ONLY if the menu explicitly prints a calorie number for THIS "+
     "item (e.g. \"850 cal\", \"850 Cal\", \"850 kcal\"); otherwise null. Never "+
@@ -10545,7 +10555,7 @@ function textMenuPromptHead(){
     "Return ONLY valid JSON. No markdown, no commentary. Keep it compact. Schema:\n"+
     '{"restaurant_name": string or null, "house_story": string or null, "diet_key":[string], "sections":[{"name":string,'+
     '"items":[{"name":string,"description":string,"price":string,"marks":[string],"can_be":[string],"contains":[string],'+
-    '"tags":[string],"notes":string,"calories":number or null,"includes":INCLUDES or null}],'+
+    '"notes":string,"calories":number or null,"includes":INCLUDES or null}],'+
     '"includes":INCLUDES or null}]}\n'+
     'where INCLUDES is {"sides":number,"drink":boolean,"text":string,"from":string or null,'+
     '"drink_from":string or null}\n\n'+
@@ -10580,9 +10590,6 @@ function textMenuPromptHead(){
     "apart.\n"+
     "- description: the ingredient/description line; empty string if none.\n"+
     MENU_DIET_RULE+
-    "- tags: what the words tell you, apart from marks: any of \"gluten-free\",\"vegetarian\",\"vegan\",\"spicy\",\"raw\" only when "+
-    "the dish is clearly unambiguous; if you tag \"vegan\" also add "+
-    "\"vegetarian\". Be CONSERVATIVE - a WRONG tag is harmful. Empty array if none.\n"+
     "- calories: ONLY if a calorie number is printed for THAT item; otherwise null. "+
     "Never guess.\n"+
     "- An ITEM is something the customer orders; do NOT promote ingredients into items.\n"+
@@ -11355,6 +11362,12 @@ function nutritionHint(it){
   return h;
 }
 
+// Goes in front of every menu an AI question carries (1.656.0): the app stopped guessing diets, so its helper must too.
+const MENU_DIET_NOTE =
+  "DIETS: the menu is the only source. Call a dish gluten free, dairy free, nut free, vegan or vegetarian ONLY when its "+
+  "line says [marked on the menu: ...] or the menu's own words say so. Never work it out from the ingredients. If the diner "+
+  "asks about a diet and the menu doesn't say, tell them the menu doesn't say and to ask the server; you may name dishes "+
+  "that list nothing they avoid, as ones to ASK about, never as safe.\n";
 function menuToText(menu){
   const lines = [];
   (menu.sections || []).forEach(s => {
@@ -11364,12 +11377,11 @@ function menuToText(menu){
       if (it.price)       line += " (" + it.price + ")";
       else if (it.paid && it.paid.amount) line += " ($" + Number(it.paid.amount).toFixed(2) + ")";
       if (it.description) line += ": " + it.description;
-      // 1.652.0: printed marks are the restaurant's word; the rest is a guess and is called one.
-      const mk = dietMarksOf(it), gs = dietTagsOf(it).filter(t => mk.indexOf(dietKey(t)) === -1), cb = dietCanList(it.can_be);
+      // Printed marks are the restaurant's word. Nothing worked out goes along (1.656.0).
+      const mk = dietMarksOf(it), cb = dietCanList(it.can_be);
       if (mk.length) line += " [marked on the menu: " + mk.join(", ") + "]";
       if (it.contains && it.contains.length) line += " [menu says it contains: " + it.contains.join(", ") + "]";
       if (cb.length) line += " [NOT as served, menu says it can be or is friendly: " + cb.join(", ") + "]";
-      if (gs.length) line += " [looks, not marked on the menu: " + gs.join(", ") + "]";
       line += nutritionHint(it);   // phase-2: calorie/macro hint when known
       lines.push(line);
     });
@@ -11823,7 +11835,7 @@ async function askMenu(cfg, restaurant, menu, visits, question, allVisits, threa
     "for. If they named an allergy or something they can't or won't eat, never list a dish whose name, "+
     "description or \"menu says it contains\" note suggests it contains that. If you recommend nothing, write just PICKS:\n";
   prompt +=
-    "\nMENU:\n" + menuText +
+    "\n" + MENU_DIET_NOTE + "\nMENU:\n" + menuText +
     "\n\nTHE DINER SAYS: \"" + question + "\"";
 
   logMsg("ASK","Asking " + ASK_MODEL + " (menu " + menuText.length +
@@ -12025,7 +12037,7 @@ async function explainMenu(cfg, restaurant, menu, selectedNames){
       "the uncertainty rather than sounding sure.\n"+
       "- Be concise and friendly. Short paragraphs or a tight list, no markdown headers.\n";
   }
-  prompt += "\nMENU:\n" + menuText;
+  prompt += "\n" + MENU_DIET_NOTE + "\nMENU:\n" + menuText;
 
   logMsg("EXPLAIN","Explaining menu (" + menuText.length + " chars, focused=" +
          (focused ? selectedNames.length : "all") + ")");
@@ -13684,7 +13696,7 @@ function DietMarksOf({ it }){
       {marks.map(k => <DietMark key={k} k={k} />)}</span></>
   );
 }
-// Under the description: allergens the menu names, and what the app only worked out.
+// Under the description: allergens the menu names, and what it says can be changed.
 function DietWords({ it }){
   const lines = dietWordsOf(it);
   if (!lines.length) return null;
@@ -23828,7 +23840,7 @@ function RestaurantDetail({restaurant, menus, visits, cfg, onClose, onLogVisit,
                   <div className="small muted">No {dietFilter} items found in this place's menus.</div>
                 </div>}
             <div className="tiny faint" style={{textAlign:"center", marginTop:8}}>
-              A symbol is a mark read from the menu. "Looks" is the app's best read. Always tell your server about an allergy. Some dishes may not be tagged.
+              Only dishes the menu itself marks or describes this way. Others may fit too, so ask. Always tell your server about an allergy.
             </div>
           </div>
         )}
@@ -27145,8 +27157,7 @@ function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, di
                 ) : null}
                 {editTags && onSaveItemTags && (
                   <div className="chips" style={{marginTop:6, gap:6}}>
-                    {/* 1.652.0: these are the marks PRINTED on the menu, so on = a symbol. One the app only worked out
-                        starts off; a tap says the menu prints it. Turning a mark off takes the tag away too. */}
+                    {/* 1.652.0: these are the marks PRINTED on the menu, so on = a symbol. Turning a mark off takes the tag away too. */}
                     {DIET_MARKS.map(({ k:tag, label })=>{
                       const has = dietMarksOf(it).indexOf(tag) !== -1;
                       // The menu's own "contains" line says otherwise, so this mark can't be set (contains wins).
@@ -27167,13 +27178,6 @@ function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, di
                           }}><DietMark k={tag} />{label}</button>
                       );
                     })}
-                    {dietGuesses(it).length ? (
-                      <button className="chip pick" onClick={()=>{
-                        const g = dietGuesses(it);
-                        const gone = g.indexOf("vegan") !== -1 && dietMarksOf(it).indexOf("vegetarian") === -1 ? g.concat(["vegetarian"]) : g;
-                        onSaveItemTags(i, oj, (it.tags || []).filter(t => gone.indexOf(dietKey(t)) === -1), dietMarksOf(it));
-                      }}>{"Remove \u201clooks " + dietGuesses(it).map(k => DIET_MARKS.find(m => m.k === k).word).join(", ") + "\u201d"}</button>
-                    ) : null}
                     {dietNutWord(it) ? <div className="tiny faint" style={{flexBasis:"100%"}}>{"Nut free can't be set here, because this dish names " + dietNutWord(it) + "."}</div> : null}
                   </div>
                 )}

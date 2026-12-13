@@ -334,21 +334,21 @@ the first course and go straight to it.
 **Dietary filters.** On a place's page, tap the diet chips (vegetarian, vegan,
 gluten-free, and friends) to gather the dishes that fit from **every** menu
 there, each section labelled with the menu it came from ("Drinks · Cocktails").
-They use the marks the menu prints, plus the app's best read of each dish. A dish nobody tagged
-won't show, so it is a guide, not a guarantee.
+They use only what the menu says: its printed marks, and words such as "Gluten Free Fusilli".
+MenuCaptain doesn't guess from the ingredients, so a place whose menu says nothing about diets has no
+chips. Other dishes may fit too, so ask your server.
 
 **Diet and allergy marks.** When a restaurant marks its dishes, MenuCaptain shows the
 same kind of symbols beside each name: **G** gluten free, an open **V** vegan, a solid
 **V** vegetarian, **D** dairy free, **N** nut free and a chili for spicy. A key at the top
-of the of the menu says what each one means. A symbol is a mark the scan read on the menu, or one
+of the menu says what each one means. A symbol is a mark the scan read on the menu, or one
 set by hand in **Edit dishes**. A scan reads these small symbols twice and keeps only what both
 readings agree on. Any they don't agree on are listed on the review screen, so you can check them
 on the menu while it is still in your hand. Nut free never shows on a dish that names a nut. If the menu says a dish contains something, you see it in
 words, like "Contains nuts". If the menu says a dish can be changed, you see "Can be made
-gluten free, ask your server". When a menu has no marks, the app may say "Looks gluten
-free, ask your server". That is its best read of the description, not a promise. Menus you
-scanned before December 2026 show the "Looks" words until you scan
-them again, or open the menu, tap **Edit dishes** and set the marks the menu prints.
+gluten free, ask your server". MenuCaptain never works out a diet from the ingredients: if the menu
+doesn't say it, the app doesn't either. If an older menu in your collection has symbols you don't see,
+scan it again, or open it, tap **Edit dishes** and set the marks the menu prints.
 Symbols or words, always tell your server about an allergy.
 
 **Menus in another language.** A menu is kept exactly as the restaurant
