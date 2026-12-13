@@ -245,10 +245,11 @@ Everything else stays your own private record.
 
 ## Menus
 
-**Knowing which menu you're on.** The top of a menu says **Menu** and the place's
-name in gold, with the menu's own name large beneath it. When the place has more
-than one menu they sit as tabs just below, the one you are on lit, and a tap
-switches. **Refresh**, **Rename**, **Split**, **Move into another menu**, **Share
+**Knowing which menu you're on.** The top of a menu shows the place's name, with its
+menus in a row beneath it and a line under the one you are on. Both stay in view as
+you scroll through the dishes. Tap another menu to switch to it. When a place has more
+menus than fit in the row, tap **More** for the full list; the menu you are on is
+always in the row. **Refresh**, **Rename**, **Split**, **Move into another menu**, **Share
 this menu** and **Delete this menu** are behind **•••** at the top right.
 **Translate** stays in view.
 
@@ -409,8 +410,7 @@ have does the same as tapping it.
 You cannot move every section out, because that would leave an empty menu. Rename
 it instead.
 
-**Renaming a menu.** Tap the menu's name at the top of its page (the one with
-the small pencil beside it), or **•••** and **Rename**, and type a new one: **Dinner**, **Brunch**,
+**Renaming a menu.** Open the menu, tap **•••** and **Rename**, and type a new one: **Dinner**, **Brunch**,
 **Wine list**. Do it any time, not just right after you add it. Menu names and
 section headings printed in capitals show in ordinary case (BEER TAPS becomes
 Beer Taps); a menu name you type here shows exactly as you typed it.
