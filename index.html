@@ -3399,19 +3399,25 @@ function readDietCheck(text){
   let j;
   try { j = parseJsonLoose(String(text || "")); } catch(e){ return null; }
   if (!j || !Array.isArray(j.items)) return null;
-  const known = DIET_MARKS.map(m => m.k), key = {}, out = {};
-  // "(GF)" on the dish is "GF" in the key. A "?" is kept: "GF?" is not a symbol anyone is sure of.
-  // A symbol that is only such a sign ("*") stays itself.
-  const bare = t => { const x = String(t || "").toLowerCase().trim(); return x.replace(/[()\[\]{}.:*]/g, "").trim() || x; };
-  Object.keys((j.key && typeof j.key === "object") ? j.key : {}).forEach(k => { key[bare(k)] = dietKey(j.key[k]); });
+  const known = DIET_MARKS.map(m => m.k), exact = {}, loose = {}, out = {};
+  // A symbol is looked up as it is drawn first, so "GF" and "GF*" (can be made gluten free), or "V" and "(V)", stay two
+  // symbols. Only then without its brackets and dots: "(GF)" on the dish is "GF" in the key. A star or a "?" is never
+  // taken off: nobody is sure that "GF*" or "GF?" says gluten free. Two meanings left for one symbol = no answer.
+  const low = t => String(t || "").toLowerCase().trim(), bare = t => low(t).replace(/[()\[\]{}.:]/g, "").trim();
+  Object.keys((j.key && typeof j.key === "object") ? j.key : {}).forEach(k => {
+    const v = dietKey(j.key[k]), b = bare(k), put = (o, x) => { o[x] = o[x] && o[x] !== v ? "two meanings" : v; };
+    put(exact, low(k));   // also "V" and "v" with a meaning each
+    if (b) put(loose, b);
+  });
   // A lone V with no key is vegetarian, as in MENU_DIET_RULE, or the two readings could never agree on it. Not when the
   // key has a V of its own (V-open, VG): then a bare V is a symbol this reading could not tell.
-  if (!Object.keys(key).some(k => k.charAt(0) === "v")) key.v = "vegetarian";
+  if (!Object.keys(loose).some(k => k.charAt(0) === "v")) loose.v = "vegetarian";
+  const says = t => exact[low(t)] || loose[bare(t)] || "";
   j.items.forEach(r => {
     const n = dietCheckName(Array.isArray(r) ? r[0] : r && r.name), sym = String((Array.isArray(r) ? r[1] : r && r.symbols) || "");
     if (!n) return;
     const got = new Set(sym.split(/[\s,;]+/).filter(Boolean)
-      .flatMap(t => key[bare(t)] ? [bare(t)] : t.split(/[|\/+&]+/).map(bare)).filter(Boolean).map(k => key[k] || dietKey(k))
+      .flatMap(t => says(t) ? [says(t)] : t.split(/[|\/+&]+/).filter(Boolean).map(x => says(x) || dietKey(bare(x))))
       .filter(k => known.indexOf(k) !== -1));
     (out[n] = out[n] || []).push(got);
   });
