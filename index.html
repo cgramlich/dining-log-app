@@ -1477,11 +1477,12 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .dkey span{ display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
     .dkey .dmk{ color:var(--text); }
     .dkey-n{ flex:1 0 100%; margin:2px 0 0; font-size:11.5px; line-height:1.45; }
-    .diet-unsure{ margin-bottom:16px; }
+    .diet-unsure, :root[data-look="new"] .card.diet-unsure{ margin-bottom:16px; }   /* the new look sets cards to 0 */
     .diet-unsure-l{ margin:8px 0 0; padding-left:18px; line-height:1.5; overflow-wrap:anywhere; }
     .dwords{ margin-top:6px; font-size:12.5px; line-height:1.45; color:var(--text-dim); }
     :root[data-look="new"] .mlook-diner .dmks, .pub-mitem-head .dmks{ vertical-align:-3.5px; }   /* capitals sit lower than the serif names */
     .chip.dpick{ display:inline-flex; align-items:center; gap:6px; }
+    .chip.dpick:disabled{ opacity:.45; cursor:default; }
     :root[data-look="new"] .mlook-chalkboard .dkey, :root[data-look="new"] .mlook-chalkboard .dwords{ color:var(--chalk-dim); }
     :root[data-look="new"] .mlook-chalkboard .dkey .dmk{ color:var(--chalk); }
     :root[data-look="new"] .mlook-trattoria .dkey{ justify-content:center; text-align:center; }
@@ -3154,7 +3155,7 @@ const DIET_PLANT = /\b(coconut|almond|oat|soya?|rice|cashew|hazelnut|pea|peanut|
 const DIET_HAS = {
   gluten: /gluten|wheat|barley|\brye\b|spelt|semolina|\bmalt/i,
   // Nuts in the five languages the app meets most, because a menu abroad names them in its own words.
-  nuts:   /\b(?:pea|tree\s*|hazel|wal|pine\s*|brazil\s*|chest|ground)?nuts?\b|almond|cashew|pecan|pistac{1,2}h|macadamia|pralin|marzipan|nutella|gianduja|frangipane|\bnuez\b|\bnueces\b|almendra|cacahuete|\bman(?:i\b|í)|avellana|anacard|\bnoci\b|mandorl|nocciol|arachid|\bnoix\b|\bamand|noisette|cajou|\bmandeln?\b|\bnuss\b|n[uü]sse|(?:erd|hasel|wal)n[uü]ss/i,
+  nuts:   /\b(?:pea|tree\s*|hazel|wal|pine\s*|brazil\s*|chest|ground)?nuts?\b|almond|cashew|pecan|pistac{1,2}h|macadamia|pralin|marzipan|nutella|gianduja|frangipane|\bnuez\b|\bnueces\b|almendra|cacahuete|\bman(?:i\b|í)|avellana|anacard|\bnoci\b|mandorl|nocciol|arachid|\bnoix\b|\bamand(?:es?|ines?)\b|noisette|cajou|\bmandeln?\b|\bnuss\b|n[uü]sse|(?:erd|hasel|wal)n[uü]ss/i,
   dairy:  /milk|dairy|cheese|\bbutter\b|cream|lactose|whey|casein|yogh?urt|\bghee\b/i,
   animal: /\begg|honey|gelatin/i,
   flesh:  /\bmeat|\bbeef|pork|bacon|\bham\b|chicken|poultry|turkey|\bduck\b|\blamb\b|\bveal\b|fish|anchov|crustacean|mollus|shrimp|prawn|\bcrab|lobster|oyster|\bclam|mussel|scallop|squid|octopus|gelatin|\blard\b/i,
@@ -3178,7 +3179,9 @@ function dietAgainst(contains){
    free "cheese" can be a vegan one. Taking a true mark away there would be our mistake, not a safer one.
    Set aside first: what the menu says is NOT in it ("no nuts", "nut-free pesto"), and nuts in name only. */
 const DIET_NOT_NUT = new RegExp("\\b(?:\\p{L}*nuts?|almonds?|cashews?|pistachios?|pecans?)[\\s-]*free\\b"
-  + "|\\b(?:free (?:of|from)|without(?: any)?|no|sans|sin|senza|ohne)\\s+(?:(?:tree|added|any|pine)\\s+)?(?:pea)?(?:nuts?|almonds?|cashews?|pecans?|noix|nueces|noci)\\b"
+  + "|\\b(?:free (?:of|from)|without(?: any)?|not contain(?: any)?|no|sans|sin|senza|ohne)\\s+(?:(?:tree|added|any|pine)\\s+)?(?:pea)?(?:nuts?|almonds?|cashews?|pecans?|noix|nueces|noci)\\b"
+  // "no peanuts or tree nuts" goes on; "no tree nuts, peanuts, lime" does not: after a bare comma peanuts may be IN it.
+  + "(?:(?:\\s*,?\\s*(?:or|nor)|\\s*[\\/&]|\\s+and)\\s*(?:tree\\s+|pea|pine\\s+)?nuts\\b)*"
   + "|\\bwater\\s*chestnuts?\\b|\\bgrape[\\s-]*nuts?\\b|\\bnoix de (?:coco|muscade|saint|st)\\b|\\bnuez moscada\\b|\\bbeurre noisette\\b", "giu");
 // The nut a dish names, as the menu writes it, or "".
 function dietNutWord(it){
@@ -3297,10 +3300,13 @@ function dietSaid(it){
     const only = new RegExp("^" + W + "$", "iu"), last = new RegExp("(?<![\\p{L}\\p{N}-])" + W + "$", "iu");
     const notLast = /(?:\b(?:non|not|no|or|and|add|make|with|w|in|on|sub|half|side|a|is)|[&\/+])\s*$/i;
     const m = last.exec(bare);
-    if (only.test(bare) || first.test(bare) || (m && !notLast.test(bare.slice(0, m.index)))) out.add(k);
+    // "Toast: White, Wheat, Gluten Free" and "Samosas, Beef, Chicken, Vegetarian" end a list of choices.
+    const before = m ? bare.slice(0, m.index) : "", choices = /,\s*$/.test(before) && /[,:]/.test(before.replace(/,\s*$/, ""));
+    if (only.test(bare) || first.test(bare) || (m && !choices && !notLast.test(before))) out.add(k);
   });
   // "Roasted peppers, hummus. Vegan and gluten free."
-  desc.split(/[.;|•\n]/).forEach(t => {
+  // Full stops only: "white | wheat | gluten free" and "Beef • Chicken • Vegetarian" are choices, one per bar or line.
+  desc.split(".").forEach(t => {
     const x = t.trim().replace(/^(?:this (?:dish )?is|100%|naturally)\s+/i, "");
     if (x && new RegExp("^" + DIET_SAY_ANY + "(?:\\s*(?:,|&|/|\\band\\b)\\s*" + DIET_SAY_ANY + ")*$", "iu").test(x))
       x.split(/\s*(?:,|&|\/|\band\b)\s*/i).forEach(w => { const k = word(w); if (k) out.add(k); });
@@ -3394,11 +3400,18 @@ function readDietCheck(text){
   try { j = parseJsonLoose(String(text || "")); } catch(e){ return null; }
   if (!j || !Array.isArray(j.items)) return null;
   const known = DIET_MARKS.map(m => m.k), key = {}, out = {};
-  Object.keys((j.key && typeof j.key === "object") ? j.key : {}).forEach(k => { key[k.trim().toLowerCase()] = dietKey(j.key[k]); });
+  // "(GF)" on the dish is "GF" in the key. A "?" is kept: "GF?" is not a symbol anyone is sure of.
+  // A symbol that is only such a sign ("*") stays itself.
+  const bare = t => { const x = String(t || "").toLowerCase().trim(); return x.replace(/[()\[\]{}.:*]/g, "").trim() || x; };
+  Object.keys((j.key && typeof j.key === "object") ? j.key : {}).forEach(k => { key[bare(k)] = dietKey(j.key[k]); });
+  // A lone V with no key is vegetarian, as in MENU_DIET_RULE, or the two readings could never agree on it. Not when the
+  // key has a V of its own (V-open, VG): then a bare V is a symbol this reading could not tell.
+  if (!Object.keys(key).some(k => k.charAt(0) === "v")) key.v = "vegetarian";
   j.items.forEach(r => {
     const n = dietCheckName(Array.isArray(r) ? r[0] : r && r.name), sym = String((Array.isArray(r) ? r[1] : r && r.symbols) || "");
     if (!n) return;
-    const got = new Set(sym.split(/[\s,]+/).filter(Boolean).map(x => { const k = x.toLowerCase(); return key[k] || dietKey(k); })
+    const got = new Set(sym.split(/[\s,;]+/).filter(Boolean)
+      .flatMap(t => key[bare(t)] ? [bare(t)] : t.split(/[|\/+&]+/).map(bare)).filter(Boolean).map(k => key[k] || dietKey(k))
       .filter(k => known.indexOf(k) !== -1));
     (out[n] = out[n] || []).push(got);
   });
@@ -4561,7 +4574,7 @@ readings agree on. Any they don't agree on are listed on the review screen, so y
 on the menu while it is still in your hand. Nut free never shows on a dish that names a nut. If the menu says a dish contains something, you see it in
 words, like "Contains nuts". If the menu says a dish can be changed, you see "Can be made
 gluten free, ask your server". MenuCaptain never works out a diet from the ingredients: if the menu
-doesn't say it, the app doesn't either. If an older menu in your collection has symbols you don't see,
+doesn't say it, the app doesn't either. If the printed menu has symbols the app doesn't show,
 scan it again, or open it, tap **Edit dishes** and set the marks the menu prints.
 Symbols or words, always tell your server about an allergy.
 
@@ -13719,22 +13732,25 @@ function DietKey({ sections }){
 // On the review screen after a scan: the diet symbols the two readings disagreed on (applySecondLook). Names the dish
 // and the symbol, because the person still has the menu in their hand and can settle it at a glance.
 function DietUnsure({ result }){
+  const [all, setAll] = useState(false);
   const list = dietUnsureOf(result), none = !!(result && result.diet_unchecked);
   if (!list.length && !none) return null;
+  // Another photo of this menu was checked, so "this menu" would be wrong: some of its symbols are there.
+  const part = list.length || (result.sections || []).some(s => ((s && s.items) || []).some(it => dietMarksOf(it).some(k => k !== "spicy")));
   const word = k => DIET_MARKS.find(m => m.k === k).word;
   return (
     <div className="card diet-unsure" role="note">
       <div className="small" style={{fontWeight:600}}>{list.length ? "Check these symbols on the menu" : "Diet symbols left out"}</div>
       {none ? <div className="small muted" style={{marginTop:4}}>
-        We couldn't double check the diet symbols on {list.length ? "one of the photos" : "this menu"}, so we left them out. Scan it again, or add them in Edit dishes after you save.</div> : null}
+        We couldn't double check the diet symbols on {part ? "one of the photos" : "this menu"}, so we left them out. Scan it again, or add them in Edit dishes after you save.</div> : null}
       {list.length ? (
         <>
           <div className="small muted" style={{marginTop:4}}>
             We read the diet symbols twice, and the two readings didn't match here. We left these out. If the menu shows them, add them in Edit dishes after you save.</div>
           <ul className="small diet-unsure-l">
-            {list.slice(0, 8).map(u => <li key={u.name}><strong>{u.name}</strong>: {u.marks.map(word).join(", ")}</li>)}
-            {list.length > 8 ? <li>{"and " + (list.length - 8) + " more " + (list.length - 8 === 1 ? "dish" : "dishes")}</li> : null}
+            {list.slice(0, all ? list.length : 8).map(u => <li key={u.name}><strong>{u.name}</strong>: {u.marks.map(word).join(", ")}</li>)}
           </ul>
+          {list.length > 8 && !all ? <button className="btn ghost sm" style={{marginTop:8}} onClick={()=> setAll(true)}>{"Show all " + list.length + " dishes"}</button> : null}
         </>
       ) : null}
     </div>

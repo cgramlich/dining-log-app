@@ -347,7 +347,7 @@ readings agree on. Any they don't agree on are listed on the review screen, so y
 on the menu while it is still in your hand. Nut free never shows on a dish that names a nut. If the menu says a dish contains something, you see it in
 words, like "Contains nuts". If the menu says a dish can be changed, you see "Can be made
 gluten free, ask your server". MenuCaptain never works out a diet from the ingredients: if the menu
-doesn't say it, the app doesn't either. If an older menu in your collection has symbols you don't see,
+doesn't say it, the app doesn't either. If the printed menu has symbols the app doesn't show,
 scan it again, or open it, tap **Edit dishes** and set the marks the menu prints.
 Symbols or words, always tell your server about an allergy.
 
