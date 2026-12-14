@@ -28321,7 +28321,20 @@ function venmoChargeUrl(handle, amountDollars, note){
 // old service charge out of the tip); splitTotals is the calculator's arithmetic, moved here unchanged from
 // CheckSplitter so the list row cannot drift from the screen again. Road not taken: rewriting the stored summary
 // whenever the rules change, which only fixes splits someone happens to open.
+// 1.657.0 (MC-TECH-008, the auditor's replay): is the printed subtotal the one AFTER the comp? Some checks print only
+// that one ($272.42, where the dishes come to $286.40 less a $13.98 comp). Read as the dishes' full price, it made the
+// missing line $13.98 short, because the comp came off twice. The check's own sum tells the two apart: subtotal, tax,
+// fees and tip make the total with the comp taken off again (before it) or without (after it). In cents; true only when
+// "after" works to within $1 and better than "before". When neither adds up (tax not read), it stays "before", which is
+// what the reader is asked for. Road not taken: trusting the total's gap always, which hides a tax that wasn't read.
+function subtotalIsAfterComp(c){
+  if (!(c.sub > 0) || !(c.disc > 0) || !(c.total > 0)) return false;
+  const rest = (c.tax || 0) + (c.fee || 0) + (c.tip || 0);
+  const after = Math.abs(c.sub + rest - c.total), before = Math.abs(c.sub - c.disc + rest - c.total);
+  return after <= 100 && after < before;
+}
 function splitRestore(r){
+  const centsOf = v => Math.round((Number(v) || 0) * 100);
   const legacySvc = (r && r.fee == null && r.svcCents > 0 && (r.tipMode || "$") === "$") ? r.svcCents : 0;
   return {
     lines: ((r && r.lines) || []).map(l => ({ id: l.id || uid("spl"), name: l.name || "",
@@ -28340,6 +28353,10 @@ function splitRestore(r){
     disc: (r && r.disc) ? String(r.disc) : "",
     fee: (r && r.fee != null) ? String(r.fee) : (legacySvc ? (legacySvc / 100).toFixed(2) : ""),
     scanSub: (r && r.scanSub) || 0,
+    // Splits saved before 1.657.0 don't carry this, so it is worked out from what they saved (a tax in $ only).
+    subAfterComp: (r && r.subAfterComp != null) ? !!r.subAfterComp
+      : !!(r && r.scanAnchor && (r.taxMode || "$") === "$" && subtotalIsAfterComp({ sub: r.scanSub, disc: centsOf(r.disc),
+          tax: centsOf(r.tax), fee: centsOf(r.fee), tip: r.scanAnchor.tipCents, total: centsOf(r.rtotal) })),
     totalsOnly: !!(r && r.totalsOnly),
   };
 }
@@ -28363,10 +28380,15 @@ function splitTotals(st){
   // instead" against a $294.89 check). With no printed subtotal, the scanned total less the tip it holds, tax and fees,
   // less the dishes after the comp, is what the dishes left out. Road not taken: trusting the items over the total.
   const missingBySub = scanSub > 0;
+  // Compare like with like: a subtotal printed after the comp against the dishes with the comp off.
+  const subReadCents = st.subAfterComp ? netSubCents : subtotalCents;
+  // The part of the comp the dishes read can't hold (a $13.98 comp, $10.00 of dishes read): it comes off the missing
+  // dishes once they are added, so the line has to make room for it.
+  const compOverCents = Math.max(0, Math.round((Number(disc)||0)*100)) - discCents;
   const shownSoFarCents = netSubCents + taxCents + feeCents + ((scanAnchor && scanAnchor.tipCents) || 0);
   const missingCents = totalsOnly ? 0
-    : missingBySub ? scanSub - subtotalCents
-    : (scanAnchor && printedCents > 0 && rtotal !== "") ? printedCents - shownSoFarCents : 0;
+    : missingBySub ? scanSub - subReadCents + (st.subAfterComp ? compOverCents : 0)
+    : (scanAnchor && printedCents > 0 && rtotal !== "") ? printedCents - shownSoFarCents + compOverCents : 0;
   // 1.622.0 (MC-TECH-013): entered by hand with no dish prices, the figure in Total is the check before the tip, and
   // the tip goes on top of it. Before, a 20% tip was 20% of $0 and the summary called the whole check "Tax and tip".
   const handTotal = !scanAnchor && !totalsOnly && subtotalCents === 0 && rtotal !== "" && printedCents > 0;
@@ -28382,7 +28404,8 @@ function splitTotals(st){
   // show the missed-dishes note ($100 printed, $99 read: 20% is $20.00, not $19.80). The $1 floor stays only for a gap
   // worked out from the total, where tax rounding alone can leave a few cents. Road not taken: one floor for both.
   const tipGapCents = missingBySub ? Math.max(0, missingCents) : (missingCents > 100 ? missingCents : 0);
-  const tipBaseCents = handTotal ? printedCents - handTaxCents : subtotalCents + tipGapCents;
+  const tipBaseCents = handTotal ? printedCents - handTaxCents
+    : (missingBySub ? subReadCents - (st.subAfterComp ? compOverCents : 0) : subtotalCents) + tipGapCents;
   const tipCents = Math.max(0, tipMode === "%"
     ? Math.round(tipBaseCents * (Number(tip)||0) / 100)
     : Math.round((Number(tip)||0)*100));
@@ -28394,7 +28417,7 @@ function splitTotals(st){
   const overrideCents = printedCents + tipOnTopCents;
   const overriding = rtotal !== "" && overrideCents > 0;
   const grandPreview = overriding ? Math.max(netSubCents, overrideCents) : computedGrandCents;
-  return { subtotalCents, discCents, netSubCents, taxCents, feeCents, printedCents, missingBySub, missingCents,
+  return { subtotalCents, discCents, netSubCents, taxCents, feeCents, printedCents, missingBySub, missingCents, subReadCents,
            shownSoFarCents, handTotal, handTaxCents, tipBaseCents, tipCents, computedGrandCents, tipOnTopCents, overrideCents,
            overriding, grandPreview };
 }
@@ -29108,6 +29131,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   // 1.612.0 (MC-TECH-008, Gloria's: 4 dishes read from a $272.42 subtotal): the check's printed subtotal, so dishes
   // the scan missed can be shown and added. (MC-TECH-006) a totals-only slip, split evenly.
   const [scanSub, setScanSub]       = useState(reopened ? rs.scanSub : 0);
+  const [subAfterComp, setSubAfterComp] = useState(reopened ? rs.subAfterComp : false);   // 1.657.0, see subtotalIsAfterComp
   const [totalsOnly, setTotalsOnly] = useState(reopened ? rs.totalsOnly : false);
   // 1.613.0 (MC-UX-024, the four-bot tester: "no clear choice between an itemized split and an even split"; Media's
   // version A, Chris by card): asked once the people are in. A split saved before this was by item. A totals-only
@@ -29168,9 +29192,16 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
         price: (it.price != null ? String(it.price) : ""),
         qty: it.qty || 1,   // carried so a bundled line ("3 GL x $66") can be split into units
       }));
-      // A totals-only slip: one line for the food and drink (the printed subtotal), shared by everyone.
+      const centsOf = v => Math.round((Number(v) || 0) * 100);
+      const afterComp = subtotalIsAfterComp({ sub: centsOf(parsed.subtotal), disc: centsOf(parsed.discount),
+        tax: centsOf(parsed.tax), fee: centsOf(parsed.service_charge) + centsOf(parsed.fees),
+        tip: parsed.totalIncludesTip === false ? 0 : centsOf(parsed.tip), total: centsOf(parsed.total) });
+      setSubAfterComp(afterComp);
+      // A totals-only slip: one line for the food and drink (the printed subtotal), shared by everyone. The comp comes
+      // off this line below, so a subtotal that already has it off gets it back first.
       if (!newLines.length && parsed.totalsOnly && parsed.subtotal != null && Number(parsed.subtotal) > 0)
-        newLines = [{ id: uid("spl"), name: "Food and drink", price: Number(parsed.subtotal).toFixed(2), qty: 1 }];
+        newLines = [{ id: uid("spl"), name: "Food and drink", qty: 1,
+          price: ((centsOf(parsed.subtotal) + (afterComp ? centsOf(parsed.discount) : 0)) / 100).toFixed(2) }];
       setTotalsOnly(!!parsed.totalsOnly);
       if (parsed.totalsOnly) setMode("even");
       setLines(newLines);
@@ -29319,9 +29350,9 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
 
   // ---- compute ----
   // 1.636.0 (#95): the arithmetic lives in splitTotals (above), shared with the "Your splits" list.
-  const { subtotalCents, discCents, netSubCents, taxCents, feeCents, printedCents, missingBySub, missingCents,
+  const { subtotalCents, discCents, netSubCents, taxCents, feeCents, printedCents, missingBySub, missingCents, subReadCents,
           shownSoFarCents, handTotal, handTaxCents, tipBaseCents, tipCents, computedGrandCents, tipOnTopCents, overrideCents,
-          overriding, grandPreview } = splitTotals({ lines, disc, tax, taxMode, fee, rtotal, scanSub, scanAnchor,
+          overriding, grandPreview } = splitTotals({ lines, disc, tax, taxMode, fee, rtotal, scanSub, subAfterComp, scanAnchor,
                                                      totalsOnly, tip, tipMode });
   // What the tip hint says it's "on": the check's subtotal, the dishes with the gap, or the hand-typed check.
   const tipBaseWord = handTotal ? (handTaxCents > 0 ? money(tipBaseCents) + " before tax" : "the " + money(tipBaseCents) + " check")
@@ -29347,6 +29378,29 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   // but it's shown so it isn't mistaken for tip. Shrinks to $0 as gaps are fixed.
   const unaccountedCents = (overriding && !handTotal)
     ? Math.max(0, grandPreview - netSubCents - taxCents - feeCents - tipCents) : 0;
+  // 1.612.0 (MC-TECH-008): dishes the scan missed, shown plainly and one tap to add. 1.657.0: in Evenly too, where the
+  // shares are right either way but the list of dishes is still short (the auditor's two-mode check).
+  const missingNote = missingCents > 100 ? (
+    <div className="spl-missing" style={{margin:"10px 0 4px"}}>
+      <div className="spl-say" style={{marginBottom:8}}>
+        <div className="spl-say-t">
+          <b>{money(missingCents)} of dishes weren't read</b>
+          <span>{missingBySub
+            ? (subAfterComp && discCents > 0
+                ? "After the " + money(discCents) + " comp or discount, the check's subtotal is " + money(scanSub) + " and the dishes above come to " + money(subReadCents) + ". "
+                : "The check's subtotal is " + money(scanSub) + ", and the dishes above come to " + money(subtotalCents) + ". ")
+            : "The check comes to " + money(printedCents) + ", and the dishes above, with tax and tip, come to " + money(shownSoFarCents) + ". "}
+            {mode === "even" ? "Everyone's share already counts it. Add it to keep the list of items complete."
+              : "Add what's missing so each person pays for their own. Until then it's shared by everyone."}</span>
+        </div>
+      </div>
+      <button type="button" className="btn ghost" style={{margin:0, width:"100%"}}
+        onClick={()=> setLines(ls => ls.concat([{ id:uid("spl"), name:"Missing dishes",
+          price:(missingCents / 100).toFixed(2), qty:1 }]))}>
+        {mode === "even" ? "Add " + money(missingCents) + " to the items" : "Add " + money(missingCents) + " as a line to assign"}
+      </button>
+    </div>
+  ) : null;
   // Double-count guard: items should never exceed the receipt total. If they do
   // (by >5%), the same receipt was likely scanned twice. Live, so it clears when
   // the duplicate lines are removed.
@@ -29483,7 +29537,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
       tax: tax, taxMode: taxMode,
       svcCents: svcCents,
       disc: disc,
-      fee: fee, scanSub: scanSub, totalsOnly: totalsOnly, mode: mode,
+      fee: fee, scanSub: scanSub, subAfterComp: subAfterComp, totalsOnly: totalsOnly, mode: mode,
     };
   }
 
@@ -29845,6 +29899,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
                       {evenRemCents > 0 ? " Pennies go to the first names." : ""}</div>
                   </>
                 ) : null}
+                {missingNote}
               </div>
             ) : (
             <div className="card" style={{padding:"6px 14px"}}>
@@ -29901,25 +29956,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
                   </div>
                 );
               })}
-              {/* 1.612.0 (MC-TECH-008): dishes the scan missed, shown plainly and one tap to add. */}
-              {missingCents > 100 ? (
-                <div className="spl-missing" style={{margin:"10px 0 4px"}}>
-                  <div className="spl-say" style={{marginBottom:8}}>
-                    <div className="spl-say-t">
-                      <b>{money(missingCents)} of dishes weren't read</b>
-                      <span>{missingBySub
-                        ? "The check's subtotal is " + money(scanSub) + ", and the dishes above come to " + money(subtotalCents) + ". "
-                        : "The check comes to " + money(printedCents) + ", and the dishes above, with tax and tip, come to " + money(shownSoFarCents) + ". "}
-                        Add what's missing so each person pays for their own. Until then it's shared by everyone.</span>
-                    </div>
-                  </div>
-                  <button type="button" className="btn ghost" style={{margin:0, width:"100%"}}
-                    onClick={()=> setLines(ls => ls.concat([{ id:uid("spl"), name:"Missing dishes",
-                      price:(missingCents / 100).toFixed(2), qty:1 }]))}>
-                    Add {money(missingCents)} as a line to assign
-                  </button>
-                </div>
-              ) : null}
+              {missingNote}
               {/* 1.613.0 (MC-UX-024): "Everyone shares everything" is gone; Evenly is that, said plainly (Media). */}
               <div style={{padding:"10px 0 4px"}}>
                 <button className="btn ghost" style={{width:"auto",padding:"0 14px",margin:0}} onClick={addLine}>+ Add item</button>
