@@ -1478,7 +1478,8 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .dkey .dmk{ color:var(--text); }
     .dkey-n{ flex:1 0 100%; margin:2px 0 0; font-size:11.5px; line-height:1.45; }
     .diet-unsure, :root[data-look="new"] .card.diet-unsure{ margin-bottom:16px; }   /* the new look sets cards to 0 */
-    .diet-unsure-l{ margin:8px 0 0; padding-left:18px; line-height:1.5; overflow-wrap:anywhere; }
+    .diet-ask-r{ margin-top:12px; overflow-wrap:anywhere; }
+    .diet-ask-r .chips{ margin-top:6px; gap:8px; flex-wrap:wrap; }
     .dwords{ margin-top:6px; font-size:12.5px; line-height:1.45; color:var(--text-dim); }
     :root[data-look="new"] .mlook-diner .dmks, .pub-mitem-head .dmks{ vertical-align:-3.5px; }   /* capitals sit lower than the serif names */
     .chip.dpick{ display:inline-flex; align-items:center; gap:6px; }
@@ -3426,18 +3427,19 @@ function readDietCheck(text){
 /* One photo's reading + its second look -> the reading, with only the marks both agree on. Runs BEFORE pages are merged,
    because the second look belongs to one photo. Changes `parsed` and returns it:
      diet_unsure     [{ name, marks }]: what only one of the readings saw
-     diet_unchecked  true when there was no second look to agree with, so every diet mark was left out */
+     diet_unchecked  true when there was no second look to agree with, so every diet mark was left out
+     diet_checked    true when this photo's marks can be held against another photo's (mergeMenuPages) */
 function applySecondLook(parsed, check){
   if (!parsed || !Array.isArray(parsed.sections)) return parsed;
   const items = [];
   parsed.sections.forEach(s => ((s && s.items) || []).forEach(it => { if (it && String(it.name || "").trim()) items.push(it); }));
   const promise = it => dietList(it.marks).filter(k => k !== "spicy");
-  if (!items.some(it => promise(it).length)) return parsed;
+  if (!items.some(it => promise(it).length)){ parsed.diet_checked = true; return parsed; }
   // The menu answers for these diets even where a mark is left out, so the app must not guess them instead (cleanDiet).
   parsed.diet_key = dietList((Array.isArray(parsed.diet_key) ? parsed.diet_key : []).concat(...items.map(it => dietList(it.marks))));
   const seen = readDietCheck(check);
   const count = {}, at = {}, unsure = [];
-  if (!seen) parsed.diet_unchecked = true;
+  if (!seen) parsed.diet_unchecked = true; else parsed.diet_checked = true;
   items.forEach(it => { const n = dietCheckName(it.name); count[n] = (count[n] || 0) + 1; });
   items.forEach(it => {
     const mine = promise(it), n = dietCheckName(it.name), rows = (seen && seen[n]) || [];
@@ -3449,25 +3451,83 @@ function applySecondLook(parsed, check){
     const keep = mine.filter(ok);
     const odd = mine.filter(k => !ok(k)).concat(DIET_MARKS.map(m => m.k).filter(k => k !== "spicy" && mine.indexOf(k) === -1 && has(k)
       && !(k === "vegetarian" && mine.indexOf("vegan") !== -1)));
-    if (seen && odd.length) unsure.push({ name: String(it.name).trim(), marks: dietList(odd) });
+    // 1.657.0: with no second look the first reading's marks are listed too, so the review screen can offer them.
+    if (odd.length) unsure.push({ name: String(it.name).trim(), marks: dietList(odd) });
     it.marks = keep.concat(dietList(it.marks).filter(k => k === "spicy"));
     it.tags = dietTagsOf(it);   // no trace of a mark left out
   });
   if (unsure.length) parsed.diet_unsure = unsure;
   return parsed;
 }
-// What the review screen says about it, from the finished menu: a mark another photo confirmed, or one the dish's own
-// words rule out, is not worth asking about.
-function dietUnsureOf(result){
-  const all = [];
-  ((result && result.sections) || []).forEach(s => ((s && s.items) || []).forEach(it => all.push(it)));
-  const out = {};
-  ((result && result.diet_unsure) || []).forEach(u => {
-    const same = all.filter(it => dietCheckName(it.name) === dietCheckName(u.name));
-    const marks = dietList(u.marks).filter(k => !same.some(it => dietMarksOf(it).indexOf(k) !== -1 || dietAgainstDish(it).has(k)));
-    if (same.length && marks.length) out[u.name] = dietList((out[u.name] || []).concat(marks));
+/* What the review screen asks about, from the finished menu, one row per dish: [{ si, ii, name, hint, marks }]. A mark the
+   dish has (another photo confirmed it) or that its own words rule out is not worth asking about. One already answered
+   here (marks_hand) stays on the list, so a tap never makes its row disappear. RULE (1.657.0): the same name twice means
+   two rows, told apart by their words, because a mark on the wrong dish can hurt someone. */
+function dietAskRows(result, more){
+  const ask = {}, all = [], rows = [];
+  ((result && result.diet_unsure) || []).concat(more || []).forEach(u => {
+    const n = dietCheckName(u && u.name); if (n) ask[n] = dietList((ask[n] || []).concat(u.marks || []));
   });
-  return Object.keys(out).map(n => ({ name: n, marks: out[n] }));
+  ((result && result.sections) || []).forEach((sec, si) => ((sec && sec.items) || []).forEach((it, ii) => { if (it) all.push({ it, si, ii, n: dietCheckName(it.name) }); }));
+  all.forEach(({ it, si, ii, n }) => {
+    if (!ask[n]) return;
+    const has = dietMarksOf(it), hand = it.marks_hand || {}, no = dietAgainstDish(it);
+    const marks = ask[n].filter(k => !no.has(k) && (has.indexOf(k) === -1 || k in hand));
+    if (!marks.length) return;
+    const twin = all.some(x => x.it !== it && x.n === n);
+    rows.push({ si, ii, name: String(it.name).trim(), marks,
+      hint: twin ? [String(it.description || "").trim().slice(0, 60), String(it.price || "").trim()].filter(Boolean).join(", ") : "" });
+  });
+  return rows;
+}
+/* SYMBOLS SET BY HAND (1.657.0). marks_hand = { diet: 1 on, 0 off } is kept beside the marks, so a new scan of the same
+   menu doesn't undo what a person fixed. Only marks set from this version on carry it. RULE: it follows the dish only
+   while the dish is the same: same name, and words that agree. New words can mean a new recipe, so then the new scan
+   wins and the review screen asks. Never copied to a share or a link: those carry plain marks. */
+function dietSetByHand(it, marks, canBe){
+  const was = dietMarksOf(it), now = dietList(marks), hand = Object.assign({}, it && it.marks_hand);
+  DIET_MARKS.forEach(({ k }) => { const a = was.indexOf(k) !== -1, b = now.indexOf(k) !== -1; if (a !== b) hand[k] = b ? 1 : 0; });
+  return Object.assign({}, it, { marks: now, marks_hand: hand }, canBe ? { can_be: canBe } : {});
+}
+// One symbol on or off for one dish, by the same rules as the chips in Edit dishes.
+function dietToggle(it, k, on){
+  const was = dietMarksOf(it).filter(x => x !== k);
+  const can = dietCanList(it.can_be).filter(x => x !== k && !(k === "gluten-free" && x === "gluten-friendly"));
+  const out = dietSetByHand(it, on ? was.concat([k]) : was, on ? can : undefined);
+  out.tags = dietTagsOf(out);
+  return out;
+}
+// Which hand-set symbols of `old` fit `next`: [{ it (the new dish), hand }], and the dishes whose words changed.
+function dietHandPlan(old, next){
+  const items = m => [].concat(...((m && m.sections) || []).map(x => ((x && x.items) || []).filter(Boolean)));
+  const words = x => foldText(String((x && x.description) || "")).replace(/[^a-z0-9]+/g, " ").trim();
+  const agree = (a, b) => { const x = words(a), y = words(b); return x === y || !x || !y || (" " + x + " ").indexOf(" " + y + " ") !== -1 || (" " + y + " ").indexOf(" " + x + " ") !== -1; };
+  const was = items(old), now = items(next), fits = [], changed = [];
+  was.filter(o => o.marks_hand && Object.keys(o.marks_hand).length).forEach(o => {
+    const n = dietCheckName(o.name), same = now.filter(x => dietCheckName(x.name) === n);
+    const twins = same.length > 1 || was.filter(x => dietCheckName(x.name) === n).length > 1;
+    // With twins only the very same words will do, and only once.
+    const hits = same.filter(x => twins ? words(x) === words(o) : agree(x, o));
+    if (hits.length === 1 && !(twins && was.filter(x => dietCheckName(x.name) === n && words(x) === words(o)).length > 1)) fits.push({ it: hits[0], hand: o.marks_hand });
+    else if (same.length){
+      const on = DIET_MARKS.map(m => m.k).filter(k => o.marks_hand[k] && dietMarksOf(o).indexOf(k) !== -1);
+      if (on.length) changed.push({ name: String(o.name).trim(), marks: on });
+    }
+  });
+  return { fits, changed };
+}
+// `next` with the hand-set symbols of `old` on it. A symbol set on the new scan's own review screen is newer, so it wins.
+// `newer`: `old` is that review screen, so it wins instead.
+function keepHandMarks(old, next, newer){
+  const fits = dietHandPlan(old, next).fits;
+  if (!fits.length) return next;
+  const put = new Map(fits.map(f => [f.it, f.hand]));
+  return Object.assign({}, next, { sections: next.sections.map(sec => Object.assign({}, sec, { items: ((sec && sec.items) || []).map(it => {
+    if (!put.has(it)) return it;
+    let out = it;
+    Object.keys(put.get(it)).forEach(k => { if ((newer || !(k in (it.marks_hand || {}))) && !dietAgainstDish(it).has(k)) out = dietToggle(out, k, !!put.get(it)[k]); });
+    return Object.assign({}, out, { marks_hand: newer ? Object.assign({}, it.marks_hand, put.get(it)) : Object.assign({}, put.get(it), it.marks_hand) });
+  }) })) });
 }
 // The same words for photos and for web pages, so both read a key the same way.
 const MENU_DIET_RULE =
@@ -9671,8 +9731,10 @@ function joinDishRead(prev, it){
 function mergeMenuPages(pages){
   const out = { restaurant_name: null, house_story: null, sections: [] };
   const byName = {};
+  const checked = new Map();   // row -> the marks its own photo was unsure of, for rows from a checked photo (1.657.0)
   (pages || []).forEach(pg => {
     if (!pg) return;
+    const half = n => dietList([].concat(...(pg.diet_unsure || []).filter(u => dietCheckName(u.name) === dietCheckName(n)).map(u => u.marks)));
     if (!out.restaurant_name && pg.restaurant_name) out.restaurant_name = pg.restaurant_name;
     const story = (typeof pg.house_story === "string") ? pg.house_story.trim() : "";
     if (story.length > String(out.house_story || "").length) out.house_story = story;
@@ -9700,8 +9762,19 @@ function mergeMenuPages(pages){
       }
       items.forEach(it => {
         const prev = dishReadBefore(tgt.items, it, here);
-        if (prev) joinDishRead(prev, it);
-        else { tgt.items.push(it); here.add(it); }
+        if (!prev){ tgt.items.push(it); here.add(it); if (pg.diet_checked) checked.set(it, half(it.name)); return; }
+        /* 1.657.0: two photos of one dish that disagree. Each was read twice, and one shows a symbol the other doesn't,
+           so nobody knows which is right: leave it out and ask. Before, either photo was enough. A photo that was half
+           sure of it doesn't argue, nor does one with no second look. Allergens ("contains") still add up from both. */
+        const a = dietMarksOf(prev), b = dietMarksOf(it), halfA = checked.get(prev), halfB = half(it.name);
+        const says = (m, k) => m.indexOf(k) !== -1 || (k === "vegetarian" && m.indexOf("vegan") !== -1);
+        const odd = (here.has(prev) || !halfA || !pg.diet_checked) ? [] : a.concat(b.filter(k => a.indexOf(k) === -1)).filter(k => k !== "spicy"
+          && says(a, k) !== says(b, k) && halfA.indexOf(k) === -1 && halfB.indexOf(k) === -1);
+        joinDishRead(prev, it);
+        if (odd.length){
+          prev.marks = dietList(prev.marks).filter(k => odd.indexOf(k) === -1);
+          out.diet_unsure = (out.diet_unsure || []).concat([{ name: String(prev.name).trim(), marks: odd }]);
+        }
       });
     });
   });
@@ -9765,6 +9838,8 @@ function joinContinuedSections(targetSecs, newSecs){
       // The saved dish stays as it is, plus any diet facts this page printed for it (1.652.0).
       const d = dietCarry({ marks: (prev.marks || []).concat(it.marks || []), contains: (prev.contains || []).concat(it.contains || []),
         can_be: (prev.can_be || []).concat(it.can_be || []) });
+      // A symbol taken off by hand stays off (1.657.0).
+      if (prev.marks_hand && d.marks) d.marks = d.marks.filter(k => prev.marks_hand[k] !== 0);
       Object.assign(prev, d);
     });
   });
@@ -13735,30 +13810,50 @@ function DietKey({ sections }){
   );
 }
 
-// On the review screen after a scan: the diet symbols the two readings disagreed on (applySecondLook). Names the dish
-// and the symbol, because the person still has the menu in their hand and can settle it at a glance.
-function DietUnsure({ result }){
+// On the review screen after a scan: the diet symbols the app wasn't sure of, one tap to set, because the person still has
+// the menu in their hand. 1.657.0: chips instead of a list that sent you to Edit dishes after saving, and no talk of two
+// readings (Chris, 2026-12-14, of the newsletter: "You say way too much"). `old` is the saved menu this scan replaces.
+function DietUnsure({ result, old, onSet }){
   const [all, setAll] = useState(false);
-  const list = dietUnsureOf(result), none = !!(result && result.diet_unchecked);
-  if (!list.length && !none) return null;
-  // Another photo of this menu was checked, so "this menu" would be wrong: some of its symbols are there.
-  const part = list.length || (result.sections || []).some(s => ((s && s.items) || []).some(it => dietMarksOf(it).some(k => k !== "spicy")));
+  const plan = React.useMemo(()=> old ? dietHandPlan(old, result) : { fits: [], changed: [] }, [old, result]);
   const word = k => DIET_MARKS.find(m => m.k === k).word;
+  const rows = dietAskRows(result, plan.changed), none = !!(result && result.diet_unchecked) && !rows.length;
+  // Hand-set symbols the new scan didn't read: they stay, and the card says so, because nobody would see it otherwise.
+  const kept = plan.fits.map(f => ({ name: String(f.it.name).trim(), marks: DIET_MARKS.map(m => m.k).filter(k => f.hand[k]
+      && !(k in (f.it.marks_hand || {})) && dietMarksOf(f.it).indexOf(k) === -1 && !dietAgainstDish(f.it).has(k)) })).filter(x => x.marks.length);
+  if (!rows.length && !none && !kept.length) return null;
+  // Another photo of this menu was checked, so "this menu" would be wrong: some of its symbols are there.
+  const part = (result.sections || []).some(s => ((s && s.items) || []).some(it => dietMarksOf(it).some(k => k !== "spicy")));
+  const item = u => result.sections[u.si].items[u.ii];
   return (
     <div className="card diet-unsure" role="note">
-      <div className="small" style={{fontWeight:600}}>{list.length ? "Check these symbols on the menu" : "Diet symbols left out"}</div>
+      <div className="small" style={{fontWeight:600}}>{rows.length ? "Check these symbols on the menu" : none ? "Diet symbols left out" : "Your own symbols stay"}</div>
       {none ? <div className="small muted" style={{marginTop:4}}>
-        We couldn't double check the diet symbols on {part ? "one of the photos" : "this menu"}, so we left them out. Scan it again, or add them in Edit dishes after you save.</div> : null}
-      {list.length ? (
+        We couldn't check the diet symbols on {part ? "one of the photos" : "this menu"}, so we left them out. Scan it again, or add them in Edit dishes after you save.</div> : null}
+      {rows.length ? (
         <>
           <div className="small muted" style={{marginTop:4}}>
-            We read the diet symbols twice, and the two readings didn't match here. We left these out. If the menu shows them, add them in Edit dishes after you save.</div>
-          <ul className="small diet-unsure-l">
-            {list.slice(0, all ? list.length : 8).map(u => <li key={u.name}><strong>{u.name}</strong>: {u.marks.map(word).join(", ")}</li>)}
-          </ul>
-          {list.length > 8 && !all ? <button className="btn ghost sm" style={{marginTop:8}} onClick={()=> setAll(true)}>{"Show all " + list.length + " dishes"}</button> : null}
+            We weren't sure of these, so we left them out. Tap the ones your menu shows.</div>
+          <div className="diet-ask">
+            {rows.slice(0, all ? rows.length : 8).map(u => (
+              <div key={u.si + "-" + u.ii} className="diet-ask-r">
+                <div className="small"><strong>{u.name}</strong>{u.hint ? <span className="muted">{" " + u.hint}</span> : null}</div>
+                <div className="chips">
+                  {u.marks.map(k => {
+                    const on = dietMarksOf(item(u)).indexOf(k) !== -1;
+                    return <button type="button" key={k} className={"chip pick dpick" + (on ? " on" : "")} aria-pressed={on}
+                      aria-label={DIET_MARKS.find(m => m.k === k).label + ", " + u.name}
+                      onClick={()=> onSet && onSet(u.si, u.ii, k, !on)}><DietMark k={k} />{DIET_MARKS.find(m => m.k === k).label}</button>;
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+          {rows.length > 8 && !all ? <button className="btn ghost sm" style={{marginTop:12}} onClick={()=> setAll(true)}>{"Show all " + rows.length + " dishes"}</button> : null}
         </>
       ) : null}
+      {kept.length ? <div className="small muted" style={{marginTop: rows.length || none ? 12 : 4}}>
+        {"The symbols you set by hand stay on " + (kept.length > 5 ? kept.length + " dishes" : kept.map(x => x.name + " (" + x.marks.map(word).join(", ") + ")").join(", ")) + "."}</div> : null}
     </div>
   );
 }
@@ -18924,7 +19019,7 @@ function App({openShare}){
               const sections = (m.sections || []).map((s, sidx) =>
                 sidx !== si ? s : Object.assign({}, s, {
                   items: s.items.map((it, iidx) =>
-                    iidx !== ii ? it : Object.assign({}, it, { tags:tags }, marks ? { marks:marks } : {}, canBe ? { can_be:canBe } : {})),
+                    iidx !== ii ? it : Object.assign({}, marks ? dietSetByHand(it, marks, canBe) : it, { tags:tags })),
                 }));
               return Object.assign({}, m, { sections:sections, last_updated:todayISO() });
             });
@@ -36701,9 +36796,17 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
     });
     const all = Array.from(parts.values());
     logMsg("SCAN", "Saving " + splitMenus.length + " menus from one scan to " + all.length + " place(s)");
+    // The groups are built from the photos again, so what was tapped on the review screen is put on them first.
+    all.forEach(part => { part.menus = part.menus.map(m => withHandMarks(part.restId, keepHandMarks(result, m, true))); });
     onSave(all[0].restId, all[0].menus, all[0].newRestaurant, false,
            { houseStory: all[0].houseStory, extra: all.slice(1) });
     if (jobId && jobLoaded.current){ collectScanJob(config, jobId); jobLoaded.current = false; setJobId(""); }
+  }
+
+  // Every save that refreshes a saved menu goes through here (1.657.0): symbols set by hand on it stay (keepHandMarks).
+  function withHandMarks(rid, m){
+    const old = ((menus || {})[rid] || []).find(x => x && x.menu_id === m.menu_id);
+    return old ? keepHandMarks(old, m) : m;
   }
 
   // focus the freeform label input (used by the "Other..." pill)
@@ -36850,6 +36953,8 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
       ? foundMenus.filter(mn => mn.url !== curUrl && addedUrls.indexOf(mn.url) === -1)
       : [];
     const stayOpen = remaining.length > 0;
+    if (joining) menusToSave = menusToSave.map(m => keepHandMarks(result, m, true));
+    menusToSave = menusToSave.map(m => withHandMarks(targetRestId, m));
     // A story-only save is never a replace: there is no menu to swap in, and
     // replacing a menu with nothing would empty it.
     onSave(targetRestId, menusToSave, newRestaurant, isReplace && menusToSave.length > 0,
@@ -37316,7 +37421,9 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
                 ? "No dishes on this page, but it tells the restaurant's story. Choose the place and save, and it goes into In their words."
                 : "Review the digitized menu, choose which restaurant it belongs to, then name it."}
             </div>
-            <DietUnsure result={result} />
+            <DietUnsure result={result} old={splitOn || joining || inCustomMode ? null : presetMenu || (dupMode === "replace" && restId ? existingWithLabel(label) : null)}
+              onSet={(si, ii, k, on)=> setResult(res => Object.assign({}, res, { sections: res.sections.map((x, a) => a !== si ? x
+                : Object.assign({}, x, { items: x.items.map((it, b) => b !== ii ? it : dietToggle(it, k, on)) })) }))} />
 
             <label className="fld"><span className="lbl">Save menu to</span>
               <select className="input" value={restId}
