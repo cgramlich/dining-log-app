@@ -3476,7 +3476,7 @@ function dietAskRows(result, more){
     if (!marks.length) return;
     const twin = all.some(x => x.it !== it && x.n === n);
     rows.push({ si, ii, name: String(it.name).trim(), marks,
-      hint: twin ? [String(it.description || "").trim().slice(0, 60), String(it.price || "").trim()].filter(Boolean).join(", ") : "" });
+      hint: twin ? [String(it.description || "").trim().slice(0, 60), (p => /^\d+(?:\.\d+)?$/.test(p) ? "$" + p : p)(String(it.price || "").trim())].filter(Boolean).join(", ") : "" });
   });
   return rows;
 }
@@ -3501,7 +3501,9 @@ function dietToggle(it, k, on){
 function dietHandPlan(old, next){
   const items = m => [].concat(...((m && m.sections) || []).map(x => ((x && x.items) || []).filter(Boolean)));
   const words = x => foldText(String((x && x.description) || "")).replace(/[^a-z0-9]+/g, " ").trim();
-  const agree = (a, b) => { const x = words(a), y = words(b); return x === y || !x || !y || (" " + x + " ").indexOf(" " + y + " ") !== -1 || (" " + y + " ").indexOf(" " + x + " ") !== -1; };
+  // Only the very same words, or a new scan that read none. Added words ("tofu, rice" -> "tofu, rice, fried egg") are a
+  // change, and so is a dish that had none: the review screen asks instead (Media, 1.657.0).
+  const agree = (fresh, was) => { const x = words(fresh), y = words(was); return x === y || !x; };
   const was = items(old), now = items(next), fits = [], changed = [];
   was.filter(o => o.marks_hand && Object.keys(o.marks_hand).length).forEach(o => {
     const n = dietCheckName(o.name), same = now.filter(x => dietCheckName(x.name) === n);
@@ -5913,11 +5915,12 @@ every plan.
 
 ## Keeping the app up to date
 
-When a new version is published, the app notices on its own and shows an
+${IS_NATIVE ? `In the app from the App Store or Google Play, updates come from the store. Settings shows the
+version you have.` : `When a new version is published, the app notices on its own and shows an
 "Update available" banner. Tap it to refresh to the latest version. You can
 also check any time from Settings with "Check for updates." This is what spares
 you from the usual home-screen app trick of having to clear it and re-add it to
-get the newest changes.${IS_NATIVE ? " In the app from the App Store or Google Play, updates come from the store, and Settings shows the version you have." : ""}
+get the newest changes.`}
 
 -----
 
@@ -13846,7 +13849,7 @@ function DietUnsure({ result, old, onSet }){
                   {u.marks.map(k => {
                     const on = dietMarksOf(item(u)).indexOf(k) !== -1;
                     return <button type="button" key={k} className={"chip pick dpick" + (on ? " on" : "")} aria-pressed={on}
-                      aria-label={DIET_MARKS.find(m => m.k === k).label + ", " + u.name}
+                      aria-label={DIET_MARKS.find(m => m.k === k).label + ", " + u.name + (u.hint ? ", " + u.hint : "")}
                       onClick={()=> onSet && onSet(u.si, u.ii, k, !on)}><DietMark k={k} />{DIET_MARKS.find(m => m.k === k).label}</button>;
                   })}
                 </div>
@@ -28430,7 +28433,8 @@ function venmoChargeUrl(handle, amountDollars, note){
 // "after" works to within $1 and better than "before". When neither adds up (tax not read), it stays "before", which is
 // what the reader is asked for. Road not taken: trusting the total's gap always, which hides a tax that wasn't read.
 function subtotalIsAfterComp(c){
-  if (!(c.sub > 0) || !(c.disc > 0) || !(c.total > 0)) return false;
+  // A tax that wasn't read could pass for the comp (an $8 comp, $8.25 tax unread), so a tax is needed (Media).
+  if (!(c.sub > 0) || !(c.disc > 0) || !(c.total > 0) || !(c.tax > 0)) return false;
   const rest = (c.tax || 0) + (c.fee || 0) + (c.tip || 0);
   const after = Math.abs(c.sub + rest - c.total), before = Math.abs(c.sub - c.disc + rest - c.total);
   return after <= 100 && after < before;
@@ -29489,7 +29493,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
           <b>{money(missingCents)} of dishes weren't read</b>
           <span>{missingBySub
             ? (subAfterComp && discCents > 0
-                ? "After the " + money(discCents) + " comp or discount, the check's subtotal is " + money(scanSub) + " and the dishes above come to " + money(subReadCents) + ". "
+                ? "After the " + money(discCents) + " comp or discount, the check's subtotal is " + money(scanSub) + " and the dishes above come to " + money(subReadCents) + " after it. "
                 : "The check's subtotal is " + money(scanSub) + ", and the dishes above come to " + money(subtotalCents) + ". ")
             : "The check comes to " + money(printedCents) + ", and the dishes above, with tax and tip, come to " + money(shownSoFarCents) + ". "}
             {mode === "even" ? "Everyone's share already counts it. Add it to keep the list of items complete."
