@@ -342,9 +342,9 @@ chips. Other dishes may fit too, so ask your server.
 same kind of symbols beside each name: **G** gluten free, an open **V** vegan, a solid
 **V** vegetarian, **D** dairy free, **N** nut free and a chili for spicy. A key at the top
 of the menu says what each one means. A symbol is a mark the scan read on the menu, or one
-set by hand in **Edit dishes**. A scan reads these small symbols twice and keeps only what both
-readings agree on. Any they don't agree on are listed on the review screen, so you can check them
-on the menu while it is still in your hand. Nut free never shows on a dish that names a nut. If the menu says a dish contains something, you see it in
+set by hand in **Edit dishes**. A scan keeps only the symbols it is sure of. Any it isn't sure of
+are on the review screen as buttons, so you can tap the ones the menu in your hand shows. Symbols
+you set by hand stay when you scan the same menu again, unless that dish's description has changed. Nut free never shows on a dish that names a nut. If the menu says a dish contains something, you see it in
 words, like "Contains nuts". If the menu says a dish can be changed, you see "Can be made
 gluten free, ask your server". MenuCaptain never works out a diet from the ingredients: if the menu
 doesn't say it, the app doesn't either. If the printed menu has symbols the app doesn't show,
@@ -1410,7 +1410,8 @@ a coupon) is read from the scan into **Discount or comp**, or add one with **+ D
 before tax and is shared in proportion to what each person had, so the split matches the printed total. A service
 charge, card surcharge or other fee printed on the check goes in **Service charge and fees**, apart from the tip, and
 is shared the same way. A check comped in full says there's nothing to split. If the scan reads fewer dishes than the
-check's subtotal, the screen says how much is missing and adds it as a line for you to assign. A card slip with only
+check's subtotal, the screen says how much is missing and adds it as a line for you to assign, in **Evenly** and
+**By item** alike. A check that prints its subtotal after a comp is read that way, so the comp comes off once. A card slip with only
 the totals is split evenly; scan the itemized check too to split by dish. When a line covers
 several of the same item (like **3 GL Prisoner** at one price), a **Split into 3**
 button breaks it into separate per-unit rows so you can give each one to a

@@ -2947,7 +2947,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.656.0";
+const APP_VERSION   = "1.657.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -4635,9 +4635,9 @@ chips. Other dishes may fit too, so ask your server.
 same kind of symbols beside each name: **G** gluten free, an open **V** vegan, a solid
 **V** vegetarian, **D** dairy free, **N** nut free and a chili for spicy. A key at the top
 of the menu says what each one means. A symbol is a mark the scan read on the menu, or one
-set by hand in **Edit dishes**. A scan reads these small symbols twice and keeps only what both
-readings agree on. Any they don't agree on are listed on the review screen, so you can check them
-on the menu while it is still in your hand. Nut free never shows on a dish that names a nut. If the menu says a dish contains something, you see it in
+set by hand in **Edit dishes**. A scan keeps only the symbols it is sure of. Any it isn't sure of
+are on the review screen as buttons, so you can tap the ones the menu in your hand shows. Symbols
+you set by hand stay when you scan the same menu again, unless that dish's description has changed. Nut free never shows on a dish that names a nut. If the menu says a dish contains something, you see it in
 words, like "Contains nuts". If the menu says a dish can be changed, you see "Can be made
 gluten free, ask your server". MenuCaptain never works out a diet from the ingredients: if the menu
 doesn't say it, the app doesn't either. If the printed menu has symbols the app doesn't show,
@@ -5703,7 +5703,8 @@ a coupon) is read from the scan into **Discount or comp**, or add one with **+ D
 before tax and is shared in proportion to what each person had, so the split matches the printed total. A service
 charge, card surcharge or other fee printed on the check goes in **Service charge and fees**, apart from the tip, and
 is shared the same way. A check comped in full says there's nothing to split. If the scan reads fewer dishes than the
-check's subtotal, the screen says how much is missing and adds it as a line for you to assign. A card slip with only
+check's subtotal, the screen says how much is missing and adds it as a line for you to assign, in **Evenly** and
+**By item** alike. A check that prints its subtotal after a comp is read that way, so the comp comes off once. A card slip with only
 the totals is split evenly; scan the itemized check too to split by dish. When a line covers
 several of the same item (like **3 GL Prisoner** at one price), a **Split into 3**
 button breaks it into separate per-unit rows so you can give each one to a
@@ -5916,7 +5917,7 @@ When a new version is published, the app notices on its own and shows an
 "Update available" banner. Tap it to refresh to the latest version. You can
 also check any time from Settings with "Check for updates." This is what spares
 you from the usual home-screen app trick of having to clear it and re-add it to
-get the newest changes.
+get the newest changes.${IS_NATIVE ? " In the app from the App Store or Google Play, updates come from the store, and Settings shows the version you have." : ""}
 
 -----
 
@@ -6221,7 +6222,8 @@ function geoNeedsUpdate(r){
 // so they match the pill labels (Title Case) and merge correctly with them.
 function toTitleCase(str){
   if (!str) return "";
-  return String(str).toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+  return String(str).toLowerCase().replace(/\b\w/g, c => c.toUpperCase())
+    .replace(/(\d\s*|\b)(a|p)\.?m\b\.?/gi, (m, a, b) => /\d/.test(a) ? a + b.toUpperCase() + "M" : m);   // 1.657.0: "6 PM", not "6 Pm"
 }
 
 function fmtDate(iso){
@@ -11143,6 +11145,8 @@ function menuDisplayLabel(label, typed){
   return typed ? t : tidyShoutedLabel(t);
 }
 // Menu words that are capitals on purpose and stay that way.
+// 1.657.0 (Media): a time keeps its AM and PM, so "HAPPY HOUR 4 - 6 PM" is "Happy Hour 4 - 6 PM", not "6 Pm".
+const MENU_CLOCK = /^[(\[]?\d{0,2}(?::\d\d)?(?:AM|PM|A\.M\.|P\.M\.)[)\],.]*$/;
 const MENU_LABEL_CAPS = { BBQ:1, IPA:1, BLT:1, BYOB:1, AYCE:1, NY:1, NYC:1, USA:1, UK:1, DJ:1, TV:1 };
 // Pure: "BEER TAPS BAR SIDE (Cont.)" -> "Beer Taps Bar Side (Cont.)". Only a
 // name whose words outside brackets are ALL capitals changes; anything with a
@@ -11153,8 +11157,8 @@ function tidyShoutedLabel(t){
   const parts = String(t || "").split(/([(\[][^)\]]*[)\]])/);
   const outside = parts.filter((p, i) => i % 2 === 0).join(" ");
   if (outside === outside.toLowerCase() || outside !== outside.toUpperCase()) return t;
-  return parts.map((p, i) => i % 2 ? p : p.replace(/\S+/g, w =>
-    MENU_LABEL_CAPS[w.replace(/[^A-Za-z]/g, "")] ? w
+  return parts.map((p, i) => i % 2 ? p : p.replace(/\S+/g, (w, at, all) =>
+    MENU_LABEL_CAPS[w.replace(/[^A-Za-z]/g, "")] || (MENU_CLOCK.test(w) && /\d/.test(w + all.slice(Math.max(0, at - 3), at))) ? w
       : w.toLowerCase().replace(/(^[^A-Za-z0-9\u00C0-\u024F]*|[\-\/&])([a-z\u00E0-\u024F])/g,
                                 (m, a, b) => a + b.toUpperCase()))).join("");
 }
@@ -16121,6 +16125,9 @@ function App({openShare}){
     updMsgTimer.current = msg ? setTimeout(()=> setUpdMsg(""), 8000) : null;
   }
   async function checkForUpdate(manual){
+    // 1.657.0: the store app carries its own copy of the page, so this check read that copy and always found itself up
+    // to date. Its updates come from the App Store or Google Play, and Settings says so instead (Media's finding).
+    if (IS_NATIVE) return;
     if (manual) sayUpd("Checking for updates\u2026");
     const v = await fetchDeployedVersion();
     if (v && isNewer(v, APP_VERSION)){
@@ -33873,9 +33880,10 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
     if (!newVisitIdRef.current) newVisitIdRef.current = uid("visit");
     return newVisitIdRef.current;
   }
-  async function offerVideoPro(){
+  // 1.657.0 (Media): after a refused upload the sheet first says what happened to the clip.
+  async function offerVideoPro(dropped){
     const go = await ask({ title: "Videos come with Pro",
-      why: "Add up to 2 short videos to each visit, 15 seconds each. They play wherever you share the visit.",
+      why: (dropped ? "This video wasn't added. " : "") + "Add up to 2 short videos to each visit, 15 seconds each. They play wherever you share the visit.",
       yes: "See Pro", no: "Not now" });
     if (go === true) setProOpen(true);
   }
@@ -33889,7 +33897,7 @@ function VisitForm({restaurants, menus, visits, collections, locations, onSaveRe
     if (!np.length) return;
     np.forEach(j => { VJ_HELD.delete(j.lid); vjDrop(j.lid); });
     setVidTier("free");
-    offerVideoPro();
+    offerVideoPro(true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vjobs]);
   async function onVideoPicked(e){
@@ -49834,7 +49842,9 @@ function SettingsView({config, profile, onProfileChange, onOpenConnections, pend
       <div className="set-group">About</div>
 
       <div className="updrow">
-        {updateVersion ? (
+        {IS_NATIVE ? (
+          <span className="small muted">{"Version " + APP_VERSION + ". Updates come from " + (storePlatform() === "android" ? "Google Play" : "the App Store") + "."}</span>
+        ) : updateVersion ? (
           <button className="btn primary sm" onClick={onApplyUpdate}>
             <Icon name="check" size={15} color="var(--on-accent)" />
             Update to v{updateVersion}
