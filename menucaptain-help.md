@@ -512,8 +512,8 @@ it with the camera instead.
 
 **Sharing a place or its menus.** Every way to share lives under one **Share**
 button on the place page. Tap it and pick:
-- **Send to a friend**: drop the place and its menu into a friend's "Shared
-  with you" inbox (in-app, for people you're connected with).
+- **Send this place to a friend on MenuCaptain**: drop the place and its menu into a
+  friend's "Shared with you" inbox (in-app, for friends you've added in the app).
 - **Share a link**: a link anyone can open, no account needed.
 - **Add to the community**: contribute your menu(s) so other diners at
   this place can skip scanning. You choose which menus to share; only the menu is
@@ -1000,7 +1000,7 @@ back to their own name.
 at the bottom has a **Share it** button, the quickest way. Later, open a logged
 visit and tap **Share your visit**, or tap **Share this visit** on the visit's
 card on its place page. One
-sheet, two ways: **Send to a friend** puts it in another MenuCaptain user's
+sheet, two ways: **Send to a friend on MenuCaptain** puts it in another MenuCaptain user's
 "Shared with you" inbox, and **Share a link with anyone** makes a page that
 works for people who have never heard of the app. Either way it carries the
 place, your star rating alongside Google's, what you had, the photos, who you
@@ -1139,7 +1139,7 @@ a friend something you like.
 On a place's page, tap the **share** icon at the top to open the Share sheet.
 It offers these ways to share:
 
-- **Send this place to a friend**: a recommendation, straight to a MenuCaptain
+- **Send this place to a friend on MenuCaptain**: a recommendation, straight to a MenuCaptain
   friend's "Shared with you": the place, your star rating beside Google's, the
   dishes you loved, and its menu to browse. Photos from your
   visits there go too unless you untick the box. It does not include what you
