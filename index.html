@@ -5788,9 +5788,9 @@ you marked Maybe), **My taste** (your wine profile), **Like wines I loved** (the
 wines you marked Loved or Again; each pick names the one it's like) or **Surprise
 me** (something new to you that still fits your taste). Then **Glass**, **Bottle**
 or **Either**. It picks two or three wines from that list, each with the reason.
-With **With my food** and two or more dishes (the ones you marked, or typed with a comma
-between), it pairs a wine with each dish instead, and names one bottle that goes with
-them all, for the table. With **Glass**, it pairs a glass with each dish and leaves out the bottle.
+When you pick **With my food** and name two or more dishes (the ones you marked, or typed with a
+comma between, up to six), it pairs a wine with each dish instead, or names one bottle that goes
+with them all, to share at the table. With **Glass**, it pairs a glass with each dish and leaves out the bottle.
 It only picks wines on the list, and shows the list's own price. Each ask uses one
 AI request; **Try another way** asks again a different way. **Help me
 order** reads your wine profile too when you ask it about wine.
@@ -12625,11 +12625,11 @@ const WINE_SERVE_RULE = {
    all of it. RULE: dishes come from what they ordered today or marked Maybe, or from what they type, one dish between
    each comma. "Steak and frites" stays one dish: never split on "and". Six at most. */
 const WINE_DISHES_MAX = 6;
-function wineDishList(v){
-  const out = [], seen = new Set();
+function wineDishList(v, max){
+  const out = [], seen = new Set(), cap = max || WINE_DISHES_MAX;
   (Array.isArray(v) ? v : String(v || "").split(/[,;\n]+/)).forEach(x => {
     const t = String(x || "").trim().replace(/\s+/g, " ").slice(0, 80), k = foldText(t);
-    if (t && !seen.has(k) && out.length < WINE_DISHES_MAX){ seen.add(k); out.push(t); }
+    if (t && !seen.has(k) && out.length < cap){ seen.add(k); out.push(t); }
   });
   return out;
 }
@@ -12662,7 +12662,8 @@ async function wineForMe(cfg, ctx){
   const way = WINE_WAYS.some(x => x.k === c.way) ? c.way : "food";
   const serveWant = c.serve === "glass" || c.serve === "bottle" ? c.serve : "either";
   const eating = way === "food" ? String(c.eating || "").trim().slice(0, 300) : "";
-  const dishes = way === "food" ? wineDishList(c.dishes || eating) : [];
+  const asked = way === "food" ? wineDishList(c.dishes || eating, 99) : [];
+  const dishes = asked.slice(0, WINE_DISHES_MAX), over = asked.slice(WINE_DISHES_MAX);
   const byDish = dishes.length >= 2, wantBottle = byDish && serveWant !== "glass";
   let bySec = "", lastSec = null;
   list.forEach(w => {
@@ -12736,6 +12737,14 @@ async function wineForMe(cfg, ctx){
   // Every pick must be a wine on the list. Exact first (case and accents
   // aside), then one name holding the other when that is the only match.
   const byKey = new Map(list.map(w => [foldText(w.name).trim(), w]));
+  // 1.658.0 (Media DEFECT, since 1.651.0): a wine listed by the glass ($14) and by the bottle ($48) is two entries, and
+  // the map above keeps only the last one, so a glass pick showed the bottle's price. The pick's own serve chooses.
+  const glassy = w => /glass|btg|coravin/.test(foldText(w.section || ""));
+  const entryFor = (w, serve, strict) => {
+    const es = list.filter(x => foldText(x.name).trim() === foldText(w.name).trim());
+    const hit = serve === "glass" ? es.find(glassy) : serve === "bottle" ? es.find(x => !glassy(x)) : es[0];
+    return hit || (strict ? null : es[0] || w);
+  };
   const findOnList = (name) => {
     const k = foldText(String(name || "")).trim();
     if (!k) return null;
@@ -12768,7 +12777,8 @@ async function wineForMe(cfg, ctx){
     };
     const got = {};
     (Array.isArray(parsed.pairs) ? parsed.pairs : []).forEach(pk => {
-      const d = findDish(pk && pk.dish), w = findOnList(pk && pk.name);
+      const d = findDish(pk && pk.dish), w0 = findOnList(pk && pk.name);
+      const w = w0 && entryFor(w0, pk.serve);
       if (!d || !w || got[d]){ if (!w) logMsg("WARN", "Wine for me pair not on the list, dropped: " + String((pk && pk.name) || "").slice(0, 60)); return; }
       const serve = pk.serve === "glass" || pk.serve === "bottle" ? pk.serve : "";
       if (serveWant !== "either" && serve && serve !== serveWant) return;
@@ -12779,19 +12789,21 @@ async function wineForMe(cfg, ctx){
     const pairs = dishes.filter(d => got[d]).map(d => got[d]);
     if (!pairs.length) throw new Error(serveWant !== "either"
       ? "No wines by the " + serveWant + " came up on this list. Try Either." : "The picks didn't match this wine list. Try again.");
-    const bw = wantBottle && parsed.bottle ? findOnList(parsed.bottle.name) : null;
+    // The table bottle must be on the list by the bottle: one that is only poured by the glass is dropped.
+    const bw0 = wantBottle && parsed.bottle ? findOnList(parsed.bottle.name) : null, bw = bw0 && entryFor(bw0, "bottle", true);
     const bottle = bw ? { name: bw.name, section: bw.section, price: bw.price, description: bw.description, serve: "bottle",
                           grape: "", region: "", why: String(parsed.bottle.why || "").trim().slice(0, 220), like: "", likeVerdict: "" } : null;
     const missed = dishes.filter(d => !got[d]);
     const note = [parsed.note ? String(parsed.note).trim().slice(0, 200) : "",
-                  missed.length ? "No wine on this list came up for " + missed.join(" or ") + "." : ""].filter(Boolean).join(" ");
+                  missed.length ? "No " + (serveWant === "either" ? "wine" : serveWant) + " on this list came up for " + missed.join(" or ") + "." : "",
+                  over.length ? "Six dishes at most, so " + over.join(" and ") + (over.length === 1 ? " was" : " were") + " left out." : ""].filter(Boolean).join(" ");
     logMsg("WINE", "Paired " + pairs.length + " of " + dishes.length + " dishes" + (bottle ? ", plus a bottle" : ""));
     return { picks: pairs, bottle: bottle, note: note, byDish: true };
   }
   const seen = new Set();
   const picks = [];
   (Array.isArray(parsed.picks) ? parsed.picks : []).forEach(pk => {
-    const w = findOnList(pk && pk.name);
+    const w0 = findOnList(pk && pk.name), w = w0 && entryFor(w0, pk && pk.serve);
     if (!w || seen.has(w.name) || picks.length >= 3){
       if (!w) logMsg("WARN", "Wine for me pick not on the list, dropped: " + String((pk && pk.name) || "").slice(0, 60));
       return;
@@ -13300,7 +13312,7 @@ function WineForMeSheet({ cfg, restaurant, list, book, todayDishes, todayFrom, o
   const [res, setRes]       = useState(null);
   const [had, setHad]       = useState({});
   // 1.658.0: the dishes as they stand: the marked ones while the box still holds them, else what was typed.
-  const dishList = way !== "food" ? [] : wineDishList(eating === today.join(", ").slice(0, 300) ? today : eating);
+  const dishList = way !== "food" ? [] : wineDishList(eating === today.join(", ").slice(0, 300) ? today : eating, 99);
   const byDish = dishList.length >= 2;
   async function run(bookNow){
     setBusy(true); setErr("");
@@ -13371,7 +13383,7 @@ function WineForMeSheet({ cfg, restaurant, list, book, todayDishes, todayFrom, o
                     {today.length ? <span className="tiny faint" style={{display:"block", marginTop:4}}>{todayFrom === "maybe"
                       ? "From the dishes you’re thinking about." : "From what you marked I ordered this today."}</span> : null}
                     <span className="tiny faint" style={{display:"block", marginTop:4}}>{byDish
-                      ? "You get a wine for each dish" + (serve === "glass" ? "." : ", and one bottle that goes with them all.")
+                      ? "You get a wine for each " + (dishList.length > WINE_DISHES_MAX ? "of the first six dishes" : "dish") + (serve === "glass" ? "." : ", or one bottle to share.")
                       : "Two or more dishes, with a comma between, get a wine each."}</span>
                   </label>
                 ) : null}
@@ -13397,7 +13409,7 @@ function WineForMeSheet({ cfg, restaurant, list, book, todayDishes, todayFrom, o
                 {res.picks.concat(res.bottle ? [Object.assign({ forTable: true }, res.bottle)] : []).map((pk, i) => (
                   <div key={i} className={"card" + (pk.forTable ? " wfm-table" : "")} style={{padding:"12px 12px 10px", marginBottom:10}}>
                     {pk.dish ? <div className="lbl wfm-dish" style={{marginBottom:4}}>{"With " + pk.dish}</div> : null}
-                    {pk.forTable ? <div className="lbl wfm-dish" style={{marginBottom:4}}>One bottle for the table</div> : null}
+                    {pk.forTable ? <div className="lbl wfm-dish" style={{marginBottom:4}}>Or one bottle for the table</div> : null}
                     <div style={{fontWeight:600, lineHeight:1.35}}>{pk.name}</div>
                     <div className="tiny faint" style={{marginTop:3}}>
                       {[pk.serve === "glass" ? "By the glass" : pk.serve === "bottle" ? "By the bottle" : "",
@@ -25617,15 +25629,18 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
           <WineForMeSheet cfg={cfg} restaurant={restaurant} list={wineList} book={wineBook}
             todayFrom={tOrdered.length ? "ordered" : "maybe"}
             todayDishes={(function(){
-              // What you marked I ordered this today, here, less the wines themselves (1.651.0).
+              // What you marked I ordered this today, here, less the wines themselves (1.651.0). 1.658.0 (Media DEFECT):
+              // less any drink too, so a beer is never paired with a wine as if it were a dish.
               const t = tonightDay(), wines = new Set((wineList || []).map(w => foldText(w.name).trim())), out = [];
+              const pm = (allMenus && restaurant && allMenus[restaurant.id]) || [menu];
               (visits || []).forEach(v => {
                 if (!v || v.date !== t || !restaurant || v.restaurant_id !== restaurant.id) return;
                 (v.dishes || []).forEach(d => { const n = d && String(d.name || "").trim();
-                  if (n && !wines.has(foldText(n)) && out.indexOf(n) === -1) out.push(n); });
+                  if (n && !wines.has(foldText(n)) && !dishIsDrink(d, pm) && out.indexOf(n) === -1) out.push(n); });
               });
               // 1.651.0: nothing ordered here yet: the dishes you're thinking about (Maybe) stand in.
-              if (!out.length) tMaybes.forEach(m => { if (m && m.n && out.indexOf(m.n) === -1) out.push(m.n); });
+              if (!out.length) tMaybes.forEach(m => { if (m && m.n && !wines.has(foldText(m.n).trim()) && !dishIsDrink({ name: m.n }, pm)
+                && out.indexOf(m.n) === -1) out.push(m.n); });
               return out.slice(0, 6);
             })()}
             onSaveProfile={onWineSaveProfile} onHaving={(pk)=> onWineHaving(pk, restaurant)}

@@ -1493,9 +1493,9 @@ you marked Maybe), **My taste** (your wine profile), **Like wines I loved** (the
 wines you marked Loved or Again; each pick names the one it's like) or **Surprise
 me** (something new to you that still fits your taste). Then **Glass**, **Bottle**
 or **Either**. It picks two or three wines from that list, each with the reason.
-With **With my food** and two or more dishes (the ones you marked, or typed with a comma
-between), it pairs a wine with each dish instead, and names one bottle that goes with
-them all, for the table. With **Glass**, it pairs a glass with each dish and leaves out the bottle.
+When you pick **With my food** and name two or more dishes (the ones you marked, or typed with a
+comma between, up to six), it pairs a wine with each dish instead, or names one bottle that goes
+with them all, to share at the table. With **Glass**, it pairs a glass with each dish and leaves out the bottle.
 It only picks wines on the list, and shows the list's own price. Each ask uses one
 AI request; **Try another way** asks again a different way. **Help me
 order** reads your wine profile too when you ask it about wine.
