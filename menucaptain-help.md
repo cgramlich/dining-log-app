@@ -293,7 +293,8 @@ over** for a blank form. Photos that hadn't finished adding need adding again.
 In a browser with the app open in two tabs, closing a visit in one tab doesn't throw away
 the other tab's unsaved visit.
 Your phone's **Back** button closes the screen you're on. With a dish open on a menu,
-it closes the dish first and keeps you on the menu. On a visit you've
+it closes the dish first and keeps you on the menu. So does the **<** at the top left
+while a dish or a sheet is open over the menu: it closes that and keeps you on the menu. On a visit you've
 typed into, it first asks **Leave without saving?**, and **Keep editing** takes
 you back to it.
 

@@ -1929,7 +1929,12 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       justify-content:center; line-height:1;}
     /* --scroll-pad-top tells a sticky bar inside how much top padding its scroll
        box has (see .fold-bar). Keep it equal to the padding-top here. */
-    .ovbody{flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:18px; --scroll-pad-top:18px;}
+    /* 1.658.1 (Chris, 2026-12-17, iPhone app: "<" with a dish open left the menu). -webkit-overflow-scrolling:touch
+       made this scroller its own layer on iPhone (WebKit), so every dim and sheet drawn inside it sat UNDER the
+       screen's top bar: the "<" stayed bright and live. Seen in the iOS Simulator with the dish card and the Look
+       sheet; desktop browsers never showed it. iPhones have scrolled with momentum without it since iOS 13.
+       RULE: no -webkit-overflow-scrolling on a scroller that sits beside a screen's top bar. */
+    .ovbody{flex:1; overflow-y:auto; padding:18px; --scroll-pad-top:18px;}
 
     /* ---- action sheet ---- */
     .sheet-bg{position:fixed; inset:0; z-index:70; background:rgba(0,0,0,0.55); display:flex; align-items:flex-end;}
@@ -2947,7 +2952,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.658.0";
+const APP_VERSION   = "1.658.1";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -4588,7 +4593,8 @@ over** for a blank form. Photos that hadn't finished adding need adding again.
 In a browser with the app open in two tabs, closing a visit in one tab doesn't throw away
 the other tab's unsaved visit.
 Your phone's **Back** button closes the screen you're on. With a dish open on a menu,
-it closes the dish first and keeps you on the menu. On a visit you've
+it closes the dish first and keeps you on the menu. So does the **<** at the top left
+while a dish or a sheet is open over the menu: it closes that and keeps you on the menu. On a visit you've
 typed into, it first asks **Leave without saving?**, and **Keep editing** takes
 you back to it.
 
@@ -27431,7 +27437,15 @@ function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, di
         const it = sec && (sec.items || [])[ii];
         if (!it) return null;
         const nk = (it.name || "").trim().toLowerCase();
-        return (
+        // 1.658.1 (Chris, 2026-12-17, in the iPhone app: the "<" with a dish open "took me out of the menu
+        // altogether"). On iPhone (WebKit) the menu's body scrolls in its own layer, so the card's dim, drawn inside
+        // it, sat UNDER the menu's top bar: the "<" stayed bright and live, and the card's top hid under the bar.
+        // Desktop browsers stack it the other way, so no desktop test saw it (reproduced in the iOS Simulator).
+        // RULE: the card is drawn at the top of the page (a portal to <body>), so its dim covers the whole screen,
+        // the top bar too, on every phone. Events still reach this menu as before (React portals keep the tree).
+        // The menu body's -webkit-overflow-scrolling (the cause, see .ovbody) is gone too; this keeps the card above
+        // every bar whatever the scroller does next.
+        const card = (
           <DishCard cfg={cfg} it={it} pics={dishPicsFor(it, realPhotosOf(it), (illus || {})[nk])}
             restaurantName={restaurantName} en={showEn ? enFor(it) : null} flags={flags} fxOf={fxOf}
             had={(hadToday || {})[nk] || null} hist={(dishHist || {})[nk] || null}
@@ -27447,6 +27461,7 @@ function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, di
             onFindWeb={()=> findPhotos(si, ii, it)}
             onAskDish={onAskDish || null} />
         );
+        return window.ReactDOM && ReactDOM.createPortal ? ReactDOM.createPortal(card, document.body) : card;
       })()}
     </div>
   );
