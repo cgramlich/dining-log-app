@@ -4743,9 +4743,10 @@ on the old items are not carried over.
 
 **Adding pages to a menu.** Scanned two pages and missed the third? Open the menu
 and tap **Add pages** beside the date (it is under **•••** too). Photograph the
-pages you are missing and they join that menu: new dishes go into their own
-section, a dish already there is not listed twice, and the photos, stars and notes
-already on the menu stay. If you scan at a place that already has a menu, the
+pages you are missing and they join that menu: a section that carries on goes under
+its own heading (a page with no heading carries on the last one), a new section is
+added at the end, a dish already there is not listed twice, and the photos, stars and
+notes already on the menu stay. If you scan at a place that already has a menu, the
 review screen asks **Where do these pages go?**: tap one of the place's menus to
 add to it, or keep **A new menu**, which then needs a name.
 
@@ -37302,9 +37303,13 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
               </div>
             ) : addTarget ? (
               <div className="card small muted">
-                {"Photograph the pages you are missing. They join your " +
-                 menuDisplayLabel(addTarget.label || "Menu", addTarget.label_typed) +
-                 " menu, and the dishes, photos and notes already on it stay."}
+                {(()=>{
+                  // "Main menu menu" (Media, 2026-12-21): only add the word when the name lacks it.
+                  const nm = menuDisplayLabel(addTarget.label || "Menu", addTarget.label_typed);
+                  return "Photograph the pages you are missing. They join your " + nm +
+                    (/\bmenu$/i.test(nm.trim()) ? "" : " menu") +
+                    ", and the dishes, photos and notes already on it stay.";
+                })()}
               </div>
             ) : (
               /* The real question on this screen. Each option below answers it. */
@@ -37332,19 +37337,19 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
               style={{display:"none"}} onChange={onFiles} />
             {/* When we know the place's website, lead with the lowest-effort path
                 (find the menu for them); scanning always works and comes next. */}
-            {!showUrl && (
+            {!showUrl && !addTarget && (
               <button className="btn ghost" onClick={findMenu} disabled={!!processing}>
                 <Icon name="search" size={18} />Nothing yet, find it for me
               </button>
             )}
-            {!showUrl && !showSite && (
+            {!showUrl && !showSite && !addTarget && (
               <div className="tiny faint" style={{marginTop:6, padding:"0 2px"}}>
                 {destWebsite
                   ? "We look on their website for the menu and read it in."
                   : "Type their website and we'll look for the menu."}
               </div>
             )}
-            {!showUrl && showSite && (
+            {!showUrl && showSite && !addTarget && (
               <div style={{marginTop:8}}>
                 <div className="tiny faint" style={{marginBottom:6, padding:"0 2px"}}>
                   No website on file for this place. Type it and we'll look for the menu.
@@ -37601,6 +37606,10 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
             <div className="card small muted">
               {!(result.sections || []).length && result.house_story
                 ? "No dishes on this page, but it tells the restaurant's story. Choose the place and save, and it goes into In their words."
+                : addTarget
+                ? "Check the dishes read from the new pages. They join the menu you are adding to."
+                : joining
+                ? "Check the dishes read from these pages, and where they go."
                 : "Review the digitized menu, choose which restaurant it belongs to, then name it."}
             </div>
             <DietUnsure result={result} old={splitOn || joining || inCustomMode ? null : presetMenu || (dupMode === "replace" && restId ? existingWithLabel(label) : null)}
@@ -37708,12 +37717,13 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
                     This page carries on another menu: <strong>{tidyShoutedLabel(sectionHeading(autoCont.name))}</strong>.
                   </div>
                 ) : null}
-                {hereMenus.slice(0, 6).map(m => (
+                {/* Every menu here gets a choice (Media: a 7th had none). The "stays" line is said once, not per menu. */}
+                <div className="tiny faint" style={{marginBottom:7}}>Added pages join that menu. The dishes, photos and notes on it stay.</div>
+                {hereMenus.map(m => (
                   <label key={m.menu_id} className="row" style={{gap:9, alignItems:"flex-start", marginBottom:6}}>
                     <input type="radio" name="scan-where" checked={!!contInfo && contInfo.target.menu_id === m.menu_id}
                       onChange={()=> setJoinPick(m.menu_id)} style={{marginTop:3}} />
-                    <span className="small"><strong>Add to {menuDisplayLabel(m.label || "Menu", m.label_typed)}</strong>, so it stays one menu.
-                      The dishes, photos and notes on it stay.</span>
+                    <span className="small"><strong>Add to {menuDisplayLabel(m.label || "Menu", m.label_typed)}</strong></span>
                   </label>
                 ))}
                 <label className="row" style={{gap:9, alignItems:"flex-start"}}>
@@ -41628,8 +41638,11 @@ function voteNamesPlace(text, name){
   let n = norm(name).trim().replace(/^(the|la|le|el|il) /, "");
   if (!n) return false;
   const t = norm(text);
-  if (n.replace(/ /g, "").length < 4) return t.indexOf(" " + n + " ") !== -1;
-  return t.indexOf(n) !== -1;
+  // Whole words only (Media, 2026-12-21): "Smoked brisket" at Smoke, or "Grilled salmon" at The Grill, is a dish,
+  // not the name. The name run together ("PhoDemo" for Pho Demo) is caught as a word too. The server's rule matches.
+  if (t.indexOf(" " + n + " ") !== -1) return true;
+  const joined = n.replace(/ /g, "");
+  return joined !== n && joined.length >= 4 && t.indexOf(" " + joined + " ") !== -1;
 }
 function voteLabel(i){ return "Mystery " + String.fromCharCode(65 + i); }
 // A first draft of the words, from what you already have: the place's cuisine and price, the dishes you loved
@@ -41863,9 +41876,8 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
                   return (
                     <div key={c.id} className="vote-blind-row" style={{paddingTop: i ? 12 : 0, marginTop: i ? 12 : 0,
                          borderTop: i ? "1px solid var(--line-soft)" : "none"}}>
-                      <div className="small" style={{fontWeight:600}}>{voteLabel(i)}
-                        <span className="tiny faint" style={{fontWeight:400}}>{"  \u00b7  " + c.name + " (only you see the name)"}</span>
-                      </div>
+                      <div className="small" style={{fontWeight:600}}>{voteLabel(i)}</div>
+                      <div className="tiny faint">{c.name + " (only you see the name)"}</div>
                       <textarea className="input" value={w.teaser} maxLength={300}
                         style={{minHeight:48, lineHeight:1.45, marginTop:6}}
                         aria-label={"What " + voteLabel(i) + " is like"}
@@ -42291,7 +42303,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
         {!isShut ? (
           <div className="tiny faint" style={{marginTop:10}}>
             Tick everywhere you would be happy to go, as many as you like.
-            {data.closes_at ? "  " + voteTimeLeft(data.closes_at) + "." : ""}
+            {data.closes_at ? (()=>{ const tl = voteTimeLeft(data.closes_at); return "  " + tl.charAt(0).toUpperCase() + tl.slice(1) + "."; })() : ""}
           </div>
         ) : (
           <div className="tiny faint" style={{marginTop:10}}>Voting has closed.</div>
@@ -42330,9 +42342,9 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
                       the name, marked as theirs only. After it closes, the name leads and the label says which. */}
                   <div style={{fontWeight:600}}>{(!isShut && c.label) ? c.label : c.name}{won ? "  " : ""}
                     {won ? <span className="tiny" style={{color:"var(--accent)", fontWeight:700}}>WINNER</span> : null}
-                    {(!isShut && c.label && isHost && c.name && c.name !== c.label)
-                      ? <span className="tiny faint" style={{fontWeight:400}}>{"  \u00b7  " + c.name + " (only you see this)"}</span> : null}
                   </div>
+                  {(!isShut && c.label && isHost && c.name && c.name !== c.label)
+                    ? <div className="tiny faint">{c.name + " (only you see the name)"}</div> : null}
                   {(isShut && c.label) ? <div className="tiny faint">{"Was " + c.label}</div> : null}
                   {(!isShut && c.teaser) ? <div className="small" style={{marginTop:2}}>{c.teaser}</div> : null}
                   {(!isShut && (c.dishes || []).length) ? (

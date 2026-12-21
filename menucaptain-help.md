@@ -441,9 +441,10 @@ on the old items are not carried over.
 
 **Adding pages to a menu.** Scanned two pages and missed the third? Open the menu
 and tap **Add pages** beside the date (it is under **•••** too). Photograph the
-pages you are missing and they join that menu: new dishes go into their own
-section, a dish already there is not listed twice, and the photos, stars and notes
-already on the menu stay. If you scan at a place that already has a menu, the
+pages you are missing and they join that menu: a section that carries on goes under
+its own heading (a page with no heading carries on the last one), a new section is
+added at the end, a dish already there is not listed twice, and the photos, stars and
+notes already on the menu stay. If you scan at a place that already has a menu, the
 review screen asks **Where do these pages go?**: tap one of the place's menus to
 add to it, or keep **A new menu**, which then needs a name.
 
