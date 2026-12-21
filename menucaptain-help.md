@@ -249,7 +249,7 @@ Everything else stays your own private record.
 menus in a row beneath it and a line under the one you are on. Both stay in view as
 you scroll through the dishes. Tap another menu to switch to it. When a place has more
 menus than fit in the row, tap **More** for the full list; the menu you are on is
-always in the row. **Refresh**, **Rename**, **Split**, **Move into another menu**, **Share
+always in the row. **Add pages**, **Refresh**, **Rename**, **Split**, **Move into another menu**, **Share
 this menu** and **Delete this menu** are behind **•••** at the top right.
 **Translate** stays in view.
 
@@ -439,6 +439,14 @@ link. It asks first, so a stray tap does nothing. **Delete this menu** is there 
 old copy in place (no duplicate) and takes today's date, so any estimates saved
 on the old items are not carried over.
 
+**Adding pages to a menu.** Scanned two pages and missed the third? Open the menu
+and tap **Add pages** beside the date (it is under **•••** too). Photograph the
+pages you are missing and they join that menu: new dishes go into their own
+section, a dish already there is not listed twice, and the photos, stars and notes
+already on the menu stay. If you scan at a place that already has a menu, the
+review screen asks **Where do these pages go?**: tap one of the place's menus to
+add to it, or keep **A new menu**, which then needs a name.
+
 **Adding a menu that already exists.** If you go in through **Get the menu**
 rather than Refresh and give it a name the place already uses, the review screen
 says so and asks which you meant: **Replace it** (the usual answer, since a matching
@@ -448,7 +456,7 @@ name almost always means a fresher copy of the same menu) or **Keep both**.
 "continued", the review screen offers to **Add it to** the menu it carries on (the
 one with that section, or the one you saved there last), so a long beer list stays
 one menu. Its dishes join the section of the same name, and a dish already there
-is not listed twice. Choose **Keep it separate** to save it as a menu of its own.
+is not listed twice. Choose **A new menu** to save it as a menu of its own.
 
 **Calories on a menu.** If the menu itself prints calories, the app captures
 those and shows them as a real number labeled "per menu." If it does not, each
@@ -1342,8 +1350,17 @@ from menu prices (before tax), and you can switch to an even split any time.
 The other half of eating together: deciding. Open **Find a place** (from the
 **+** button, or **Looking for somewhere to eat?** on Home) and tap **Eating with
 people?**. Pick two to five places, and send the link to whoever is
-coming. They don't have to be places you've saved: type a name and tap **Search
-Google for** it to put any restaurant on the ballot.
+coming. They don't have to be places you've saved: type a name in **Search your
+places or Google** and tap **Search Google for** it to put any restaurant on the
+ballot. Give people 15 minutes up to 24 hours to vote.
+
+**Blind vote.** Turn on **Blind vote** and nobody sees the names until voting
+closes. Each place becomes Mystery A, Mystery B and so on, with a short line about
+it and a few of its dishes. The app writes a first draft from what you have (the
+kind of food, the price, the dishes you loved, and dishes from your saved menu);
+you check and change each one before you send it. If your words name the place,
+the app says so and will not start the vote until you take the name out. Only you
+see the names while it runs. When it closes, everyone sees which mystery was which.
 
 You can also start a vote from somewhere you're already looking. In **Near me**,
 open a place and tap **Put it to a vote**. After a spin on **Can't decide?**, tap

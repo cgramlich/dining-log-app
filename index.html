@@ -2055,6 +2055,8 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .mitem-tap:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
     /* 1.628.1 (Media's check of 1.627.0): the vote's duration chips showed the browser's blue focus ring. */
     .vote-mins:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+    /* 1.659.0 blind vote: the note that says names are hidden, quiet but not missable. */
+    .vote-blind-note{ padding:8px 10px; border-radius:8px; background:rgba(var(--accent-rgb),0.08); }
     .mitem-grid{display:grid; grid-template-columns:minmax(0,1fr) 78px; gap:12px; align-items:start;}
     .mitem-pic{display:flex; flex-direction:column; align-items:center; gap:4px; padding-top:2px;}
     .mitem-sq{width:78px; height:78px; border-radius:12px; overflow:hidden; border:1px solid var(--line-soft); background:var(--surface-2);}
@@ -2952,7 +2954,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.658.1";
+const APP_VERSION   = "1.659.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -4549,7 +4551,7 @@ Everything else stays your own private record.
 menus in a row beneath it and a line under the one you are on. Both stay in view as
 you scroll through the dishes. Tap another menu to switch to it. When a place has more
 menus than fit in the row, tap **More** for the full list; the menu you are on is
-always in the row. **Refresh**, **Rename**, **Split**, **Move into another menu**, **Share
+always in the row. **Add pages**, **Refresh**, **Rename**, **Split**, **Move into another menu**, **Share
 this menu** and **Delete this menu** are behind **•••** at the top right.
 **Translate** stays in view.
 
@@ -4739,6 +4741,14 @@ link. It asks first, so a stray tap does nothing. **Delete this menu** is there 
 old copy in place (no duplicate) and takes today's date, so any estimates saved
 on the old items are not carried over.
 
+**Adding pages to a menu.** Scanned two pages and missed the third? Open the menu
+and tap **Add pages** beside the date (it is under **•••** too). Photograph the
+pages you are missing and they join that menu: new dishes go into their own
+section, a dish already there is not listed twice, and the photos, stars and notes
+already on the menu stay. If you scan at a place that already has a menu, the
+review screen asks **Where do these pages go?**: tap one of the place's menus to
+add to it, or keep **A new menu**, which then needs a name.
+
 **Adding a menu that already exists.** If you go in through **Get the menu**
 rather than Refresh and give it a name the place already uses, the review screen
 says so and asks which you meant: **Replace it** (the usual answer, since a matching
@@ -4748,7 +4758,7 @@ name almost always means a fresher copy of the same menu) or **Keep both**.
 "continued", the review screen offers to **Add it to** the menu it carries on (the
 one with that section, or the one you saved there last), so a long beer list stays
 one menu. Its dishes join the section of the same name, and a dish already there
-is not listed twice. Choose **Keep it separate** to save it as a menu of its own.
+is not listed twice. Choose **A new menu** to save it as a menu of its own.
 
 **Calories on a menu.** If the menu itself prints calories, the app captures
 those and shows them as a real number labeled "per menu." If it does not, each
@@ -5642,8 +5652,17 @@ from menu prices (before tax), and you can switch to an even split any time.
 The other half of eating together: deciding. Open **Find a place** (from the
 **+** button, or **Looking for somewhere to eat?** on Home) and tap **Eating with
 people?**. Pick two to five places, and send the link to whoever is
-coming. They don't have to be places you've saved: type a name and tap **Search
-Google for** it to put any restaurant on the ballot.
+coming. They don't have to be places you've saved: type a name in **Search your
+places or Google** and tap **Search Google for** it to put any restaurant on the
+ballot. Give people 15 minutes up to 24 hours to vote.
+
+**Blind vote.** Turn on **Blind vote** and nobody sees the names until voting
+closes. Each place becomes Mystery A, Mystery B and so on, with a short line about
+it and a few of its dishes. The app writes a first draft from what you have (the
+kind of food, the price, the dishes you loved, and dishes from your saved menu);
+you check and change each one before you send it. If your words name the place,
+the app says so and will not start the vote until you take the name out. Only you
+see the names while it runs. When it closes, everyone sees which mystery was which.
 
 You can also start a vote from somewhere you're already looking. In **Near me**,
 open a place and tap **Put it to a vote**. After a spin on **Can't decide?**, tap
@@ -18529,7 +18548,7 @@ function App({openShare}){
       {overlay && overlay.type === "voteStart" && (
         <VoteStart
           cfg={config} profile={profile}
-          restaurants={restaurants} visits={visits} seed={overlay.seed}
+          restaurants={restaurants} menus={menus} visits={visits} seed={overlay.seed}
           onStarted={(code, shareUrl)=> setOverlay({ type:"voteHost", code:code, shareUrl:shareUrl })}
           onOpenVote={(code)=> setOverlay({ type:"voteHost", code:code })}
           onClose={()=> setOverlay(null)} />
@@ -18969,6 +18988,11 @@ function App({openShare}){
             type:"scanMenu",
             restaurantId:overlay.restaurantId,
             menuId:overlay.menuId,
+          })}
+          onAddPages={()=> setOverlay({
+            type:"scanMenu",
+            restaurantId:overlay.restaurantId,
+            addToMenuId:overlay.menuId,
           })}
           onDeleteMenu={()=>{
             const gone = (menus[overlay.restaurantId] || []).find(m => m.menu_id === overlay.menuId);
@@ -19554,6 +19578,7 @@ function App({openShare}){
           key={overlay.resumeJob || "scan"}
           presetRestaurantId={overlay.restaurantId}
           presetMenuId={overlay.menuId}
+          addToMenuId={overlay.addToMenuId}
           resumeJob={overlay.resumeJob}
           onOpenPlace={(rid)=> setOverlay({ type:"restaurant", id:rid })}
           onClose={()=> setOverlay(overlay.returnTo || null)}
@@ -24704,7 +24729,7 @@ function MenuTabsRow({ tabs, current, place, onPick }){
     </div>
   );
 }
-function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMenus, cfg, onSaveOffMenu, onUnorder, onPlatePhoto, wineBook, onWineHaving, onWineSaveProfile, onClose, onReScan, onDeleteMenu, onSaveItemNutrition, onSaveItemPhoto, onRenameMenu, onSetLook, onSplitMenu, onDeleteSection, onSaveItemTags, onSaveItemSig, onHadThis, onRenameItem, onSaveTranslation, otherMenus, onMergeInto, onHome, menuTabs, onSwitchMenu, onCombineSections, onRenameSection, onRateTonight}){
+function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMenus, cfg, onSaveOffMenu, onUnorder, onPlatePhoto, wineBook, onWineHaving, onWineSaveProfile, onClose, onReScan, onAddPages, onDeleteMenu, onSaveItemNutrition, onSaveItemPhoto, onRenameMenu, onSetLook, onSplitMenu, onDeleteSection, onSaveItemTags, onSaveItemSig, onHadThis, onRenameItem, onSaveTranslation, otherMenus, onMergeInto, onHome, menuTabs, onSwitchMenu, onCombineSections, onRenameSection, onRateTonight}){
   // ••• (1.563.0): the menu's tools, opened on demand. They are things done now
   // and then, not on every visit, and six buttons in a row sat between the
   // menu's name and the menu itself.
@@ -25251,6 +25276,14 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
               {sharing ? <span className="spin" /> : <Icon name="share" size={17} color="var(--accent)" />}
               <span>Share this menu<span className="tsub">Send it to a friend</span></span>
             </button>
+            {/* 1.659.0 (a tester, 12-19: two pages scanned, then he wanted the third in the SAME menu). */}
+            {onAddPages ? (
+              <button type="button" className="menu-tool"
+                onClick={()=>{ setToolsOpen(false); onAddPages(); }}>
+                <Icon name="plus" size={17} color="var(--accent)" />
+                <span>Add pages<span className="tsub">Photograph more of this menu. What is on it now stays</span></span>
+              </button>
+            ) : null}
             <button type="button" className="menu-tool"
               onClick={()=>{ setToolsOpen(false); setConfirmRefresh(true); }}>
               <Icon name="refresh" size={17} color="var(--accent)" />
@@ -25424,6 +25457,11 @@ function MenuDetail({restaurant, menu, visits, allVisits, allRestaurants, allMen
               onClick={()=>{ setToolsOpen(false); setConfirmDel(false); setConfirmRefresh(true); }}
               style={{background:"none", border:"none", padding:"4px 2px", color:"var(--accent)", fontWeight:600, cursor:"pointer"}}>
               Refresh</button>
+            {onAddPages ? <>{" · "}
+              <button type="button" className="tiny mm-refresh mm-addpages" aria-label="Add pages to this menu"
+                onClick={()=>{ setToolsOpen(false); setConfirmDel(false); setConfirmRefresh(false); onAddPages(); }}
+                style={{background:"none", border:"none", padding:"4px 2px", color:"var(--accent)", fontWeight:600, cursor:"pointer"}}>
+                Add pages</button></> : null}
           </div>
           {/* Show English lives here, the first thing on screen (2026-10-07):
               lower down it went unfound. Only on menus in another language. */}
@@ -36356,8 +36394,12 @@ const LABEL_SUGGESTIONS = [
    the link and find-it-for-me paths, which still read on the phone. */
 const SCAN_INFLIGHT_KEY = "mc_scan_inflight";
 
-function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMenuId,
+function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMenuId, addToMenuId,
                        resumeJob, onClose, onSave, onOpenPlace}){
+  // 1.659.0 Add pages: the saved menu new pages join (a tester, 2026-12-19). Its dishes, photos, loves and notes stay;
+  // new dishes join their section (joinContinuedSections, the same join a "continued" page uses).
+  const addTarget = (presetRestaurantId && addToMenuId && !presetMenuId)
+    ? ((menus || {})[presetRestaurantId] || []).find(m => m.menu_id === addToMenuId) || null : null;
   // find the existing menu we're re-scanning (if any), to lock its label
   const presetMenu = (presetRestaurantId && presetMenuId)
     ? (menus[presetRestaurantId] || []).find(m => m.menu_id === presetMenuId)
@@ -36474,7 +36516,11 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
   // "replace" (a same-named menu here is the same menu, refreshed) or "both".
   const [dupMode,setDupMode]   = useState("replace");
   // A continued page: true = add it to the menu it carries on (the default).
-  const [contJoin,setContJoin] = useState(true);
+  // 1.659.0: where the pages go when the place already has menus. "auto" = join the menu a "continued" page
+  // carries on (1.585.0), else a new menu; "new" = a new menu; a menu_id = add to that saved menu. Before, a
+  // second scan at a place could only become a NEW menu, and the name it then needed was easy to miss (a tester
+  // saw it as the screen freezing, 2026-12-19). The choice now sits at the top of the review.
+  const [joinPick,setJoinPick] = useState(addToMenuId || "auto");
   // Photos from two restaurants, saved apart (1.566.0): null unless the photos
   // print two or more restaurant names, else { on, assign: group per photo,
   // groups: [{ title, label, dest }] } where dest is "main" (the place chosen
@@ -36512,7 +36558,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
     setSaveMode("one");
     // Photos from more than one menu (see suggestPageGroups).
     const pg = result._pages;
-    if (presetMenu || !pg || pg.length < 2){ setSplit(null); return; }
+    if (presetMenu || addTarget || !pg || pg.length < 2){ setSplit(null); return; }
     const sug = suggestPageGroups(pg);
     if (sug){
       logMsg("SCAN", "Photos name " + sug.length + " restaurants: " +
@@ -37091,7 +37137,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
       setAddedUrls(prev => prev.concat([curUrl]));
       setRestId(targetRestId);           // later menus land in the same place
       setResult(null); setPreviews([]); setDataUrls([]); setErrMsg("");
-      setLabel(""); setUrlInput(""); setContJoin(true);
+      setLabel(""); setUrlInput(""); setJoinPick(addToMenuId || "auto");
       setStep("menupick");
     }
   }
@@ -37136,16 +37182,21 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
   const inCustomMode   = showModeToggle && saveMode === "custom";
   // A page headed "(Cont.)" or "continued": the saved menu here it carries on.
   // Not for a re-scan, photos split between places, or a place with no menus.
-  const contInfo = (function(){
-    if (!result || presetMenu || !restId || splitOn) return null;
-    const here = (menus || {})[restId] || [];
-    if (!here.length) return null;
+  const hereMenus = (result && !presetMenu && restId && !splitOn) ? ((menus || {})[restId] || []) : [];
+  const autoCont = (function(){
+    if (!hereMenus.length) return null;
     const hit = (result.sections || []).map(s => s && s.name).concat([label]).find(isContinuedName);
     if (!hit) return null;
-    const target = continuedTarget(here, hit);
+    const target = continuedTarget(hereMenus, hit);
     return target ? { target: target, name: hit } : null;
   })();
-  const joining = !!contInfo && contJoin;
+  const contInfo = (function(){
+    if (!hereMenus.length || joinPick === "new") return null;
+    if (joinPick === "auto") return autoCont;
+    const t = hereMenus.find(m => m.menu_id === joinPick);
+    return t ? { target: t, name: (autoCont && autoCont.target === t) ? autoCont.name : "" } : autoCont;
+  })();
+  const joining = !!contInfo;
 
   // in custom mode every section needs a non-empty destination
   const allCustomLabeled = !inCustomMode || sectionExtracts.every(v =>
@@ -37233,7 +37284,8 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
     <div className="overlay">
       <div className="ovhead">
         <button className="x" onClick={close}>{step === "working" && phase === "reading" ? "Close" : "Cancel"}</button>
-        <h2>{presetMenu ? "Re-scan " + (presetMenu.label || "menu") : "Add a menu"}</h2>
+        <h2>{presetMenu ? "Re-scan " + (presetMenu.label || "menu")
+          : addTarget ? "Add pages to " + menuDisplayLabel(addTarget.label || "Menu", addTarget.label_typed) : "Add a menu"}</h2>
         {step === "review"
           ? <button className="x" onClick={save} disabled={!canSave}
               style={{color: canSave ? "var(--accent)" : "var(--text-faint)"}}>Save</button>
@@ -37247,6 +37299,12 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
               <div className="card small muted">
                 {"Refresh this menu: photograph it, or pull it from a link. " +
                  "It replaces the current " + presetMenu.label + " menu in place."}
+              </div>
+            ) : addTarget ? (
+              <div className="card small muted">
+                {"Photograph the pages you are missing. They join your " +
+                 menuDisplayLabel(addTarget.label || "Menu", addTarget.label_typed) +
+                 " menu, and the dishes, photos and notes already on it stay."}
               </div>
             ) : (
               /* The real question on this screen. Each option below answers it. */
@@ -37639,23 +37697,29 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
               </div>
             ) : null}
 
-            {/* A continued page (1.585.0): offer to add it to the menu it carries
-                on. Adding is the default; Keep it separate is one tap away. */}
-            {contInfo ? (
-              <div className="card" style={{padding:"10px 12px", marginTop:4, marginBottom:10,
+            {/* 1.659.0: where these pages go, whenever the place already has a menu. A continued page (1.585.0)
+                still picks the menu it carries on by itself; Add pages (from a menu) picks that menu. */}
+            {hereMenus.length && (result.sections || []).length ? (
+              <div className="card scan-where" style={{padding:"10px 12px", marginTop:4, marginBottom:10,
                    border:"1px solid rgba(var(--accent-rgb),0.35)"}}>
-                <div className="small" style={{marginBottom:8}}>
-                  This page carries on another menu: <strong>{tidyShoutedLabel(sectionHeading(contInfo.name))}</strong>.
-                </div>
-                <label className="row" style={{gap:9, alignItems:"flex-start", marginBottom:6}}>
-                  <input type="radio" checked={contJoin}
-                    onChange={()=> setContJoin(true)} style={{marginTop:3}} />
-                  <span className="small"><strong>Add it to {menuDisplayLabel(contInfo.target.label || "Menu", contInfo.target.label_typed)}</strong>, so it stays one menu.</span>
-                </label>
+                <div className="small" style={{fontWeight:600, marginBottom:6}}>Where do these pages go?</div>
+                {autoCont ? (
+                  <div className="small" style={{marginBottom:8}}>
+                    This page carries on another menu: <strong>{tidyShoutedLabel(sectionHeading(autoCont.name))}</strong>.
+                  </div>
+                ) : null}
+                {hereMenus.slice(0, 6).map(m => (
+                  <label key={m.menu_id} className="row" style={{gap:9, alignItems:"flex-start", marginBottom:6}}>
+                    <input type="radio" name="scan-where" checked={!!contInfo && contInfo.target.menu_id === m.menu_id}
+                      onChange={()=> setJoinPick(m.menu_id)} style={{marginTop:3}} />
+                    <span className="small"><strong>Add to {menuDisplayLabel(m.label || "Menu", m.label_typed)}</strong>, so it stays one menu.
+                      The dishes, photos and notes on it stay.</span>
+                  </label>
+                ))}
                 <label className="row" style={{gap:9, alignItems:"flex-start"}}>
-                  <input type="radio" checked={!contJoin}
-                    onChange={()=> setContJoin(false)} style={{marginTop:3}} />
-                  <span className="small"><strong>Keep it separate</strong> as a menu of its own.</span>
+                  <input type="radio" name="scan-where" checked={!contInfo}
+                    onChange={()=> setJoinPick("new")} style={{marginTop:3}} />
+                  <span className="small"><strong>A new menu</strong> of its own.</span>
                 </label>
               </div>
             ) : null}
@@ -38679,11 +38743,11 @@ async function groupCreate(cfg, menu, restaurantName){
 /* ---- where shall we eat: the group vote ---------------------------------
    Same session as a group order (code, host, expiry, link-in guests with no
    account); the payload is a ballot instead of a menu. */
-async function voteCreate(cfg, candidates, minutes, title){
+async function voteCreate(cfg, candidates, minutes, title, blind){
   const res = await fetch(apiBase(cfg) + "/api/group/vote/create", {
     method:"POST",
     headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
-    body: JSON.stringify({ candidates: candidates, minutes: minutes || 30, title: title || "" }),
+    body: JSON.stringify({ candidates: candidates, minutes: minutes || 30, title: title || "", blind: !!blind }),
   });
   const data = await res.json().catch(()=> ({}));
   if (!res.ok) throw new Error(data.detail || ("Could not start the vote (" + res.status + ")"));
@@ -41553,7 +41617,53 @@ function voteCandFrom(p, restaurants){
            city: p.city || cityFromAddress(p.address || "") || null };
 }
 
-function VoteStart({cfg, profile, restaurants, visits, seed, onClose, onStarted, onOpenVote}){
+/* 1.659.0 BLIND VOTE (Chris, 2026-12-20: "it just describes the restaurant and gives some example dishes without
+   naming a name"). The host writes or checks a short line and a few dishes for each place; voters see "Mystery A"
+   and those words, and the names show when voting closes. The server (0.196.0) enforces it: a voter's reply never
+   carries a name, city, cuisine or Google id while the vote is open, and it refuses words that name the place.
+   This check is the same rule, so the host hears about it while typing, not after tapping Start. */
+function voteNamesPlace(text, name){
+  const norm = x => " " + String(x || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ").trim() + " ";
+  let n = norm(name).trim().replace(/^(the|la|le|el|il) /, "");
+  if (!n) return false;
+  const t = norm(text);
+  if (n.replace(/ /g, "").length < 4) return t.indexOf(" " + n + " ") !== -1;
+  return t.indexOf(n) !== -1;
+}
+function voteLabel(i){ return "Mystery " + String.fromCharCode(65 + i); }
+// A first draft of the words, from what you already have: the place's cuisine and price, the dishes you loved
+// there, then one dish from each food section of your saved menu. Never drinks, never a dish that names the
+// place. The host edits it; nothing is sent that the host has not seen. Road not taken: an AI-written teaser,
+// which would cost a scan and could still slip the name in.
+function voteBlindDraft(cand, restaurants, menus, visits){
+  const r = (restaurants || []).find(x => x && (x.id === cand.id || (cand.place_id && x.google_place_id === cand.place_id)));
+  const cuisine = (r && r.cuisine) || cand.cuisine || "";
+  const price = r ? (priceLevelToDollars(r.g_price_level) || "") : "";
+  const teaser = [cuisine, price].filter(Boolean).join(", ");
+  const dishes = [];
+  const add = nm => {
+    const d = String(nm || "").trim();
+    if (!d || dishes.length >= 4 || voteNamesPlace(d, cand.name)) return;
+    if (dishes.some(x => x.toLowerCase() === d.toLowerCase())) return;
+    dishes.push(d);
+  };
+  const ms = r ? ((menus || {})[r.id] || []) : [];
+  if (r) (visits || []).filter(v => v && v.restaurant_id === r.id).forEach(v => (v.dishes || []).forEach(d => {
+    if (d && d.verdict === "loved" && !dishIsDrink(d, ms)) add(d.name);
+  }));
+  ms.forEach(mn => ((mn && mn.sections) || []).forEach(sec => {
+    if (!sec || sectionIsDrink(sec.name)) return;
+    const it = (sec.items || []).find(x => x && String(x.name || "").trim() && !voteNamesPlace(x.name, cand.name));
+    if (it) add(it.name);
+  }));
+  return { teaser: teaser, dishes: dishes.join(", ") };
+}
+function voteDishList(text){
+  return String(text || "").split(/[,\n]+/).map(x => x.trim()).filter(Boolean).slice(0, 4);
+}
+
+function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onStarted, onOpenVote}){
   const MAX = 5;
   // 1.628.0 (#86): your votes from the last two weeks, so a running vote (and a recent result) can be reopened
   // without the link. Account-backed, so it follows you to any phone. Hidden when empty or on an older server.
@@ -41571,6 +41681,19 @@ function VoteStart({cfg, profile, restaurants, visits, seed, onClose, onStarted,
   const [q,setQ]           = useState("");
   const [mins,setMins]     = useState(30);
   const [note,setNote]     = useState("");
+  // 1.659.0: blind vote. `words` holds the host's line and dishes per candidate id; a draft fills in the first
+  // time a place is on a blind ballot, and the host's edits are kept if the switch goes off and on again.
+  const [blind,setBlind]   = useState(false);
+  const [words,setWords]   = useState({});        // { [cand.id]: { teaser, dishes } }
+  useEffect(()=>{
+    if (!blind) return;
+    setWords(w => {
+      let changed = false; const next = Object.assign({}, w);
+      chosen.forEach(c => { if (!next[c.id]){ next[c.id] = voteBlindDraft(c, restaurants, menus, visits); changed = true; } });
+      return changed ? next : w;
+    });
+  }, [blind, chosen]);   // eslint-disable-line
+  function setWord(id, key, val){ setErr(""); setWords(w => Object.assign({}, w, { [id]: Object.assign({ teaser:"", dishes:"" }, w[id], { [key]: val }) })); }
   const [busy,setBusy]     = useState(false);
   const [err,setErr]       = useState("");
   // #90 item 1: a place you have not saved can go on the ballot straight from a Google search.
@@ -41639,9 +41762,21 @@ function VoteStart({cfg, profile, restaurants, visits, seed, onClose, onStarted,
 
   async function start(){
     if (chosen.length < 2){ setErr("Put at least two places on the ballot."); return; }
+    let sendCands = chosen;
+    if (blind){
+      sendCands = chosen.map(c => {
+        const w = words[c.id] || {};
+        return Object.assign({}, c, { teaser: String(w.teaser || "").trim(), dishes: voteDishList(w.dishes) });
+      });
+      for (let i = 0; i < sendCands.length; i++){
+        const c = sendCands[i];
+        if (!c.teaser && !c.dishes.length){ setErr("Describe " + voteLabel(i) + " so people can choose: a line or a dish or two."); return; }
+        if (voteNamesPlace([c.teaser].concat(c.dishes).join(" "), c.name)){ setErr("The words for " + voteLabel(i) + " name the place. Take the name out to keep it blind."); return; }
+      }
+    }
     setBusy(true); setErr("");
     try {
-      const res = await voteCreate(cfg, chosen, mins, note.trim());
+      const res = await voteCreate(cfg, sendCands, mins, note.trim(), blind);
       liveGoPoke();   // #86: the Home banner picks the new vote up now, not at its next two-minute ask
       onStarted(res.code, res.share_url || "");
     } catch(e){ setErr(e.message || "Could not start the vote."); }
@@ -41710,8 +41845,50 @@ function VoteStart({cfg, profile, restaurants, visits, seed, onClose, onStarted,
             ) : null}
           </div>
 
+          {/* 1.659.0: Blind vote. Off by default; any vote can be either. */}
+          <div className="card vote-blind" style={{padding:"12px 14px", marginBottom:12}}>
+            <div className="row between" style={{gap:10, alignItems:"center"}}>
+              <div style={{minWidth:0}}>
+                <div className="small" style={{fontWeight:600}}>Blind vote</div>
+                <div className="tiny faint">People see a short description and a few dishes, not the names. The names show when voting closes.</div>
+              </div>
+              <button type="button" className={"mc-switch" + (blind ? " on" : "")} role="switch" aria-checked={blind}
+                aria-label="Blind vote" onClick={()=>{ setErr(""); setBlind(v => !v); }} />
+            </div>
+            {blind && chosen.length ? (
+              <div style={{marginTop:12}}>
+                {chosen.map((c, i) => {
+                  const w = words[c.id] || { teaser:"", dishes:"" };
+                  const named = voteNamesPlace([w.teaser, w.dishes].join(" "), c.name);
+                  return (
+                    <div key={c.id} className="vote-blind-row" style={{paddingTop: i ? 12 : 0, marginTop: i ? 12 : 0,
+                         borderTop: i ? "1px solid var(--line-soft)" : "none"}}>
+                      <div className="small" style={{fontWeight:600}}>{voteLabel(i)}
+                        <span className="tiny faint" style={{fontWeight:400}}>{"  \u00b7  " + c.name + " (only you see the name)"}</span>
+                      </div>
+                      <textarea className="input" value={w.teaser} maxLength={300}
+                        style={{minHeight:48, lineHeight:1.45, marginTop:6}}
+                        aria-label={"What " + voteLabel(i) + " is like"}
+                        onChange={e=> setWord(c.id, "teaser", e.target.value)}
+                        placeholder="What is it like? e.g. a cozy cantina with a big patio" />
+                      <ClearInput value={w.dishes} onChange={e=> setWord(c.id, "dishes", e.target.value)}
+                        aria-label={"Dishes for " + voteLabel(i)}
+                        placeholder="A few dishes, e.g. brisket tacos, queso" />
+                      {named ? (
+                        <div className="tiny" style={{color:"var(--danger)", marginTop:4}}>This names the place. Take the name out to keep it blind.</div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+                <div className="tiny faint" style={{marginTop:10}}>
+                  Up to four dishes, with commas between them. Use dishes from their menu.
+                </div>
+              </div>
+            ) : null}
+          </div>
+
           <ClearInput value={q} onChange={e=>setQ(e.target.value)}
-            placeholder="Search your places" />
+            placeholder="Search your places or Google" />
 
           {/* A LIST, not chips. Sixty chips wrap into an unreadable block; rows
               give each place its own line and room for what it is and where. */}
@@ -41861,7 +42038,7 @@ function VoteStart({cfg, profile, restaurants, visits, seed, onClose, onStarted,
 
           <label className="fld"><span className="lbl">How long do people have?</span>
             <div className="chips">
-              {[15,30,60,180].map(m => (
+              {[15,30,60,180,1440].map(m => (
                 <span key={m} className={"chip pick vote-mins" + (mins === m ? " on" : "")}
                   role="button" tabIndex={0} aria-pressed={mins === m}
                   onKeyDown={e=>{ if (e.key === "Enter" || e.key === " "){ e.preventDefault(); setMins(m); } }}
@@ -41930,7 +42107,8 @@ function VoteHost({code, shareUrl, cfg, profile, restaurants, onClose, onOpenRes
         onWinner={(w)=>{
           // Land on the place. From there it is log a visit, start a group
           // order, or open the menu - the vote does not presume which.
-          const hit = (restaurants || []).find(r => r.id === w.id)
+          // 1.659.0: a blind vote's ids are plain ("m1"); ref_id is the app's own id behind it.
+          const hit = (restaurants || []).find(r => r.id === (w.ref_id || w.id))
                    || findPlaceByGoogleId(restaurants, w.place_id);
           if (hit && onOpenRestaurant) onOpenRestaurant(hit.id);
           else if (onAddPlace) onAddPlace({ name: w.name || "", google_place_id: w.place_id || null });
@@ -42104,6 +42282,12 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
         </div>
         {data.title ? <div className="muted" style={{marginTop:8}}>{data.title}</div> : null}
 
+        {!isShut && data.blind ? (
+          <div className="vote-blind-note small" style={{marginTop:10}}>
+            {isHost ? "A blind vote. Only you see the names. Everyone else sees them when voting closes."
+                    : "A blind vote. Pick by the description. The names show when voting closes."}
+          </div>
+        ) : null}
         {!isShut ? (
           <div className="tiny faint" style={{marginTop:10}}>
             Tick everywhere you would be happy to go, as many as you like.
@@ -42142,10 +42326,19 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
                   </div>
                 ) : null}
                 <div style={{flex:1, minWidth:0, position:"relative"}}>
-                  <div style={{fontWeight:600}}>{c.name}{won ? "  " : ""}
+                  {/* 1.659.0: a blind vote shows the label and the host's words while it runs; the host also sees
+                      the name, marked as theirs only. After it closes, the name leads and the label says which. */}
+                  <div style={{fontWeight:600}}>{(!isShut && c.label) ? c.label : c.name}{won ? "  " : ""}
                     {won ? <span className="tiny" style={{color:"var(--accent)", fontWeight:700}}>WINNER</span> : null}
+                    {(!isShut && c.label && isHost && c.name && c.name !== c.label)
+                      ? <span className="tiny faint" style={{fontWeight:400}}>{"  \u00b7  " + c.name + " (only you see this)"}</span> : null}
                   </div>
-                  {(c.cuisine || c.city) ? (
+                  {(isShut && c.label) ? <div className="tiny faint">{"Was " + c.label}</div> : null}
+                  {(!isShut && c.teaser) ? <div className="small" style={{marginTop:2}}>{c.teaser}</div> : null}
+                  {(!isShut && (c.dishes || []).length) ? (
+                    <div className="tiny faint" style={{marginTop:2}}>{"Dishes: " + c.dishes.join("  \u00b7  ")}</div>
+                  ) : null}
+                  {(!c.label && (c.cuisine || c.city)) ? (
                     <div className="tiny faint">{[c.cuisine, c.city].filter(Boolean).join("  ·  ")}</div>
                   ) : null}
                 </div>
