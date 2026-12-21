@@ -2057,6 +2057,10 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .vote-mins:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
     /* 1.659.0 blind vote: the note that says names are hidden, quiet but not missable. */
     .vote-blind-note{ padding:8px 10px; border-radius:8px; background:rgba(var(--accent-rgb),0.08); }
+    /* 1.660.0: a friend's dish photo beside the dish on a shared place or menu. */
+    .pub-dish-ph{ flex:none; width:56px; height:56px; border-radius:10px; overflow:hidden; padding:0; margin-left:10px;
+      border:1px solid var(--line-soft); background:var(--card); cursor:zoom-in; align-self:center; }
+    .pub-dish-ph img{ width:100%; height:100%; object-fit:cover; display:block; }
     .mitem-grid{display:grid; grid-template-columns:minmax(0,1fr) 78px; gap:12px; align-items:start;}
     .mitem-pic{display:flex; flex-direction:column; align-items:center; gap:4px; padding-top:2px;}
     .mitem-sq{width:78px; height:78px; border-radius:12px; overflow:hidden; border:1px solid var(--line-soft); background:var(--surface-2);}
@@ -2954,7 +2958,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.659.0";
+const APP_VERSION   = "1.660.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -2981,7 +2985,8 @@ function shareBase(){ return IS_NATIVE ? PUBLIC_SITE : (location.origin + locati
    opens the store app when it is installed (Apple's and Google's link files are served by the backend, 0.191.0).
    The app is handed the link and turns it into the same address the web app opens with, then reloads onto it, so
    the group order, vote or invite opens exactly as it does in a browser: one start-up path, not two.
-   RULE: only the paths the backend's link files list: /g/<code> group order, /w/<code> vote, /i?inv= invite.
+   RULE: only the paths the backend's link files list: /g/<code> group order, /w/<code> vote, /i?inv= invite,
+   /o/<screen> an email's button (1.660.0).
    Anything else returns "" and the app just opens as usual. Codes keep the start-up readers' own shape.
    Road not taken: calling each screen's opener directly; it would duplicate the start-up routing above. */
 const SHARE_LINK_HOSTS = ["share.menucaptain.com"];
@@ -3001,6 +3006,17 @@ function appLinkToQuery(href){
       if (v) out.push(k + "=" + encodeURIComponent(v));
     }
     return (u.searchParams.get("inv") ? "?" + out.join("&") : "");
+  }
+  // 1.660.0 (Chris by card 2026-12-18): an email's button, share.menucaptain.com/o/<screen> (server 0.197.0), opens
+  // that screen in this app, signed in, instead of Safari's separate copy. Same known screens and keys as the server.
+  m = p.match(/^\/o\/(shares|connections|visit|scan|group)\/?$/);
+  if (m){
+    const caps = { sv:64, job:64, gc:32, as:5 }, out = ["open=" + m[1]];
+    for (const k of ["sv", "job", "gc", "as"]){
+      const v = (u.searchParams.get(k) || "").slice(0, caps[k]);
+      if (v && /^[A-Za-z0-9_-]+$/.test(v)) out.push(k + "=" + encodeURIComponent(v));
+    }
+    return "?" + out.join("&");
   }
   return "";
 }
@@ -4364,7 +4380,7 @@ The one you are on is highlighted.
   **log a visit** right away, to save the memory of the meal. Behind that first door sits one of your own visit
   photos: from a visit you loved, or a place you score highly. A photo of a plate that you took at the table
   never becomes it on its own. Tap the small picture button at its top right to
-  choose any of your photos instead, or **Choose for me** to let the app pick again; your choice follows your
+  choose any of your photos instead (the photos you added to dishes on your menus are there too), or **Choose for me** to let the app pick again; your choice follows your
   account to your other devices. The second door,
   **Looking for somewhere to eat?**, opens a find-a-place page: **Find a place by
   name** (search your own places or anywhere on Google) at the top (it's ready to
@@ -4451,9 +4467,11 @@ by when you added them, newest or oldest first, and takes over from Sort until
 you set it back to **Any**.
 Pick **All cities** or **All cuisines** to clear a filter.
 
-**Photos from your visits.** A place page shows the photos from your visits
-there, most recent visit first. Tap one to see it full screen: under it is the
-date of the visit it came from, and **Open this visit** takes you there.
+**Your photos.** A place page shows the photos from your visits
+there, most recent visit first, then the photos you added to dishes on your menus
+here, so a photo you add once shows in both places. Tap one to see it full screen:
+under a visit photo is the date of that visit and **Open this visit**; under a dish
+photo is the dish and **Open the menu**.
 
 -----
 
@@ -5393,7 +5411,9 @@ moment a friend shares something with you, joins your visit or replies, when any
 happens on a group order you are in, and when a menu you scanned is ready. Tapping one
 opens MenuCaptain right there. On iPhone they work in
 MenuCaptain opened from your Home Screen (in Safari, tap Share, then **Add to Home
-Screen**). The emails still come too, and say where each thing is waiting. The weekly
+Screen**). The emails still come too, and say where each thing is waiting. A button in one of
+our emails opens that screen in the MenuCaptain app when the app is on your phone, and in your
+browser when it is not. The weekly
 update email can be switched off, or back on, in Settings, **Email**. Emails about your
 account and from friends always arrive. Each new issue also shows on Home as **The latest
 issue is out**, with its date, and with notifications on you get one when it goes out; **Read it** opens it
@@ -5453,14 +5473,17 @@ It offers these ways to share:
 - **Send this place to a friend on MenuCaptain**: a recommendation, straight to a MenuCaptain
   friend's "Shared with you": the place, your star rating beside Google's, the
   dishes you loved, and its menu to browse. Photos from your
-  visits there go too unless you untick the box. It does not include what you
-  had on a particular night or who you were with.
+  visits there go too unless you untick the box. Your photos of dishes go too, and your
+  friend sees each one beside that dish on the menu. Tap a dish photo to leave it out.
+  It does not include what you had on a particular night or who you were with.
 - **Share your visit**: shown when you have been there. This is the one with
   the photos, your stars, what you had and who you were with, from your most
   recent visit. Share an earlier visit from History.
 - **Share a link**: a recommendation link anyone can open, app or not: the
   place, its menu to browse, and a few dishes you loved. Signed-in friends can
-  save the place to their own list in one tap.
+  save the place to their own list in one tap. **Dish photos on the link** shows your
+  photos of dishes here, and none go unless you tick them, because anyone with the
+  link can see them. The ones you tick show beside the dish.
 - **Share a photo card**: a picture of the place (photo, name, your rating,
   loved dishes) handed to your phone's share sheet. Just an image, so it works
   for anyone.
@@ -5497,6 +5520,13 @@ followed by their name. Your picks go straight back to them as a reply in the
 app, notes included, and show up under **Replies** for both of you. **or send by
 text** is still there underneath. A reply holds about 500 characters, so a very
 long list ends with "and 4 more".
+
+**When a friend texts you the link.** Open it while you are signed in. If the link
+came from a friend you have in the app, the button reads **Send to** with their name
+too, and your picks go to them in the app the same way. If you already have that
+place, the top of the page says **In your places**, with **Open yours** to go to your
+own copy. Their menu stays theirs, and yours stays as it is unless you tap **Add this
+menu to yours**.
 
 The shared page is only the menu. Your own private calorie estimates are never
 part of it. As with a published list, treat the link as public: anyone who has
@@ -6719,7 +6749,7 @@ async function publishAndShareMenu(cfg, restaurant, menu, setBusy, setErr, opts)
 /* Share a PLACE + its menu(s) as one public link (Phase 1 of place+menu
    sharing). Combine the restaurant's menus into a single shareable blob -
    titled by the place - and reuse the menu-publish path. */
-async function publishAndSharePlace(cfg, restaurant, menuList, setBusy, setErr, lovedNames){
+async function publishAndSharePlace(cfg, restaurant, menuList, setBusy, setErr, lovedNames, dishPhotos){
   const usable = (menuList || []).filter(m => m && (m.sections || []).length);
   if (!usable.length){
     if (setErr) setErr("Add a menu for this place first, then you can share it.");
@@ -6730,8 +6760,11 @@ async function publishAndSharePlace(cfg, restaurant, menuList, setBusy, setErr, 
   // A place RECOMMENDATION, not a menu-pick: the recipient browses the place +
   // its menu + a few dishes I love, and can save it or get the app. (The "tap
   // dishes and send them back" flow lives under Send to a friend instead.)
+  const payload = buildPlacePayload(restaurant, combined, lovedNames);
+  const dp = (dishPhotos || []).filter(d => d && d.n && d.u).slice(0, 12);
+  if (dp.length) payload.dp = dp;            // 1.660.0: only the dish photos the sender ticked
   const opts = {
-    payload: buildPlacePayload(restaurant, combined, lovedNames),
+    payload: payload,
     title: name + " on MenuCaptain",
     text: "Check out " + name + " on MenuCaptain. Here's the menu and a few dishes I love:",
   };
@@ -7084,6 +7117,31 @@ function hideDeadPhoto(e){
 
 // Links a friend can open for a meal's photos, in the meal's order. The server
 // signs at most 12 per request, so a 15-photo meal goes in two (2026-10-15).
+// 1.660.0: path -> signed link, so a dish photo keeps its dish name when one in the batch fails to sign.
+async function signSharePhotoMap(cfg, paths){
+  const want = (paths || []).filter(Boolean).slice(0, MAX_VISIT_PHOTOS);
+  const urls = {};
+  for (let i = 0; i < want.length; i += 12){
+    try {
+      const res = await fetch(apiBase(cfg) + "/api/photos/share-sign", {
+        method:"POST",
+        headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
+        body: JSON.stringify({ paths: want.slice(i, i + 12) }),
+      });
+      if (!res.ok){ logMsg("PUBLISH","photo share-sign failed " + res.status); continue; }
+      const data = await res.json().catch(()=> ({}));
+      Object.assign(urls, (data && data.urls) || {});
+    } catch(e){ logMsg("PUBLISH","photo share-sign error: " + (e && e.message)); }
+  }
+  return urls;
+}
+// 1.660.0: a place's dish photos as [{n, u}] for a share (dish name + signed link), in the order given.
+async function signDishPhotos(cfg, tiles){
+  const list = (tiles || []).filter(t => t && t.path && t.name);
+  if (!list.length) return [];
+  const map = await signSharePhotoMap(cfg, list.map(t => t.path));
+  return list.filter(t => map[t.path]).map(t => ({ n: String(t.name).slice(0, 120), u: map[t.path] }));
+}
 async function signVisitPhotos(cfg, paths){
   const want = (paths || []).filter(Boolean).slice(0, MAX_VISIT_PHOTOS);
   if (!want.length) return [];
@@ -7382,7 +7440,39 @@ function buildPlacePayload(restaurant, menu, lovedNames){
 // tapping it expecting his most recent visit (2026-10-12). It is still every
 // visit's photos - a place's gallery - but the latest is now first, and the
 // viewer names the visit and offers a way to it.
-function placeStripPhotos(visits, max){
+/* 1.660.0 "One photo, everywhere" (a tester by text, Chris by card 2026-12-18): "I added the picture to the menu,
+   and then ... the picture wasn't there, so I had to add the picture again to the place." A photo you add to a dish
+   on your menu (it.photo) now joins the place's photos too, and travels beside that dish when you share the place.
+   Only YOUR menus (never one pulled from the library or a friend's), only your own uploads (never a web or
+   restaurant picture: those are links, not paths). Newest menu first. */
+function ownMenuDishPhotos(menuList){
+  const out = [], seen = new Set();
+  (menuList || []).filter(m => m && m.source !== "community" && m.source !== "shared")
+    .slice().sort((a, b) => String(b.last_updated || b.captured_date || "").localeCompare(String(a.last_updated || a.captured_date || "")))
+    .forEach(m => (m.sections || []).forEach(sec => ((sec && sec.items) || []).forEach(it => {
+      const p = it && typeof it.photo === "string" ? it.photo : "";
+      if (!p || /^https?:/i.test(p) || seen.has(p) || !String(it.name || "").trim()) return;
+      seen.add(p);
+      out.push({ path: p, name: String(it.name).trim(), menuId: m.menu_id, date: m.last_updated || m.captured_date || "" });
+    })));
+  return out;
+}
+// Every dish photo at a place, one per dish (the newest), for sharing beside the dish: the plate photos on your
+// visits (never a scanned check), then the photos on your menu's dishes.
+function placeDishPhotos(visits, menuList, max){
+  const out = [], names = new Set(), paths = new Set();
+  const add = (name, path, label) => {
+    const k = norm(name || "");
+    if (!k || !path || names.has(k) || paths.has(path) || out.length >= max) return;
+    names.add(k); paths.add(path); out.push({ name: String(name).trim(), path: path, label: label });
+  };
+  homeVisitsNewest(visits).forEach(v => (v.dishes || []).forEach(d => {
+    if (d && d.photo && !isReceiptPhotoPath(d.photo, v)) add(d.name, d.photo, d.name);
+  }));
+  ownMenuDishPhotos(menuList).forEach(x => add(x.name, x.path, x.name));
+  return out;
+}
+function placeStripPhotos(visits, max, menuList){
   const vs = (visits || []).filter(Boolean).slice().sort((a, b) =>
     (b.date || "").localeCompare(a.date || "") || ((b.logged_at || 0) - (a.logged_at || 0)));
   const out = []; const seen = new Set();
@@ -7395,6 +7485,12 @@ function placeStripPhotos(visits, max){
   vs.forEach(v => {
     (Array.isArray(v.photos) ? v.photos : []).forEach(p => take(p, v));
     (Array.isArray(v.dishes) ? v.dishes : []).forEach(d => take(d && d.photo, v));
+  });
+  // 1.660.0: then the photos on your menu's dishes (see ownMenuDishPhotos).
+  ownMenuDishPhotos(menuList).forEach(x => {
+    if (seen.has(x.path) || out.length >= max) return;
+    seen.add(x.path);
+    out.push({ path: x.path, menuId: x.menuId, dish: x.name, date: "" });
   });
   return out;
 }
@@ -7412,8 +7508,13 @@ function homeVisitsNewest(visits){
   return (visits || []).filter(Boolean).slice().sort((a, b) =>
     (b.date || "").localeCompare(a.date || "") || ((b.logged_at || 0) - (a.logged_at || 0)));
 }
-function homePickValid(visits, picked){
+function homePickValid(visits, picked, menus){
   if (!picked || !picked.path) return false;
+  // 1.660.0: a photo from a menu's dish, chosen in the Home photo sheet, holds while that dish still has it.
+  if (picked.menu){
+    const m = (((menus || {})[picked.rest]) || []).find(x => x && x.menu_id === picked.menu);
+    return !!(m && ownMenuDishPhotos([m]).some(x => x.path === picked.path));
+  }
   const v = (visits || []).find(x => x && x.id === picked.visit);
   return !!(v && (v.photos || []).indexOf(picked.path) !== -1);
 }
@@ -7434,8 +7535,8 @@ function homeOwnPhotos(v){
   // 1.640.0: and never a scanned check, so one can't become the Home picture or a collection cover.
   return ((v && v.photos) || []).filter(p => p && !onDish.has(p) && !isReceiptPhotoPath(p, v));
 }
-function homeDoorPhotoPath(visits, picked){
-  if (homePickValid(visits, picked)) return picked.path;
+function homeDoorPhotoPath(visits, picked, menus){
+  if (homePickValid(visits, picked, menus)) return picked.path;
   const vs = homeVisitsNewest(visits).filter(v => homeOwnPhotos(v).length);
   const cover = v => homeOwnPhotos(v)[0] || "";
   const loved = vs.find(v => v.loved);
@@ -7451,11 +7552,15 @@ function homeDoorPhotoPath(visits, picked){
   return vs.length ? cover(vs[0]) : "";
 }
 // Every visit photo for the Home photo sheet, newest first, each with its visit and place.
-function homePhotoChoices(visits, restaurants){
+function homePhotoChoices(visits, restaurants, menus){
   const nameOf = id => ((restaurants || []).find(r => r && r.id === id) || {}).name || "";
   const out = [], seen = new Set();
   homeVisitsNewest(visits).forEach(v => (v.photos || []).forEach(p => {
     if (p && !seen.has(p) && !isReceiptPhotoPath(p, v)){ seen.add(p); out.push({ path:p, visit:v.id, place: v.restaurant_name || nameOf(v.restaurant_id) }); }
+  }));
+  // 1.660.0: and the photos on your menus' dishes, to CHOOSE (the automatic pick stays visit photos on no dish).
+  Object.keys(menus || {}).forEach(rid => ownMenuDishPhotos(menus[rid]).forEach(x => {
+    if (!seen.has(x.path)){ seen.add(x.path); out.push({ path:x.path, menu:x.menuId, rest:rid, place: nameOf(rid) }); }
   }));
   return out;
 }
@@ -7515,6 +7620,8 @@ function buildPlaceSharePayload(restaurant, menuList, lovedNames, extras){
   else if (x.heroUrl) o.hero = x.heroUrl;
   if (x.by) o.by = x.by;
   if (x.byn) o.byn = x.byn;
+  const dp = (x.dishPhotos || []).filter(d => d && d.n && d.u).slice(0, 12);
+  if (dp.length) o.dp = dp;                  // 1.660.0: [{n: dish name, u: signed link}], shown beside the dish
   return o;
 }
 
@@ -14766,7 +14873,7 @@ function PhotoLightbox({ cfg, paths, index, onClose, captions, clips }){
           <span>{captions[i].text}</span>
           {captions[i].onOpen ? (
             <button className="btn ghost sm" style={{flex:"none"}}
-              onClick={()=> captions[i].onOpen()}>Open this visit</button>
+              onClick={()=> captions[i].onOpen()}>{captions[i].openLabel || "Open this visit"}</button>
           ) : null}
         </div>
       ) : null}
@@ -15530,11 +15637,11 @@ function HomeView({ profile, notices, restaurants, visits, menus, cfg, onOpenRes
   // (placeVisitPhotoPaths: newest visit first, never a receipt or a dish's picture). Loaded like every visit
   // photo (getPhotoBlobUrl: memory, then the device's cache, then a signed link). No photo, or it fails to
   // load: the type-only door (t01b) stays, so nothing is ever drawn from an invented picture.
-  const doorPhotoPath = nl ? homeDoorPhotoPath(visits, homePhoto) : "";
+  const doorPhotoPath = nl ? homeDoorPhotoPath(visits, homePhoto, menus) : "";
   const [doorPhoto, setDoorPhoto] = useState(null);
   const [photoPick, setPhotoPick] = useState(false);     // 1.606.0: the Home photo sheet
   const [pickN, setPickN] = useState(30);                // photos shown in it; "Show more" adds 30
-  const homeManual = homePickValid(visits, homePhoto);
+  const homeManual = homePickValid(visits, homePhoto, menus);
   useEffect(()=>{
     if (!doorPhotoPath || !cfg){ setDoorPhoto(null); return; }
     let alive = true;
@@ -15580,7 +15687,7 @@ function HomeView({ profile, notices, restaurants, visits, menus, cfg, onOpenRes
           {/* 1.635.0 (#50, Media): since the automatic pick skips plate photos, someone whose only photos are plate
               photos gets this door with no picture. Change photo lives on the photo door only, so without this
               link they could never pick one from Home. Shown only when there is something to choose. */}
-          {onSetHomePhoto && homePhotoChoices(visits, restaurants).length ? (
+          {onSetHomePhoto && homePhotoChoices(visits, restaurants, menus).length ? (
             <div style={{marginTop:14}}>
               <button type="button" className="nl-link nl-tdoor-photo"
                 onClick={(e)=>{ e.stopPropagation(); setPickN(30); setPhotoPick(true); }}>Choose a Home photo {nlArrow}</button>
@@ -15589,7 +15696,7 @@ function HomeView({ profile, notices, restaurants, visits, menus, cfg, onOpenRes
         </div>
       )) : null}
       {photoPick && onSetHomePhoto ? (()=>{
-        const choices = homePhotoChoices(visits, restaurants);
+        const choices = homePhotoChoices(visits, restaurants, menus);
         return (
           <div className="sheet-bg" onClick={()=> setPhotoPick(false)}>
             <div className="sheet n2-sheet hp-sheet" onClick={e=> e.stopPropagation()}>
@@ -15606,7 +15713,7 @@ function HomeView({ profile, notices, restaurants, visits, menus, cfg, onOpenRes
                   return (
                     <button type="button" key={c.path} className={"hp-cell" + (on ? " on" : "")} aria-pressed={on}
                       aria-label={"Use this photo" + (c.place ? " from " + c.place : "")}
-                      onClick={()=>{ onSetHomePhoto({ path:c.path, visit:c.visit }); setPhotoPick(false); }}>
+                      onClick={()=>{ onSetHomePhoto(c.menu ? { path:c.path, menu:c.menu, rest:c.rest } : { path:c.path, visit:c.visit }); setPhotoPick(false); }}>
                       <span className="hp-sq"><PhotoImg cfg={cfg} path={c.path} alt="" /></span>
                       <span className="hp-pl">{c.place}</span>
                     </button>
@@ -18610,8 +18717,10 @@ function App({openShare}){
           </div>
           <div className="ovbody">
             {overlay.data
-              ? <PublishedMenu data={overlay.data} />
-              : <PublishedMenuLoader slug={overlay.slug} />}
+              ? <PublishedMenu data={overlay.data} slug={overlay.slug} myPlaces={restaurants}
+                  onOpenPlace={(id)=> setOverlay({ type:"restaurant", id:id })} />
+              : <PublishedMenuLoader slug={overlay.slug} myPlaces={restaurants}
+                  onOpenPlace={(id)=> setOverlay({ type:"restaurant", id:id })} />}
           </div>
         </div>
       )}
@@ -18789,6 +18898,7 @@ function App({openShare}){
       )}
       {overlay && overlay.type === "shares" && (
         <ShareInbox config={config} onKeepDoor={keepReplyDoor}
+          myPlaces={restaurants} onOpenPlace={(id)=> { refreshShares(); setOverlay({ type:"restaurant", id:id }); }}
           onCount={(n)=>{ setSharesCount(n); setSharesSeen(n); }}
           collectionIds={colsKnown ? (collections || []).map(x => x.id) : null}
           onOpenVisit={(sid)=> { refreshShares(); openSharedVisit(sid, { type:"shares" }); }}
@@ -23272,10 +23382,16 @@ function RestaurantDetail({restaurant, menus, visits, cfg, onClose, onLogVisit,
   };
   // Photos from this place's visits - a quick picture gallery, no API cost.
   // Newest visit first (see placeStripPhotos).
-  const stripPhotos = placeStripPhotos(visits, 12);
+  const stripPhotos = placeStripPhotos(visits, 12, menus);
   const visitPhotos = stripPhotos.map(x => x.path);
+  const stripHasMenu = stripPhotos.some(x => x.menuId);
   // Under each photo in the viewer: which visit it is from, and a way to it.
-  const stripCaps = stripPhotos.map(x => ({
+  const stripCaps = stripPhotos.map(x => x.menuId ? ({
+    // 1.660.0: a photo you added to a dish on your menu; opens that menu.
+    text: "Your photo of " + x.dish + ", on your menu",
+    onOpen: onOpenMenu ? (()=>{ setLightbox(null); onOpenMenu(x.menuId); }) : null,
+    openLabel: "Open the menu",
+  }) : ({
     text: x.date ? ("From your visit on " + fmtDate(x.date)) : "From one of your visits",
     onOpen: onOpenVisit ? (()=>{
       const v = (visits || []).find(y => y && y.id === x.visitId);
@@ -23862,7 +23978,7 @@ function RestaurantDetail({restaurant, menus, visits, cfg, onClose, onLogVisit,
 
         {visitPhotos.length > 0 && (
           <div style={{marginTop:14}}>
-            <div className="divider-label" style={{margin:"0 0 8px"}}>Photos from your visits</div>
+            <div className="divider-label" style={{margin:"0 0 8px"}}>{stripHasMenu ? "Your photos" : "Photos from your visits"}</div>
             <div style={{display:"flex", gap:8, overflowX:"auto", paddingBottom:4}}>
               {/* The per-visit photos below this strip have always opened the
                   lightbox; this one did not, which made it look like a
@@ -44116,7 +44232,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
 
 /* Fetch-by-slug wrapper for a shared MENU (?ms=<slug>): pulls the blob from the
    backend (body, no URL-length limit), decodes it, then renders PublishedMenu. */
-function PublishedMenuLoader({slug}){
+function PublishedMenuLoader({slug, myPlaces, onOpenPlace}){
   const home = location.origin + location.pathname;
   const [state, setState] = useState("loading");   // loading | ready | error
   const [data, setData]   = useState(null);
@@ -44143,7 +44259,7 @@ function PublishedMenuLoader({slug}){
       </div>
     );
   }
-  return <PublishedMenu data={data} />;
+  return <PublishedMenu data={data} slug={slug} myPlaces={myPlaces} onOpenPlace={onOpenPlace} />;
 }
 
 /* The one bridge from a shared page into the app. A single component because
@@ -44306,12 +44422,18 @@ function picksReplyText(list, max){
 // `onSendPicks(text)` and `sendToName` are passed only when this menu was
 // opened from a friend's share inside the app: then the picks can go back to
 // that friend as a reply. Without them (a public link) picks go out as a text.
-function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, senderId, autoSave}){
+function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, senderId, autoSave, slug, myPlaces, onOpenPlace}){
   const home = location.origin + location.pathname;
   const isPlace = !!(data && data.k === "p");   // place recommendation (browse) vs menu-pick (send back)
   // A place sent by a friend can carry their photos (2026-10-11): -1 = closed.
   const [placeLb, setPlaceLb] = useState(-1);
   const placePhotos = (isPlace && Array.isArray(data.ph)) ? data.ph.filter(Boolean) : [];
+  // 1.660.0: the sharer's dish photos, by dish name, shown beside the matching dish.
+  const dishPh = {};
+  (Array.isArray(data && data.dp) ? data.dp : []).forEach(x => {
+    if (x && x.n && typeof x.u === "string" && /^https:\/\//i.test(x.u) && !dishPh[norm(x.n)]) dishPh[norm(x.n)] = x.u;
+  });
+  const [dishLb, setDishLb] = useState("");
   const groups = sectionGroups(((data && data.s) || []).map(s => (s && s.n) || ""), data && data.l);
   // picks: "si:ii" -> dish name (object so order-of-tap is stable enough)
   const [picks, setPicks] = useState({});
@@ -44332,6 +44454,34 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
     if (autoSave && !autoRan.current && canSave && data && Array.isArray(data.s)){ autoRan.current = true; startSave(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // 1.660.0 (Chris by card 2026-12-18): a link a friend TEXTED you. Signed in, ask the server whether a friend of
+  // yours published it; if so, picks go to them in the app ("Send to Mark"), as they do for an in-app share. The
+  // page never learns who it is beyond a first name. Not a friend, or signed out: unchanged ("Send my picks").
+  const linkSlug = slug || shareSlugFromUrl();
+  const [viaLink, setViaLink] = useState(null);         // { name } when a friend published this link
+  useEffect(()=>{
+    if (onSendPicks || !canSave || !linkSlug) return;
+    let alive = true;
+    linkFriend(myCfg, linkSlug).then(f => { if (alive) setViaLink(f); }).catch(()=>{});
+    return ()=> { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkSlug]);
+  const sendFn = onSendPicks || (viaLink ? (text => linkReply(myCfg, linkSlug, text, (data && data.r) || "")) : null);
+  const sendName = sendToName || (viaLink && viaLink.name) || "";
+  // 1.660.0 (Chris by card 2026-12-18, "Show it's in my places"): say so at the top when you already have this
+  // place, matched the way Save matches it (the name, or the Google place). Before, you found out only on Save.
+  const [mine, setMine] = useState(null);
+  useEffect(()=>{
+    if (!canSave || !data) return;
+    const want = norm(data.r || ""), gp = data.gpid || "";
+    const pick = list => (list || []).find(r => r && ((gp && r.google_place_id === gp) || (want && norm(r.name) === want))) || null;
+    if (Array.isArray(myPlaces)){ setMine(pick(myPlaces)); return; }
+    let alive = true;
+    ghGetFile(myCfg, "data/restaurants.json").then(g => { if (alive) setMine(pick(Array.isArray(g && g.data) ? g.data : [])); })
+      .catch(()=>{});
+    return ()=> { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data && data.r, myPlaces]);
 
   if (!data || !Array.isArray(data.s)){
     return (
@@ -44367,7 +44517,7 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
     if (!pickNames.length || sending) return;
     const list = Object.keys(picks).map(k => ({ name: picks[k], note: notes[k] }));
     setSending(true); setSendErr("");
-    try { await onSendPicks(picksReplyText(list)); setSentApp(true); }
+    try { await sendFn(picksReplyText(list)); setSentApp(true); }
     catch(e){ setSendErr("Couldn't send that. Try again, or send by text."); }
     finally { setSending(false); }
   }
@@ -44472,8 +44622,8 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
       <div className="pub-hint">
         {isPlace
           ? "Somewhere worth a visit. Here's the menu, and a few dishes worth ordering."
-          : (onSendPicks
-              ? "Tap + beside the dishes you'd like, then send your picks to " + (sendToName || "your friend") + "."
+          : (sendFn
+              ? "Tap + beside the dishes you'd like, then send your picks to " + (sendName || "your friend") + "."
               : "Tap + beside the dishes you'd like, then send your picks back.")}
       </div>
 
@@ -44517,6 +44667,13 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
           ))}
         </div>
       ) : null}
+      {dishLb ? (
+        <div style={{position:"fixed", inset:0, zIndex:90, background:"rgba(0,0,0,0.92)",
+             display:"flex", alignItems:"center", justifyContent:"center", padding:16}}
+             onClick={()=> setDishLb("")}>
+          <img src={dishLb} alt="" style={{maxWidth:"100%", maxHeight:"100%", objectFit:"contain"}} />
+        </div>
+      ) : null}
       {placeLb >= 0 && placePhotos[placeLb] ? (
         <div style={{position:"fixed", inset:0, zIndex:90, background:"rgba(0,0,0,0.92)",
              display:"flex", alignItems:"center", justifyContent:"center", padding:16, paddingLeft:"calc(16px + env(safe-area-inset-left))", paddingRight:"calc(16px + env(safe-area-inset-right))"}}
@@ -44530,6 +44687,15 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
           bridge now sits after the first section (see below) and again at the
           end - both after they have had what they came for. */}
 
+      {canSave && mine && saveState !== "saved" ? (
+        <div className="card pub-mine" style={{padding:"10px 12px", margin:"0 0 12px", display:"flex", gap:10, alignItems:"center"}}>
+          <Icon name="check" size={16} color="var(--accent)" />
+          <div className="small" style={{flex:1, minWidth:0}}><strong>In your places.</strong> This is the menu your friend shared; yours stays as it is.</div>
+          {onOpenPlace ? (
+            <button type="button" className="btn sm" style={{flex:"none"}} onClick={()=> onOpenPlace(mine.id)}>Open yours</button>
+          ) : null}
+        </div>
+      ) : null}
       {canSave ? (
         <div style={{textAlign:"center", marginBottom:14}}>
           {saveState === "saved" ? (
@@ -44539,7 +44705,7 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
               <button className="btn ghost sm" disabled={saveState === "saving"} onClick={startSave}>
                 {saveState === "saving"
                   ? <span className="spin" />
-                  : <span className="row" style={{gap:5, justifyContent:"center"}}><Icon name="plus" size={14} />Save to my places</span>}
+                  : <span className="row" style={{gap:5, justifyContent:"center"}}><Icon name="plus" size={14} />{mine ? "Add this menu to yours" : "Save to my places"}</span>}
               </button>
               {saveState === "err" ? <div className="tiny" style={{color:"var(--danger)", marginTop:6}}>{saveMsg}</div> : null}
             </>
@@ -44653,6 +44819,12 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
                       {it.d ? <div className="idesc">{it.d}</div> : null}
                       <DietWords it={Object.assign({ name:it.n, description:it.d, tags:it.t }, dietFromShort(it))} />
                     </div>
+                    {dishPh[norm(it.n)] ? (
+                      <button type="button" className="pub-dish-ph" aria-label={"Photo of " + it.n}
+                        onClick={(e)=>{ e.stopPropagation(); setDishLb(dishPh[norm(it.n)]); }}>
+                        <img src={dishPh[norm(it.n)]} alt="" loading="lazy" onError={hideDeadPhoto} />
+                      </button>
+                    ) : null}
                   </div>
                 );
               }
@@ -44672,6 +44844,12 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
                     {it.d ? <div className="idesc">{it.d}</div> : null}
                     <DietWords it={Object.assign({ name:it.n, description:it.d, tags:it.t }, dietFromShort(it))} />
                   </div>
+                  {dishPh[norm(it.n)] ? (
+                    <button type="button" className="pub-dish-ph" aria-label={"Photo of " + it.n}
+                      onClick={(e)=>{ e.stopPropagation(); setDishLb(dishPh[norm(it.n)]); }}>
+                      <img src={dishPh[norm(it.n)]} alt="" loading="lazy" onError={hideDeadPhoto} />
+                    </button>
+                  ) : null}
                 </div>
                 {on && (
                   <input className="pub-note" type="text"
@@ -44700,7 +44878,7 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
       </div>
 
       {/* leave room so the fixed tray never covers the footer */}
-      {pickNames.length > 0 && <div style={{height: onSendPicks ? 104 : 78}} />}
+      {pickNames.length > 0 && <div style={{height: sendFn ? 104 : 78}} />}
 
       {pickNames.length > 0 && (
         <div className="pick-tray">
@@ -44708,14 +44886,14 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
             <div className="pick-tray-ct">{pickNames.length} pick{pickNames.length === 1 ? "" : "s"}</div>
             <div className="pick-tray-names">{pickNames.join(", ")}</div>
           </div>
-          {onSendPicks ? (
+          {sendFn ? (
             // From a friend, in the app: one tap sends them back as a reply.
             // Text stays, smaller, for the friend who rarely opens the app.
             <div style={{flex:"none", maxWidth:"52%", textAlign:"right"}}>
               <button className="btn primary sm" disabled={sending} onClick={sendPicksInApp}
                 style={{maxWidth:"100%", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>
                 {sending ? <span className="spin" />
-                  : sentApp ? "Sent \u2713" : "Send to " + (sendToName || "your friend")}
+                  : sentApp ? "Sent \u2713" : "Send to " + (sendName || "your friend")}
               </button>
               <div className="tiny" style={{marginTop:5}}>
                 <a href="#" style={{color:"var(--text-faint)"}}
@@ -47883,6 +48061,24 @@ async function fetchReplies(cfg){
   if (!res.ok) throw new Error("replies " + res.status);
   return res.json();   // { threads:[{thread, with_user_id, with, subject_*, unread, messages:[]}], unread }
 }
+// 1.660.0 (Chris by card 2026-12-18): picks from a TEXTED link go back in the app. The server looks for who
+// published the link among YOUR friends only and answers with a first name, never an id (server 0.197.0).
+async function linkFriend(cfg, slug){
+  const res = await fetch(apiBase(cfg) + "/api/shares/link-friend?slug=" + encodeURIComponent(slug || ""),
+                          { headers: await authHeaders(cfg) });
+  if (!res.ok) return null;
+  const d = await res.json().catch(()=> ({}));
+  return (d && d.friend) ? { name: String(d.name || "your friend") } : null;
+}
+async function linkReply(cfg, slug, body, title){
+  const res = await fetch(apiBase(cfg) + "/api/shares/link-reply", {
+    method:"POST", headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
+    body: JSON.stringify({ slug: slug, body: body, title: title || "" }),
+  });
+  const d = await res.json().catch(()=> ({}));
+  if (!res.ok) throw new Error((d && d.detail) || "Could not send that.");
+  return d;
+}
 async function sendReply(cfg, body){
   const res = await fetch(apiBase(cfg) + "/api/replies", {
     method:"POST", headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
@@ -48483,10 +48679,15 @@ function ShareSheet({cfg, restaurant, menuList, onClose, onShared, initialView, 
     return ()=> { alive = false; };
   }, [view]);
 
+  // 1.660.0: dish photos on the public link only when ticked (off by default: anyone with the link can see them).
+  const linkDishTiles = placeDishPhotos(visits, menuList, 8);
+  const [linkDishOn, setLinkDishOn] = useState({});
   async function shareLink(){
     setLinkErr(null);
     const loved = (lovedDishes || []).map(d => (d && d.name) || d).filter(Boolean);
-    await publishAndSharePlace(cfg, restaurant, menuList, setLinkBusy, setLinkErr, loved);
+    const chosen = linkDishTiles.filter(t => linkDishOn[t.path]);
+    const dp = chosen.length ? await signDishPhotos(cfg, chosen) : [];
+    await publishAndSharePlace(cfg, restaurant, menuList, setLinkBusy, setLinkErr, loved, dp);
   }
   async function shareCommunity(){
     const ms = myMenus.filter(isChecked);
@@ -48569,6 +48770,10 @@ function ShareSheet({cfg, restaurant, menuList, onClose, onShared, initialView, 
                 <Opt icon="link" title="Share a link"
                   sub="Recommend this place: the menu and the dishes you loved. They can save it or get the app." onClick={shareLink} busy={linkBusy} />
                 {linkErr ? <div className="tiny faint" style={{margin:"-4px 0 9px 52px"}}>{linkErr}</div> : null}
+                <DishPhotoTiles cfg={cfg} tiles={linkDishTiles} isOn={p => !!linkDishOn[p]}
+                  onToggle={p => setLinkDishOn(o => Object.assign({}, o, { [p]: !o[p] }))}
+                  title="Dish photos on the link"
+                  note="None go unless you tick them. Anyone with the link can see the ones you tick, beside the dish." />
               </>
             ) : null}
             {onShareCard ? (
@@ -48669,8 +48874,39 @@ function ShareSheet({cfg, restaurant, menuList, onClose, onShared, initialView, 
   );
 }
 
+/* 1.660.0 (Chris by card 2026-12-18, "Yes, both ways"): dish photos go beside the dish when you share a place. The
+   same tiles as the visit link's photos: each shows with its dish's name, and a tap puts it in or leaves it out.
+   Sent to a friend in the app they start ticked; on a public link they start OFF (anyone holding the link sees them). */
+function DishPhotoTiles({cfg, tiles, isOn, onToggle, title, note}){
+  if (!(tiles || []).length) return null;
+  const n = tiles.filter(t => isOn(t.path)).length;
+  return (
+    <div className="vs-link col-photos dish-photos">
+      <div className="vs-link-h"><span className="t">{title}</span>
+        <span className="c">{n === tiles.length ? (n + (n === 1 ? " photo" : " photos")) : (n + " of " + tiles.length)}</span></div>
+      <div className="vs-link-p">{note}</div>
+      <div className="vs-tiles">
+        {tiles.map(x => {
+          const on = isOn(x.path);
+          return (
+            <button type="button" key={x.path} className={"vs-tile" + (on ? "" : " off")} aria-pressed={on}
+              aria-label={(on ? "Leave out " : "Add ") + x.name} onClick={()=> onToggle(x.path)}>
+              <span className="vs-img"><PhotoImg cfg={cfg} path={x.path} alt="" /></span>
+              <span className={"vs-tick" + (on ? " on" : "")}>{on ? <Icon name="check" size={12} color="#fff" /> : null}</span>
+              <span className="vs-cap">{on ? x.name : <b>{x.name}</b>}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function ShareToConnectionButton({cfg, restaurant, menuList, wide, lovedDishes, visits}){
   const [open, setOpen]   = useState(false);
+  // 1.660.0: dish photos ride beside their dish, ticked; a tap leaves one out.
+  const dishTiles = placeDishPhotos(visits, menuList, 8);
+  const [dishOmit, setDishOmit] = useState({});
   // Photos from your visits here go with the place. 1.638.0 (#97.17): one box sent up to 6 photos the sender
   // never saw, and a photo of the check went with one. Now each shows, all ticked, and a tap leaves one out:
   // the collection sheet's way (1.636.0) and the visit link's (1.609.0). A scanned check is never offered
@@ -48713,8 +48949,9 @@ function ShareToConnectionButton({cfg, restaurant, menuList, wide, lovedDishes, 
         ? ((await signVisitPhotos(cfg, [restaurant.photo]))[0] || "") : "";
       const rest = await fillGoogleRating(cfg, restaurant);
       const me = await myShareIdentity(cfg);
+      const dishPhotos = await signDishPhotos(cfg, dishTiles.filter(t => !dishOmit[t.path]));
       const payload = buildPlaceSharePayload(rest, menuList, lovedNames,
-        { rating: myRating, photoUrls: photoUrls, heroUrl: heroUrl, by: me.u, byn: me.n });
+        { rating: myRating, photoUrls: photoUrls, heroUrl: heroUrl, by: me.u, byn: me.n, dishPhotos: dishPhotos });
       const r = await sendShare(cfg, ids, "place", restaurant.name, payload);
       setMsg("Sent to " + (r.sent || 0)); setMsgErr(false);
       setPick({});
@@ -48791,6 +49028,9 @@ function ShareToConnectionButton({cfg, restaurant, menuList, wide, lovedDishes, 
                 {!photoPaths.length ? <div className="vs-none"><Icon name="image" size={16} />No photos will be sent.</div> : null}
               </div>
             ) : null}
+            <DishPhotoTiles cfg={cfg} tiles={dishTiles} isOn={p => !dishOmit[p]}
+              onToggle={p => setDishOmit(o => Object.assign({}, o, { [p]: !o[p] }))}
+              title="Dish photos" note="They show beside each dish on the menu. Tap one to leave it out." />
             <SentBeforeNote sentBefore={sentBefore} what="place" />
             <PickAllRow conns={conns} pick={pick} setPick={setPick} sentBefore={sentBefore} />
             {conns === null ? (
@@ -49144,7 +49384,7 @@ function shareFromName(s, fallback){
 }
 // "Shared with you" inbox overlay: received places/lists; tap to view (reuses
 // the public viewers, which include "Save to my places"), or dismiss.
-function ShareInbox({config, onClose, onHome, onLogVisit, onKeepDoor, onOpenVisit, onCount, collectionIds}){
+function ShareInbox({config, onClose, onHome, onLogVisit, onKeepDoor, onOpenVisit, onCount, collectionIds, myPlaces, onOpenPlace}){
   const [reporting, setReporting] = useState(null);   // the share being reported
   const [shares, setShares] = useState(null);
   const [open, setOpen]     = useState(null);   // the share being viewed
@@ -49304,6 +49544,7 @@ function ShareInbox({config, onClose, onHome, onLogVisit, onKeepDoor, onOpenVisi
                   onLogVisit(Object.assign({}, seed, { people: people }));
                 } : null} />
             : <PublishedMenu data={open.payload} onSaved={clearOpened} replySlot={replyCard}
+                myPlaces={myPlaces} onOpenPlace={onOpenPlace}
                 senderId={open.from_user_id || ""} autoSave={autoAct}
                 sendToName={fromName}
                 onSendPicks={open.from_user_id ? (async (text)=>{

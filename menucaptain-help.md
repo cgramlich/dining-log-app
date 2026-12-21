@@ -62,7 +62,7 @@ The one you are on is highlighted.
   **log a visit** right away, to save the memory of the meal. Behind that first door sits one of your own visit
   photos: from a visit you loved, or a place you score highly. A photo of a plate that you took at the table
   never becomes it on its own. Tap the small picture button at its top right to
-  choose any of your photos instead, or **Choose for me** to let the app pick again; your choice follows your
+  choose any of your photos instead (the photos you added to dishes on your menus are there too), or **Choose for me** to let the app pick again; your choice follows your
   account to your other devices. The second door,
   **Looking for somewhere to eat?**, opens a find-a-place page: **Find a place by
   name** (search your own places or anywhere on Google) at the top (it's ready to
@@ -149,9 +149,11 @@ by when you added them, newest or oldest first, and takes over from Sort until
 you set it back to **Any**.
 Pick **All cities** or **All cuisines** to clear a filter.
 
-**Photos from your visits.** A place page shows the photos from your visits
-there, most recent visit first. Tap one to see it full screen: under it is the
-date of the visit it came from, and **Open this visit** takes you there.
+**Your photos.** A place page shows the photos from your visits
+there, most recent visit first, then the photos you added to dishes on your menus
+here, so a photo you add once shows in both places. Tap one to see it full screen:
+under a visit photo is the date of that visit and **Open this visit**; under a dish
+photo is the dish and **Open the menu**.
 
 -----
 
@@ -1091,7 +1093,9 @@ moment a friend shares something with you, joins your visit or replies, when any
 happens on a group order you are in, and when a menu you scanned is ready. Tapping one
 opens MenuCaptain right there. On iPhone they work in
 MenuCaptain opened from your Home Screen (in Safari, tap Share, then **Add to Home
-Screen**). The emails still come too, and say where each thing is waiting. The weekly
+Screen**). The emails still come too, and say where each thing is waiting. A button in one of
+our emails opens that screen in the MenuCaptain app when the app is on your phone, and in your
+browser when it is not. The weekly
 update email can be switched off, or back on, in Settings, **Email**. Emails about your
 account and from friends always arrive. Each new issue also shows on Home as **The latest
 issue is out**, with its date, and with notifications on you get one when it goes out; **Read it** opens it
@@ -1151,14 +1155,17 @@ It offers these ways to share:
 - **Send this place to a friend on MenuCaptain**: a recommendation, straight to a MenuCaptain
   friend's "Shared with you": the place, your star rating beside Google's, the
   dishes you loved, and its menu to browse. Photos from your
-  visits there go too unless you untick the box. It does not include what you
-  had on a particular night or who you were with.
+  visits there go too unless you untick the box. Your photos of dishes go too, and your
+  friend sees each one beside that dish on the menu. Tap a dish photo to leave it out.
+  It does not include what you had on a particular night or who you were with.
 - **Share your visit**: shown when you have been there. This is the one with
   the photos, your stars, what you had and who you were with, from your most
   recent visit. Share an earlier visit from History.
 - **Share a link**: a recommendation link anyone can open, app or not: the
   place, its menu to browse, and a few dishes you loved. Signed-in friends can
-  save the place to their own list in one tap.
+  save the place to their own list in one tap. **Dish photos on the link** shows your
+  photos of dishes here, and none go unless you tick them, because anyone with the
+  link can see them. The ones you tick show beside the dish.
 - **Share a photo card**: a picture of the place (photo, name, your rating,
   loved dishes) handed to your phone's share sheet. Just an image, so it works
   for anyone.
@@ -1195,6 +1202,13 @@ followed by their name. Your picks go straight back to them as a reply in the
 app, notes included, and show up under **Replies** for both of you. **or send by
 text** is still there underneath. A reply holds about 500 characters, so a very
 long list ends with "and 4 more".
+
+**When a friend texts you the link.** Open it while you are signed in. If the link
+came from a friend you have in the app, the button reads **Send to** with their name
+too, and your picks go to them in the app the same way. If you already have that
+place, the top of the page says **In your places**, with **Open yours** to go to your
+own copy. Their menu stays theirs, and yours stays as it is unless you tap **Add this
+menu to yours**.
 
 The shared page is only the menu. Your own private calorie estimates are never
 part of it. As with a published list, treat the link as public: anyone who has
