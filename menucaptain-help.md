@@ -1163,9 +1163,11 @@ It offers these ways to share:
   recent visit. Share an earlier visit from History.
 - **Share a link**: a recommendation link anyone can open, app or not: the
   place, its menu to browse, and a few dishes you loved. Signed-in friends can
-  save the place to their own list in one tap. **Dish photos on the link** shows your
-  photos of dishes here, and none go unless you tick them, because anyone with the
-  link can see them. The ones you tick show beside the dish.
+  save the place to their own list in one tap. When you have photos of dishes here,
+  tapping it first shows **Dish photos on the link**: none go unless you tick them,
+  because anyone with the link can see them. The ones you tick show beside the dish.
+  Then tap **Share the link**. A friend who has you in the app sees the link is from
+  you, and can send picks back to you.
 - **Share a photo card**: a picture of the place (photo, name, your rating,
   loved dishes) handed to your phone's share sheet. Just an image, so it works
   for anyone.
@@ -1185,6 +1187,8 @@ Open the menu and tap the **share** icon in the row next to re-scan and delete.
 has just one menu, and on a single-menu place there is also a quick **Share**
 button right beside **Manage**.) The app builds a small public page for the menu
 and hands the link to your share sheet, so you can text it like any other link.
+A friend who has you in the app sees the link is from you, and can send picks back
+to you in the app.
 
 Whoever you send it to opens the menu right in their browser, with no app, no
 account, no access to anything else of yours. They see the restaurant's menu:
