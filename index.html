@@ -2057,6 +2057,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .vote-mins:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
     /* 1.659.0 blind vote: the note that says names are hidden, quiet but not missable. */
     .vote-blind-note{ padding:8px 10px; border-radius:8px; background:rgba(var(--accent-rgb),0.08); }
+    .vote-same{ color:var(--accent); }
     /* 1.660.0: a friend's dish photo beside the dish on a shared place or menu. */
     .pub-dish-ph{ flex:none; width:56px; height:56px; border-radius:10px; overflow:hidden; padding:0; margin-left:10px;
       border:1px solid var(--line-soft); background:var(--card); cursor:zoom-in; align-self:center; }
@@ -2958,7 +2959,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.660.0";
+const APP_VERSION   = "1.660.1";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -5696,8 +5697,12 @@ closes. Each place becomes Mystery A, Mystery B and so on, with a short line abo
 it and a few of its dishes. The app writes a first draft from what you have (the
 kind of food, the price, the dishes you loved, and dishes from your saved menu);
 you check and change each one before you send it. If your words name the place,
-the app says so and will not start the vote until you take the name out. Only you
-see the names while it runs. When it closes, everyone sees which mystery was which.
+the app says so and will not start the vote until you take the name out. If two
+places read the same, the app says so too, so you can add a dish or a detail. Marks
+from the menu, such as the * beside a raw dish, are left off. Only you see the names
+while it runs. When it closes, everyone sees which mystery was which. **Leave voting
+open** at the bottom of your vote takes you back to the app; the vote keeps running
+until its time is up or you tap **Close voting now**.
 
 You can also start a vote from somewhere you're already looking. In **Near me**,
 open a place and tap **Put it to a vote**. After a spin on **Can't decide?**, tap
@@ -41776,7 +41781,7 @@ function voteBlindDraft(cand, restaurants, menus, visits){
   const teaser = [cuisine, price].filter(Boolean).join(", ");
   const dishes = [];
   const add = nm => {
-    const d = String(nm || "").trim();
+    const d = voteDishClean(nm);
     if (!d || dishes.length >= 4 || voteNamesPlace(d, cand.name)) return;
     if (dishes.some(x => x.toLowerCase() === d.toLowerCase())) return;
     dishes.push(d);
@@ -41792,8 +41797,21 @@ function voteBlindDraft(cand, restaurants, menus, visits){
   }));
   return { teaser: teaser, dishes: dishes.join(", ") };
 }
+// 1.660.1 (Chris's live vote, 2026-12-21): menus mark dishes with * (raw or undercooked), • or †, and the marks
+// came through as "Marinated Lobster*". A ballot is a description, not the menu, so they come off the ends.
+function voteDishClean(nm){
+  return String(nm || "").replace(/^[\s*\u2022\u00b7\u2020\u2021^~#+\-\u2013\u2014]+|[\s*\u2022\u00b7\u2020\u2021^~#+\-\u2013\u2014]+$/g, "").replace(/\s+/g, " ");
+}
 function voteDishList(text){
-  return String(text || "").split(/[,\n]+/).map(x => x.trim()).filter(Boolean).slice(0, 4);
+  return String(text || "").split(/[,\n]+/).map(voteDishClean).filter(Boolean).slice(0, 4);
+}
+// 1.660.1 (Media's note, seen again in Chris's live vote): two places with the same words read the same to voters.
+// The key is the line and dishes as voters see them; an empty line never counts as a match.
+function voteSameWords(chosen, words){
+  const key = c => { const w = words[c.id] || {}; return [String(w.teaser || "").trim().toLowerCase(), voteDishList(w.dishes).join(",").toLowerCase()].join("|"); };
+  const seen = {}, out = {};
+  chosen.forEach((c, i) => { const k = key(c); if (k === "|") return; if (k in seen) out[i] = seen[k]; else seen[k] = i; });
+  return out;   // index -> index of the earlier place it matches
 }
 
 function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onStarted, onOpenVote}){
@@ -41990,7 +42008,10 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
             </div>
             {blind && chosen.length ? (
               <div style={{marginTop:12}}>
-                {chosen.map((c, i) => {
+                <div className="tiny faint" style={{marginBottom:10}}>
+                  Up to four dishes for each place, with commas between them. Use dishes from their menu.
+                </div>
+                {(()=>{ const same = voteSameWords(chosen, words); return chosen.map((c, i) => {
                   const w = words[c.id] || { teaser:"", dishes:"" };
                   const named = voteNamesPlace([w.teaser, w.dishes].join(" "), c.name);
                   return (
@@ -42008,13 +42029,13 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
                         placeholder="A few dishes, e.g. brisket tacos, queso" />
                       {named ? (
                         <div className="tiny" style={{color:"var(--danger)", marginTop:4}}>This names the place. Take the name out to keep it blind.</div>
+                      ) : (i in same) ? (
+                        <div className="tiny vote-same" style={{marginTop:4}}>{voteLabel(same[i]) + " and " + voteLabel(i) +
+                          " read the same. Add a dish or a detail so people can tell them apart."}</div>
                       ) : null}
                     </div>
                   );
-                })}
-                <div className="tiny faint" style={{marginTop:10}}>
-                  Up to four dishes, with commas between them. Use dishes from their menu.
-                </div>
+                }); })()}
               </div>
             ) : null}
           </div>
@@ -42606,7 +42627,9 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
                 {closing ? <span className="spin" /> : (confirmClose ? "Close anyway" : "Close voting now")}
               </button>
             ) : null}
-            <button className="btn ghost" style={{width:"100%"}} onClick={onClose}>Done</button>
+            {/* 1.660.1 (Chris, by card): "Done" read like "close the vote". It only leaves the page, so the host
+                is told the vote stays open; everyone else goes Back. */}
+            <button className="btn ghost" style={{width:"100%"}} onClick={onClose}>{(!isShut && isHost) ? "Leave voting open" : "Back"}</button>
           </div>
         ) : null}
       </div>
