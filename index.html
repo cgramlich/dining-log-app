@@ -2058,6 +2058,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     /* 1.659.0 blind vote: the note that says names are hidden, quiet but not missable. */
     .vote-blind-note{ padding:8px 10px; border-radius:8px; background:rgba(var(--accent-rgb),0.08); }
     .vote-same{ color:var(--accent); }
+    .vote-roll-row{ display:flex; gap:10px; align-items:flex-start; padding:9px 0; border-top:1px solid var(--line-soft); }
     /* 1.660.0: a friend's dish photo beside the dish on a shared place or menu. */
     .pub-dish-ph{ flex:none; width:56px; height:56px; border-radius:10px; overflow:hidden; padding:0; margin-left:10px;
       border:1px solid var(--line-soft); background:var(--card); cursor:zoom-in; align-self:center; }
@@ -2959,7 +2960,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.660.1";
+const APP_VERSION   = "1.661.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -5701,7 +5702,7 @@ the app says so and will not start the vote until you take the name out. If two
 places read the same, the app says so too, so you can add a dish or a detail. Marks
 from the menu, such as the * beside a raw dish, are left off. Only you see the names
 while it runs. When it closes, everyone sees which mystery was which. **Leave voting
-open** at the bottom of your vote takes you back to the app; the vote keeps running
+open** at the bottom of your vote takes you back to the app. The vote keeps running
 until its time is up or you tap **Close voting now**.
 
 You can also start a vote from somewhere you're already looking. In **Near me**,
@@ -5736,6 +5737,15 @@ the winner or the tie, so you can open any of them again.
 the same place, you can enter everyone's postcodes and the app will suggest
 places that split the travel, rather than the ones nearest whoever happened to
 be organising.
+
+**One vote each.** A guest cannot send a second vote under a name that has already
+voted. If two people share a name, the second adds a last initial. Someone who votes
+from the link and then signs in on the same browser keeps one vote, not two. A shared
+link cannot prove who is holding it, so while voting is open you also see everyone who
+has voted, and a note beside any votes that may be the same person. Tap **Remove**
+to take a repeat off. You never see what a vote chose, and the person can vote again
+if you remove the wrong one. Check the list before voting closes, because votes cannot be
+removed after that.
 
 If somebody votes under a name you do not recognise, the app asks you once who
 it was and remembers the answer. It never guesses. Two people called Mark at
@@ -38923,6 +38933,17 @@ async function voteBallot(cfg, code, name, token, approved, base){
   if (!res.ok){ const e = new Error(data.detail || "Could not save your vote."); e.status = res.status; throw e; }
   return data;
 }
+/* 1.661.0 (server 0.198.0): the host takes one vote off while voting is open. `ref` comes from data.voter_rows and
+   only means something inside this vote; the app never holds another person's device id. */
+async function voteRemove(cfg, code, ref){
+  const res = await fetch(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + "/ballot/remove", {
+    method:"POST", headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
+    body: JSON.stringify({ ref: ref }),
+  });
+  const data = await res.json().catch(()=> ({}));
+  if (!res.ok) throw new Error(data.detail || "Could not remove that vote.");
+  return data;
+}
 /* #82 (1.627.0): the host breaks a tie by a fair draw on the server; every phone then shows the same winner. */
 async function voteTiebreak(cfg, code){
   const res = await fetch(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + "/tiebreak", {
@@ -41797,10 +41818,66 @@ function voteBlindDraft(cand, restaurants, menus, visits){
   }));
   return { teaser: teaser, dishes: dishes.join(", ") };
 }
+/* 1.661.0 (Chris, 2026-12-22: "certain people were allowed to vote more than once"): the host's list of who voted.
+   A shared link cannot prove who holds it, so the server flags votes that may be one person (the same first name, or
+   a phone the host saved under the other name) and the host decides. RULES: a flag is a question, never a verdict,
+   and nothing goes without two taps; what a vote chose is never shown here, so none can be removed for its picks.
+   Shown only while voting is open: after that the result is out, and the server refuses. */
+function VoteRoll({cfg, code, rows, onChanged}){
+  const [ask,setAsk]   = useState("");      // ref waiting for the second tap
+  const [busy,setBusy] = useState(false);
+  const [err,setErr]   = useState("");
+  const flagged = rows.some(r => (r.may_match || []).length);
+  async function remove(ref){
+    setBusy(true); setErr("");
+    try { await voteRemove(cfg, code, ref); setAsk(""); await onChanged(); }
+    catch(e){ setErr(e.message || "Could not remove that vote."); }
+    setBusy(false);
+  }
+  return (
+    <div className="card vote-roll" style={{marginTop:14, padding:"12px 14px"}}>
+      <div className="lbl" style={{marginBottom:4}}>{rows.length + (rows.length === 1 ? " vote so far" : " votes so far")}</div>
+      {flagged ? (
+        <div className="small" style={{marginBottom:6}}>Some of these may be the same person. If one is a repeat, remove it before voting closes.</div>
+      ) : null}
+      {rows.map(r => {
+        const nm = r.name || "No name";
+        return (
+          <div key={r.ref} className="vote-roll-row">
+            <div style={{flex:1, minWidth:0}}>
+              <div style={{fontWeight:600}}>{nm}{r.is_you ? <span className="tiny faint">{" (you)"}</span> : null}</div>
+              {r.known_as ? <div className="tiny faint">{"You saved this phone as " + r.known_as}</div> : null}
+              {(r.may_match || []).length
+                ? <div className="tiny vote-same">{"May be the same person as " + r.may_match.map(x => x || "No name").join(", ")}</div> : null}
+              {ask === r.ref ? (
+                <div style={{marginTop:8}}>
+                  <div className="small" style={{marginBottom:8}}>{"Remove " + nm + "'s vote? They can vote again if you remove the wrong one."}</div>
+                  <div className="row" style={{gap:9}}>
+                    <button className="btn ghost sm" disabled={busy} onClick={()=>{ setAsk(""); setErr(""); }}>Keep it</button>
+                    <button className="btn danger sm" disabled={busy} onClick={()=> remove(r.ref)}>
+                      {busy ? <span className="spin" /> : "Remove vote"}</button>
+                  </div>
+                  {err ? <div className="small" style={{color:"var(--danger)", marginTop:8}}>{err}</div> : null}
+                </div>
+              ) : null}
+            </div>
+            {(!r.is_you && ask !== r.ref) ? (
+              <button className="btn ghost sm" disabled={busy} aria-label={"Remove " + nm + "'s vote"}
+                onClick={()=>{ setErr(""); setAsk(r.ref); }}>Remove</button>
+            ) : null}
+          </div>
+        );
+      })}
+      <div className="tiny faint" style={{marginTop:8}}>Nobody sees the tally until it closes.</div>
+    </div>
+  );
+}
+
 // 1.660.1 (Chris's live vote, 2026-12-21): menus mark dishes with * (raw or undercooked), • or †, and the marks
 // came through as "Marinated Lobster*". A ballot is a description, not the menu, so they come off the ends.
+// 1.661.0 (Media): a # before a number stays, because "#7 Pho Tai" is how that dish is ordered.
 function voteDishClean(nm){
-  return String(nm || "").replace(/^[\s*\u2022\u00b7\u2020\u2021^~#+\-\u2013\u2014]+|[\s*\u2022\u00b7\u2020\u2021^~#+\-\u2013\u2014]+$/g, "").replace(/\s+/g, " ");
+  return String(nm || "").replace(/^(?:[\s*\u2022\u00b7\u2020\u2021^~+\-\u2013\u2014]|#(?!\s*\d))+|[\s*\u2022\u00b7\u2020\u2021^~#+\-\u2013\u2014]+$/g, "").replace(/\s+/g, " ");
 }
 function voteDishList(text){
   return String(text || "").split(/[,\n]+/).map(voteDishClean).filter(Boolean).slice(0, 4);
@@ -42298,12 +42375,14 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
   // #89 (1.627.0): the saved ballot's updated_at as this screen last synced it ("none" if no ballot yet; undefined
   // against a server too old to say). Sent with the next save so a ballot changed in another tab is not overwritten.
   const baseRef = useRef(undefined);
+  const hadVoteRef = useRef(false);     // 1.661.0: this screen has seen its own vote saved, so "gone" means removed
   const [drawing,setDrawing] = useState(false);
   const [confirmClose,setConfirmClose] = useState(false);
   // 1.628.1 (Media): news, not an error. A ballot changed on another screen is shown in ink, not danger red.
   const [notice,setNotice] = useState("");
 
   async function load(){
+    let gone = false;      // true when this load found the voter's own ballot removed
     try {
       // 1.626.1 (MC-SEC-007, server 0.181.0): the server now returns only YOUR ballot, so send this device's id
       // (a signed-in voter is found by account instead). Before, every phone got everyone's ballot.
@@ -42334,12 +42413,20 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
       const mine = d.mine || (d.ballots || []).find(b => b.guest_token === token);
       if (mine && !editingRef.current){ setApproved(mine.approved || []); setSent(true); }
       if (!editingRef.current && ("mine" in d)) baseRef.current = d.mine ? (d.mine.updated_at || undefined) : "none";
+      // 1.661.0: the host can take a vote off (server 0.198.0). Say so once, keep the ticks, and let them send again.
+      if (mine) hadVoteRef.current = true;
+      else if (("mine" in d) && hadVoteRef.current && d.status !== "closed"){
+        hadVoteRef.current = false; editingRef.current = false; baseRef.current = "none"; setSent(false);
+        setNotice("Your vote was taken off this ballot. If that was a mistake, send it again.");
+        gone = true;
+      }
       setErr("");
     } catch(e){
       const why = (e && e.message) || "unknown";
       logMsg("ERROR", "Vote load failed (" + code + "): " + why);
       setErr("Could not load the vote: " + why);
     }
+    return gone;
   }
   useEffect(()=>{ load(); }, [code]);
   // A countdown that is wrong is worse than none: re-tick every 30s, and
@@ -42377,8 +42464,9 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
       // #89: changed on another screen. Show what is saved now (load first: it clears the error line), then say why.
       // The button says Update my vote, so the line ends "update it" (Media), in the app's own words.
       if (e.status === 409){
-        editingRef.current = false; await load();
-        setNotice("Your vote was changed on another screen. Here it is now: check it, then update it.");
+        editingRef.current = false;
+        const gone = await load();
+        if (!gone) setNotice("Your vote was changed on another screen. Here it is now: check it, then update it.");
       } else setErr(e.message || "Could not save your vote.");
     }
     setBusy(false);
@@ -42507,6 +42595,9 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
         </div>
 
         {/* ---- who has voted (never what they chose, until it shuts) ---- */}
+        {/* 1.661.0: the host of an open vote gets the list with possible repeats; everyone else keeps the one line. */}
+        {(!isShut && isHost && (data.voter_rows || []).length)
+          ? <VoteRoll cfg={cfg} code={code} rows={data.voter_rows} onChanged={load} /> : (
         <div className="tiny faint" style={{marginTop:12}}>
           {data.voted === 0
             ? "Nobody has voted yet."
@@ -42516,6 +42607,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
                  : "") + ".")}
           {!isShut ? " Nobody sees the tally until it closes." : ""}
         </div>
+        )}
 
         {/* Host only - the backend sends guest_identity to nobody else. Sits
             under the voter list because that is where an unfamiliar name is

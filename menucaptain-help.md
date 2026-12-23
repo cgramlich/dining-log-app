@@ -1382,7 +1382,7 @@ the app says so and will not start the vote until you take the name out. If two
 places read the same, the app says so too, so you can add a dish or a detail. Marks
 from the menu, such as the * beside a raw dish, are left off. Only you see the names
 while it runs. When it closes, everyone sees which mystery was which. **Leave voting
-open** at the bottom of your vote takes you back to the app; the vote keeps running
+open** at the bottom of your vote takes you back to the app. The vote keeps running
 until its time is up or you tap **Close voting now**.
 
 You can also start a vote from somewhere you're already looking. In **Near me**,
@@ -1417,6 +1417,15 @@ the winner or the tie, so you can open any of them again.
 the same place, you can enter everyone's postcodes and the app will suggest
 places that split the travel, rather than the ones nearest whoever happened to
 be organising.
+
+**One vote each.** A guest cannot send a second vote under a name that has already
+voted. If two people share a name, the second adds a last initial. Someone who votes
+from the link and then signs in on the same browser keeps one vote, not two. A shared
+link cannot prove who is holding it, so while voting is open you also see everyone who
+has voted, and a note beside any votes that may be the same person. Tap **Remove**
+to take a repeat off. You never see what a vote chose, and the person can vote again
+if you remove the wrong one. Check the list before voting closes, because votes cannot be
+removed after that.
 
 If somebody votes under a name you do not recognise, the app asks you once who
 it was and remembers the answer. It never guesses. Two people called Mark at
