@@ -42375,7 +42375,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
   // #89 (1.627.0): the saved ballot's updated_at as this screen last synced it ("none" if no ballot yet; undefined
   // against a server too old to say). Sent with the next save so a ballot changed in another tab is not overwritten.
   const baseRef = useRef(undefined);
-  const hadVoteRef = useRef(false);     // 1.661.0: this screen has seen its own vote saved, so "gone" means removed
+  const hadVoteRef = useRef(false);     // 1.661.0: "guest" or "member" once this screen has seen its own vote, so "gone" means removed
   const [drawing,setDrawing] = useState(false);
   const [confirmClose,setConfirmClose] = useState(false);
   // 1.628.1 (Media): news, not an error. A ballot changed on another screen is shown in ink, not danger red.
@@ -42412,10 +42412,14 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
       // (before 1.626.1 that never matched, so a member's ticks vanished on reload). Older servers: `ballots`.
       const mine = d.mine || (d.ballots || []).find(b => b.guest_token === token);
       if (mine && !editingRef.current){ setApproved(mine.approved || []); setSent(true); }
-      if (!editingRef.current && ("mine" in d)) baseRef.current = d.mine ? (d.mine.updated_at || undefined) : "none";
+      // No ballot in the reply means "removed" only when the server could read the ballots, and read them for the same
+      // voter as before: a refresh that went out without the sign-in finds nothing too, and the vote still counts.
+      const who = d.signed_in ? "member" : "guest";
+      const unsure = !mine && ("mine" in d) && (!!d.diag || (hadVoteRef.current === "member" && who === "guest"));
+      if (!editingRef.current && ("mine" in d) && !unsure) baseRef.current = d.mine ? (d.mine.updated_at || undefined) : "none";
       // 1.661.0: the host can take a vote off (server 0.198.0). Say so once, keep the ticks, and let them send again.
-      if (mine) hadVoteRef.current = true;
-      else if (("mine" in d) && hadVoteRef.current && d.status !== "closed"){
+      if (mine) hadVoteRef.current = who;
+      else if (("mine" in d) && hadVoteRef.current && !unsure && d.status !== "closed"){
         hadVoteRef.current = false; editingRef.current = false; baseRef.current = "none"; setSent(false);
         setNotice("Your vote was taken off this ballot. If that was a mistake, send it again.");
         gone = true;
