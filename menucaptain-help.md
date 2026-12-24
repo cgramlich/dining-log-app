@@ -999,8 +999,8 @@ works for visits you share from now on, not for links you sent before this updat
 **What your friend sees.** A visit link opens without an account. The first photo is at the top, the menu is one line that
 opens with a tap, and the page says no account is needed.
 
-**What a visit link shows.** When you share a visit as a link, **On the link** shows every photo the link will
-show, right above the button that makes it; tap one to leave it out, and leave out any photo that shows the check.
+**Choosing the photos.** When you share a visit, **Photos to share** shows every photo your friends or the link will
+show. Tap one to leave it out of both, and leave out any photo that shows the check.
 If the visit has no photos, the place's photo
 stands in at the top, and you can leave that out too.
 

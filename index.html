@@ -5393,8 +5393,8 @@ works for visits you share from now on, not for links you sent before this updat
 **What your friend sees.** A visit link opens without an account. The first photo is at the top, the menu is one line that
 opens with a tap, and the page says no account is needed.
 
-**What a visit link shows.** When you share a visit as a link, **On the link** shows every photo the link will
-show, right above the button that makes it; tap one to leave it out, and leave out any photo that shows the check.
+**Choosing the photos.** When you share a visit, **Photos to share** shows every photo your friends or the link will
+show. Tap one to leave it out of both, and leave out any photo that shows the check.
 If the visit has no photos, the place's photo
 stands in at the top, and you can leave that out too.
 
@@ -7283,8 +7283,9 @@ async function signVisitPhotos(cfg, paths){
 }
 
 /* Photos added AFTER a visit was shared (1.663.0, Chris by card 2026-12-24: "Ask, then update").
-   visit.shared = { links:[slug], friends:[shared-visit id], sent:[photo], left:[photo] }: what already went out and
-   what you kept back. A photo in neither list is new since then, and is the only kind ever asked about, so one you
+   visit.shared = { links:[slug], friends:[shared-visit id], sent:[photo], left:[photo], on:{channel:[photo]} }: what
+   already went out, what you kept back, and which photos each link ("slug") or send ("f:id") carries, since a second
+   link does not change the first. A photo missing from a channel and not kept back and is the only kind ever asked about, so one you
    left out stays out. Nothing goes anywhere without the tap. Road not taken: sending later photos by themselves; a
    photo of the check or of a child would go out before anyone looked. Links shared before 1.663.0 have no record
    here and can't be updated. Friends' photos (photos/shared/) are theirs to send, so they are never asked about. */
@@ -7293,15 +7294,17 @@ function noteVisitShared(id, rec){
 }
 function mergeVisitShared(cur, rec){
   const c = cur || {}, r = rec || {}, u = (a, b) => Array.from(new Set((a || []).concat(b || []).filter(Boolean)));
-  const sent = u(c.sent, r.sent);
-  return { links: u(c.links, r.links).slice(-10), friends: u(c.friends, r.friends).slice(-10), sent: sent,
+  const sent = u(c.sent, r.sent), on = Object.assign({}, c.on);
+  Object.keys(r.on || {}).forEach(k => { on[k] = u(on[k], r.on[k]); });
+  return { on: on, links: u(c.links, r.links).slice(-10), friends: u(c.friends, r.friends).slice(-10), sent: sent,
            left: u(c.left, r.left).filter(p => (r.sent || []).indexOf(p) === -1 || (r.left || []).indexOf(p) !== -1) };
 }
+function laterChannels(sh){ return ((sh && sh.links) || []).concat(((sh && sh.friends) || []).map(x => "f:" + x)); }
 function laterPhotos(v){
   const sh = v && v.shared;
   if (!sh || !((sh.links || []).length || (sh.friends || []).length)) return [];
-  const known = new Set((sh.sent || []).concat(sh.left || []));
-  return (v.photos || []).filter(p => p && !known.has(p) && String(p).indexOf("photos/shared/") !== 0
+  const left = new Set(sh.left || []), on = laterChannels(sh).map(k => new Set((sh.on || {})[k] || []));
+  return (v.photos || []).filter(p => p && !left.has(p) && on.some(x => !x.has(p)) && String(p).indexOf("photos/shared/") !== 0
     && String(p).indexOf("photos/receipts/") !== 0);
 }
 async function sendLaterPhotos(cfg, visit, paths){
@@ -7337,7 +7340,8 @@ function LaterPhotos({cfg, visit, onDone}){
     setBusy(true); setErr("");
     try {
       const r = await sendLaterPhotos(cfg, visit, on);
-      noteVisitShared(visit.id, { sent: on, left: list.filter(p => omit[p]) });
+      const at = {}; laterChannels(sh).forEach(k => { at[k] = on; });
+      noteVisitShared(visit.id, { sent: on, left: list.filter(p => omit[p]), on: at });
       if (onDone) onDone(r.full ? "Added. A shared visit shows " + MAX_VISIT_PHOTOS + " photos at most, so some are left out."
         : on.length === 1 ? "Photo added to what you shared" : on.length + " photos added to what you shared");
     } catch(e){ setErr((e && e.message) || "Could not add the photos. Try again."); setBusy(false); }
@@ -7477,8 +7481,11 @@ async function shareVisit(cfg, visit, restaurant, menuList, setBusy, setErr, not
     // signed or sent; leaving out the place's photo sends no top picture (the page's type-led header shows).
     // Every share publishes a fresh page, so a changed choice always reaches the link you send now.
     const omitSet    = new Set((photoOpts && photoOpts.omit) || []);
-    const keptPhotos = (visit.photos || []).filter(Boolean).filter(pth => !omitSet.has(pth));
-    const photoUrls = await signVisitPhotos(cfg, keptPhotos);
+    const wantPhotos = (visit.photos || []).filter(Boolean).filter(pth => !omitSet.has(pth)).slice(0, MAX_VISIT_PHOTOS);
+    // 1.663.0: only what could really be signed counts as sent; one still uploading is offered later instead.
+    const signedMap = await signPhotoMap(cfg, wantPhotos), keptPhotos = wantPhotos.filter(p => signedMap[p]);
+    const photoUrls = keptPhotos.map(p => signedMap[p]);
+    noteVisitShared(visit.id, { left: Array.from(omitSet), sent: keptPhotos });   // first: the sync reads it, link or no link
     const heroUrl   = (photoOpts && photoOpts.omitHero) ? "" : await signVisitHero(cfg, visit, restaurant);
     const rest      = await fillGoogleRating(cfg, restaurant);
     const payload = buildVisitPayload(visit, rest, menuList, photoUrls, heroUrl, note, special);
@@ -7524,7 +7531,7 @@ async function shareVisit(cfg, visit, restaurant, menuList, setBusy, setErr, not
       if (short){
         url = short;
         const slug = (String(short).match(/\/v\/([0-9a-z]+)\/?$/) || [])[1];   // 1.663.0: so photos added later can follow
-        if (slug) noteVisitShared(visit.id, { links:[slug], sent: keptPhotos, left: Array.from(omitSet) });
+        if (slug) noteVisitShared(visit.id, { links:[slug], sent: keptPhotos, left: Array.from(omitSet), on: { [slug]: keptPhotos } });
       }
     } catch(e){
       logMsg("PUBLISH","publish-visit failed, using long ?visit= link: " + (e && e.message));
@@ -9342,7 +9349,29 @@ function mergeRecord(b, l, r, clashes){
     else { v = lv; if (clashes) clashes.push(k); }             // changed both ways: this tab's save wins
     if (v !== undefined) out[k] = v;
   });
-  return out;
+  return healDishLists(out, b, l, r);
+}
+/* A visit keeps your dishes and other people's in two lists (1.663.0), and the merge above settles each list alone. A
+   dish MOVED between them on one phone while the other phone changed anything else would land in both (counted twice)
+   or in neither (lost). RULE: a dish both sides still have, somewhere, is on the visit, in the place the side that
+   moved it chose. In both lists on purpose (you and a friend each had one) stays in both. */
+function healDishLists(out, b, l, r){
+  const T = v => (v && Array.isArray(v.table)) ? v.table : [], D = v => (v && Array.isArray(v.dishes)) ? v.dishes : [];
+  if (!T(out).length && !T(l).length && !T(r).length) return out;
+  const at = (list, k) => list.find(d => d && d.name && dishKeyOf(d) === k);
+  const place = (v, k) => (at(D(v), k) ? "d" : "") + (at(T(v), k) ? "t" : "");
+  const keys = new Set(D(l).concat(T(l), D(r), T(r)).filter(d => d && d.name).map(dishKeyOf));
+  let ds = D(out).slice(), ts = T(out).slice(), did = false;
+  keys.forEach(k => {
+    const pl = place(l, k), pr = place(r, k), po = place(out, k);
+    if (!pl || !pr) return;                                      // taken off on one side
+    const from = pl !== place(b, k) ? l : r, p = place(from, k);
+    if (po === p) return;
+    ds = ds.filter(d => !(d && dishKeyOf(d) === k)); ts = ts.filter(d => !(d && dishKeyOf(d) === k)); did = true;
+    if (p.indexOf("d") >= 0) ds.push(at(D(out), k) || at(D(from), k));
+    if (p.indexOf("t") >= 0) ts.push(at(T(out), k) || at(T(from), k));
+  });
+  return did ? Object.assign({}, out, { dishes: ds, table: ts }) : out;
 }
 function mergeById(base, local, remote){
   const idx = arr => { const m = new Map(); (arr || []).forEach(x => { if (x && x.id != null) m.set(x.id, x); }); return m; };
@@ -11211,6 +11240,11 @@ function joinVisitDishes(v){
     if (!d || !d.name) return;
     const i = out.findIndex(x => dishKeyOf(x) === dishKeyOf(d));
     if (i < 0){ out.push(d); return; }
+    // What only the other copy knows (the check's price, a photo) comes along; what yours says stays.
+    const fill = {};
+    Object.keys(d).forEach(k => { const mine = out[i][k];
+      if (["name", "who", "also", "ours"].indexOf(k) < 0 && (mine == null || mine === "" || (Array.isArray(mine) && !mine.length))) fill[k] = d[k]; });
+    out[i] = Object.assign({}, out[i], fill);
     if (out[i].ours) return;
     const also = dishPeople(out[i]).concat(dishPeople(d)).filter((n, k, a) => a.indexOf(n) === k);
     if (also.length) out[i] = Object.assign({}, out[i], { also: also });
@@ -12982,7 +13016,7 @@ function wineBookWithVisit(book, visit, menusForRest, restaurant){
   const wines = ((book && book.wines) || []).slice();
   const dayGap = (a, b) => Math.abs((Date.parse(a || "") || 0) - (Date.parse(b || "") || 0)) / 86400000;
   let changed = false;
-  (visit.dishes || []).filter(d => dishIsWine(d, menusForRest)).forEach(d => {
+  tasteDishes(visit).filter(d => dishIsWine(d, menusForRest)).forEach(d => {
     const k = foldText(String(d.name).trim());
     if (wines.some(w => w.visit_id === visit.id && foldText(w.name) === k)) return;
     const i = wines.findIndex(w => !w.visit_id && w.restaurant_id === visit.restaurant_id &&
@@ -19469,7 +19503,7 @@ function App({openShare}){
             const v = visits.find(x => x && x.restaurant_id === rid && x.date === tonightDay());
             if (!v || !k) return;
             const dishes = (v.dishes || []).filter(d => !(d && groupNorm(d.name) === k));
-            const empty = !dishes.length && v.rating == null && !String(v.notes || "").trim() && !(v.photos || []).filter(Boolean).length;
+            const empty = !dishes.length && !(v.table || []).length && !(v.companions || []).length && v.rating == null && !String(v.notes || "").trim() && !(v.photos || []).filter(Boolean).length;
             const next = empty ? visits.filter(x => x.id !== v.id)
               : visits.map(x => x.id === v.id ? Object.assign({}, x, { dishes }) : x);
             commit({ visits: next }, ["visits"]);
@@ -25594,7 +25628,7 @@ function MenuDetail({onScanCheck, onTonightPeople, restaurant, menu, visits, all
     // A dish with a photo, a note or a verdict asks first (the row opens "Not ordered after all"); a bare one just goes
     // back to the ones you're thinking about.
     const k = offMenuKey(d.name);
-    if (d.photo || String(d.note || "").trim() || d.verdict){ setTUndo(u => u === k ? "" : k); return; }
+    if (d.photo || (d.photos || []).length || String(d.note || "").trim() || d.verdict || d.price || d.ours || (d.also || []).length){ setTUndo(u => u === k ? "" : k); return; }
     tBackToMaybe(d.name);
   }
   function tBackToMaybe(name){
@@ -34220,7 +34254,7 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
     const out = {};
     visitAllDishes(existing).forEach(d => {
       const list = (d && Array.isArray(d.photos) ? d.photos : []).filter(Boolean);
-      if (d && d.name && list.length){
+      if (d && d.name && list.length && !out[d.name.trim().toLowerCase()]){   // yours come first in visitAllDishes
         out[d.name.trim().toLowerCase()] = list.map(pth => ({ kind:"existing", path:pth }));
       }
     });
@@ -34443,12 +34477,16 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
     setDishes(ds => ds.map(d => {
       if (mode === "shared") return dishWithWho(d, "ours");
       const y = Object.assign({}, d), was = ate === "shared" ? back[dishKeyOf(d)] : null;
+      // Shared, and nobody ever said otherwise (a check just read, a visit opened again): it stays Shared until a name
+      // is tapped. It must never turn into nineteen dishes that were all yours.
+      if (ate === "shared" && !was) return y;
       if (ate === "shared"){ delete y.ours; delete y.who; delete y.also; }
       if (was){ if (was.ours) y.ours = true; if (was.who) y.who = was.who; if (was.also) y.also = was.also; }
       return y;
     }));
     setAteState(mode);
   }
+  const live = useRef({});          // the form as it is NOW, for a check that finishes reading after more was typed
   function tapWho(name, tap){ setDishes(ds => ds.map(d => d.name === name ? dishWithWho(d, tap) : d)); }
   // Everyone who can have a dish: the people on the visit, and anyone a dish already names (taken off the visit since).
   const whoNames = (function(){
@@ -34459,8 +34497,14 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
     dishes.forEach(d => dishPeople(d).forEach(n => put(n)));
     return out;
   })();
+  live.current = { dishes: dishes, whoNames: whoNames, ate: ate, date: date };
+  // "The table" needs a table: with the last person taken off the visit, those dishes are simply yours again.
+  useEffect(()=>{
+    if (!whoNames.length && dishes.some(d => d && d.who === TABLE_WHO))
+      setDishes(ds => ds.map(d => { if (!d || d.who !== TABLE_WHO) return d; const y = Object.assign({}, d); delete y.who; delete y.also; return y; }));
+  }, [whoNames.length, dishes]);
   const ateSub = ate === "shared" ? "Every dish belongs to the whole table."
-    : ate === "own" ? (ateSeeded.current ? "Filled in from your group order. Tap a name to change it." : "Each dish starts as yours. Tap a name to change it.")
+    : ate === "own" ? (ateSeeded.current ? "Filled in from your group order. Tap a name to change it." : dishes.some(d => d && d.ours) ? "Tap who had each dish. Any you leave stay shared." : "Each dish starts as yours. Tap a name to change it.")
     : "Skip this and every dish counts as yours.";
   const [dishInput,setDishInput] = useState("");
   // Collections chosen on this form: {collectionId: true|false}, only the ones
@@ -34547,12 +34591,13 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
      late never means starting over (his question). Nothing changes until the button at the foot is tapped. */
   const [ck, setCk] = useState(null);   // { ate, date, useDate, again } while the page is open
   function dishOnVisit(nm){
-    const k = dishKeyOf(nm);
+    const k = dishKeyOf(nm), dishes = live.current.dishes;
     // "Berry Bliss" on the menu is listed as "Berry Bliss (Waffles)" when two sections have it.
     return k ? (dishes.find(d => dishKeyOf(d) === k) || dishes.find(d => dishKeyOf(d).indexOf(k + " (") === 0) || null) : null;
   }
   function openCheck(items, date, again){
-    const seen = {};
+    // From the live form, not from when the scan began: a name or a dish added while the check was being read counts.
+    const { dishes, whoNames, ate } = live.current, seen = {};
     const rows = (items || []).map(it => {
       const ex = dishOnVisit(it.useName), q = Math.max(1, parseInt(it.qty, 10) || 1);
       if (ex) seen[dishKeyOf(ex)] = 1;
@@ -34575,7 +34620,7 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
     // yours, so it starts there. With nobody on the visit there is no question.
     setCk({ ate: whoNames.length ? (ate || "shared") : "", date: (date && date !== formDate()) ? date : "", useDate:false, again: !!again });
   }
-  function formDate(){ return date || ""; }
+  function formDate(){ return live.current.date || ""; }
   // Who a row belongs to, given the answer on the page. Lines nobody has been named for are the table's, never yours.
   function rowWho(r, mode){
     if (mode === "shared") return { ours:true };
@@ -34649,15 +34694,22 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
     setReceiptBusy(false);
   }
 
+  // Unticking a line under "Already on your visit" leaves out what the CHECK says. The dish itself goes only when it came
+  // from the check and you never added anything to it; one you marked, rated or photographed always stays.
+  function ckKeeps(r){
+    if (r.kind !== "line" || !r.had) return false;
+    const d = dishes.find(x => dishKeyOf(x) === dishKeyOf(r.had));
+    return !!(d && (!d.fromCheck || d.photo || d.note || d.verdict || dishPicsFor(d.name).length));
+  }
   function confirmReceiptDishes(){
     const rows = receiptReview || [], mode = ck ? ck.ate : ate;
-    const next = dishes.slice();
+    const next = dishes.slice(), done = {};     // done: what this check already put on a dish, for two lines of one dish
     rows.forEach(r => {
       const nm = String(r.useName || "").trim();
       if (!nm) return;
       let i = r.had ? next.findIndex(d => dishKeyOf(d) === dishKeyOf(r.had)) : -1;
       if (i < 0) i = next.findIndex(d => dishKeyOf(d) === dishKeyOf(nm));
-      if (!r.on){ if (i >= 0 && r.had) next.splice(i, 1); return; }
+      if (!r.on){ if (i >= 0 && r.had && !ckKeeps(r)) next.splice(i, 1); return; }
       const w = rowWho(r, mode), q = Math.max(1, parseInt(r.qty, 10) || 1);
       const cur = i >= 0 ? Object.assign({}, next[i]) : { name:nm, note:"", verdict:null, fromCheck:true };
       if (i < 0){ const sec = sectionForDish(nm); if (sec) cur.sec = sec; }
@@ -34666,14 +34718,20 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
       if (r.kind !== "extra"){
         // More than you had it: the line is kept whole. Yours alone: only how many, or how much of it, was yours.
         const whole = !!(w.ours || w.who || w.also);
-        const n = whole ? q : Math.max(1, Math.min(q, parseInt(r.count, 10) || q));
-        const pct = (!whole && q === 1 && typeof r.sharePct === "number" && r.sharePct > 0 && r.sharePct < 100) ? r.sharePct : null;
-        const price = r.price == null ? null
+        let n = whole ? q : Math.max(1, Math.min(q, parseInt(r.count, 10) || q));
+        let pct = (!whole && q === 1 && typeof r.sharePct === "number" && r.sharePct > 0 && r.sharePct < 100) ? r.sharePct : null;
+        let price = r.price == null ? null
           : Math.round(Number(r.price) * (pct != null ? pct / 100 : n / q) * 100) / 100;
-        // A price you typed yourself stays; one from this check is brought up to date.
-        if (price != null && (cur.fromCheck || parsePrice(cur.price) == null)) cur.price = price;
-        if (pct != null) cur.share = { pct: pct }; else if (cur.fromCheck) delete cur.share;
-        if (pct == null && n > 1) cur.qty = n; else if (cur.fromCheck) delete cur.qty;
+        const dk = dishKeyOf(cur), before = done[dk];
+        if (before){ n += before.n; pct = null; price = price == null ? before.price : Math.round((price + (before.price || 0)) * 100) / 100; }
+        // A price you typed yourself stays, and then so do its share and quantity: the three only mean something together.
+        // One that came from a check (ckPrice) is brought up to date.
+        if (before || cur.fromCheck || cur.ckPrice || parsePrice(cur.price) == null){
+          if (price != null){ cur.price = price; if (!cur.fromCheck) cur.ckPrice = true; }
+          if (pct != null) cur.share = { pct: pct }; else delete cur.share;
+          if (pct == null && n > 1) cur.qty = n; else delete cur.qty;
+          done[dk] = { n: n, price: price };
+        }
       }
       if (i >= 0) next[i] = cur; else next.push(cur);
     });
@@ -35456,6 +35514,7 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
       const unsure = r.kind === "line" && !r.had && !r.menu_match && (r.maybe || []).length > 0;
       const printed = dishKeyOf(r.name) !== dishKeyOf(r.useName) ? "On the check: " + (q > 1 ? q + " " : "") + r.name : (q > 1 ? q + " on the check" : "");
       const sub = r.kind === "extra" ? (r.on ? "Stays on your visit. Untick to take it off" : "Comes off your visit")
+        : r.had && !r.on ? (ckKeeps(r) ? "Stays on your visit as you marked it" : "Comes off your visit")
         : unsure && !r.picked ? "Not sure about this one. Is it on the menu?"
         : printed || (!r.had && !r.menu_match && menuNames.length ? "Not on the saved menu. Added as printed" : "");
       const toggle = ()=> setRow(r.rid, { on: !r.on });
@@ -35563,7 +35622,7 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
               {fresh.length ? <div className="ck-h">New from the check</div> : null}
             </>) : null}
             {lines.length > 1 ? (
-              <button type="button" className="ck-all" onClick={()=> setReceiptReview(rr => rr.map(r => r.kind === "line" ? Object.assign({}, r, { on: !allOn }) : r))}>
+              <button type="button" className="ck-all" onClick={()=> setReceiptReview(rr => rr.map(r => r.kind === "line" && !r.had ? Object.assign({}, r, { on: !allOn }) : r))}>
                 {allOn ? "Clear all" : "Select all"}</button>
             ) : null}
             {fresh.map(row)}
@@ -49702,7 +49761,8 @@ function VisitShareSheet({cfg, visit, restaurant, menuList, onClose, onLinkShare
     // 1.650.0: clips appear ticked like photos, and a tap leaves one out (Media's SPEC 7).
     .concat(((visit && visit.videos) || []).filter(c => c && c.path)
       .map((c, k) => ({ path:c.path, poster:c.poster || "", clip:true, label:"Video " + (k + 1) })));
-  const [omit, setOmit] = useState({});
+  // What you kept back before starts left out (1.663.0).
+  const [omit, setOmit] = useState(()=> { const o = {}; ((visit && visit.shared && visit.shared.left) || []).forEach(p => { o[p] = true; }); return o; });
   const onCount = tiles.filter(x => !omit[x.path]).length;
   const countPart = (list, one, many) => {
     if (!list.length) return "";
@@ -49744,17 +49804,17 @@ function VisitShareSheet({cfg, visit, restaurant, menuList, onClose, onLinkShare
         <div style={{marginBottom:9}}>
           <SendVisitToConnection cfg={cfg} visit={visit} restaurant={restaurant}
             menuList={menuList} label="Send to a friend on MenuCaptain" onLinkShared={onLinkShared} note={note}
-            special={withSpecial} />
+            special={withSpecial} photoOpts={photoOpts} />
           {/* 1.658.1 (Chris, by card ""on MenuCaptain"", via Media): "Send to a friend" did not say the friend is one
               you've added in the app, beside "Share a link with anyone", which plainly is anyone. */}
           <div className="tiny faint" style={{marginTop:8}}>For friends you&rsquo;ve added in the app. It lands in their Shared with you.</div>
         </div>
         <div className="vs-link">
-          <div className="vs-link-h"><span className="t">On the link</span><span className="c">{countText}</span></div>
+          <div className="vs-link-h"><span className="t">Photos to share</span><span className="c">{countText}</span></div>
           {tiles.length ? (
             <>
               <div className="vs-link-p">
-                Anyone with the link can see these photos. Tap one to leave it out, and leave out any photo that shows the check.
+                Friends you send it to, and anyone with the link, can see these photos. Tap one to leave it out, and leave out any photo that shows the check.
                 {placePhoto ? " The place's photo shows at the top because this visit has none of its own." : ""}
               </div>
               <div className="vs-tiles">
@@ -50247,7 +50307,7 @@ function ShareToConnectionButton({cfg, restaurant, menuList, wide, lovedDishes, 
 // Send a VISIT straight to accepted connections (in-app, not a public link).
 // Signs the meal photos, builds the same shareable visit blob, and drops it in
 // each connection's "Shared with you" inbox (kind "visit").
-function SendVisitToConnection({cfg, visit, restaurant, menuList, label, onLinkShared, note, special}){
+function SendVisitToConnection({cfg, visit, restaurant, menuList, label, onLinkShared, note, special, photoOpts}){
   const [open, setOpen]   = useState(false);
   const [conns, setConns] = useState(null);
   const [pick, setPick]   = useState({});
@@ -50267,11 +50327,16 @@ function SendVisitToConnection({cfg, visit, restaurant, menuList, label, onLinkS
     if (!ids.length) return;
     setBusy(true); setMsg("");
     try {
-      const photoUrls = await signVisitPhotos(cfg, (visit.photos || []).filter(Boolean));
-      const heroUrl   = await signVisitHero(cfg, visit, restaurant);
+      // 1.663.0: a photo left out on the sheet is left out here too. It used to go to friends whatever was ticked.
+      const omitSet    = new Set((photoOpts && photoOpts.omit) || []);
+      const wantPhotos = (visit.photos || []).filter(Boolean).filter(p => !omitSet.has(p)).slice(0, MAX_VISIT_PHOTOS);
+      const signedMap  = await signPhotoMap(cfg, wantPhotos), keptPhotos = wantPhotos.filter(p => signedMap[p]);
+      const photoUrls  = keptPhotos.map(p => signedMap[p]);
+      noteVisitShared(visit.id, { left: Array.from(omitSet), sent: keptPhotos });
+      const heroUrl   = (photoOpts && photoOpts.omitHero) ? "" : await signVisitHero(cfg, visit, restaurant);
       const rest      = await fillGoogleRating(cfg, restaurant);
       const payload = buildVisitPayload(visit, rest, menuList || [], photoUrls, heroUrl, note, special);
-      const vd = await signVisitClips(cfg, visit, null);       // 1.650.0
+      const vd = await signVisitClips(cfg, visit, omitSet);    // 1.650.0
       if (vd.length) payload.vd = vd;
       // Open (or reuse) the shared record, so anyone who was actually there can
       // JOIN this visit instead of starting a disconnected one of their own.
@@ -50284,7 +50349,7 @@ function SendVisitToConnection({cfg, visit, restaurant, menuList, label, onLinkS
             address: (restaurant && restaurant.address) || "",
             city: (restaurant && restaurant.location) || "",
             visit_date: (visit && visit.date) || "",
-            photos: ((visit && visit.photos) || []).filter(Boolean),
+            photos: keptPhotos,
             visit_id: (visit && visit.id) || "",
           });
           svId = (made && made.id) || "";
@@ -50296,7 +50361,7 @@ function SendVisitToConnection({cfg, visit, restaurant, menuList, label, onLinkS
       if (me.u) payload.by = me.u;
       if (me.n) payload.byn = me.n;
       const r = await sendShare(cfg, ids, "visit", place, payload);
-      if (svId) noteVisitShared(visit.id, { friends:[svId], sent:(visit.photos || []).filter(Boolean) });   // 1.663.0
+      if (svId) noteVisitShared(visit.id, { friends:[svId], sent: keptPhotos, on: { ["f:" + svId]: keptPhotos } });   // 1.663.0
       setMsg("Sent to " + (r.sent || 0)); setMsgErr(false);
       setPick({});
       setTimeout(()=> setOpen(false), 800);
