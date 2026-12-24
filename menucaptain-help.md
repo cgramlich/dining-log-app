@@ -1248,10 +1248,13 @@ order closes.
 You can start a group order three ways: from the **restaurant page** (tap
 **Group order**), from the **+** button (**Start a group order**), or from any
 open menu (tap **Start a group order** at the foot of **Help me order**). If the place has more than one menu,
-you pick which menus to include (all of them by default), so your group can
-order across several at once (say pasta and pizza in one list); a place with a
-single menu jumps straight in. Started with one menu and want another? Open the order and tap **Add or change
-menus**, tick the extra menu and tap **Save menus**. Everyone's link shows it, and orders already in stay as they are.
+you tick the ones to include first; a place with a single menu jumps straight in.
+
+**Switch menus while you order.** With more than one menu in the order, everyone sees a tab for each at the top
+(say **Main menu**, **Pizza** and **Desserts**). Tap a tab to change menus. What you picked on the others stays in your
+order, and **Find a dish** searches all of them. Want another menu later? As host, tap **Add or change menus**, on the
+order or while you're picking, tick it and tap **Save menus**. Orders already in stay as they are. A friend who already
+has the link open sees the new menu the next time they come back to it.
 
 **No menu? Order free-form.** A group order doesn't need a menu. When you start
 one, choose **Just a quick order** to name the place, or on the "Which menus?"
@@ -1277,7 +1280,7 @@ it first asks **Is this you, Taylor?**, and **No, add my own** starts a separate
 tap **Order for them** beside their name on your screen.
 
 **Pictures and what you had before.** Dishes on the link show the restaurant's photo or a food drawing when there
-is one (a drawing is marked **Drawing**); for the rest, **See what this looks like** shows similar dishes from the web. At the top, **Loved · Last
+is one (a drawing is marked **Drawing**). Tap a picture to see the dish large, with **Add to my order** right there. For the rest, **See what this looks like** shows similar dishes from the web. At the top, **Loved · Last
 time · Not again** shows what that person had here before: from their own log if they're signed in to MenuCaptain,
 otherwise from what that phone ordered through earlier links; a dish had more than once says how often and when last.
 Once you mark the order placed, guests without the app see **After your meal: how was it?** and can tap **Loved** or
