@@ -1124,9 +1124,12 @@ in the app.
 
 **The new icon on your Home Screen.** MenuCaptain has a new gold logo: a plate with a
 ship's wheel, between a fork and a knife. If you added MenuCaptain to your Home Screen
-from Safari, the old icon stays until you remove it and add it again. Your places and
-visits are safe in your account. Sign in again if it asks. An app from TestFlight or
-Google Play gets the new icon with its next update.
+from Safari, the old icon stays until you remove it and add it again. Before you remove
+it, open MenuCaptain with a good signal and let anything that is waiting finish. Finish
+or save a visit you have started. Then remove the icon, add it again and sign in. Your
+saved places and visits are in your account. Turn notifications on again in Settings,
+**Notifications**. An app from TestFlight or Google Play gets the new icon with its next
+update.
 
 **Who was with you?** When logging a visit, tag the people at the table. As you type, the people you eat with
 most come first, so your regulars are a tap away. A split and a group order list them the same way.
