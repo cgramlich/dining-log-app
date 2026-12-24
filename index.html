@@ -3034,7 +3034,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.663.0";
+const APP_VERSION   = "1.663.1";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -5967,8 +5967,9 @@ or **Either**. It picks two or three wines from that list, each with the reason.
 When you pick **With my food** and name two or more dishes (the ones you marked, or typed with a
 comma between, up to six), it pairs a wine with each dish instead, or names one bottle that goes
 with them all, to share at the table. With **Glass**, it pairs a glass with each dish and leaves out the bottle.
-It only picks wines on the list, and shows the list's own price. Each ask uses one
-AI request; **Try another way** asks again a different way. **Help me
+It only picks wines on the list, and shows the list's own price. A wine the menu sells only by the bottle
+is never offered by the glass, and the other way round. Where a menu doesn't say how a wine is sold, ask
+your server. Each ask uses one AI request; **Try another way** asks again a different way. **Help me
 order** reads your wine profile too when you ask it about wine.
 
 **How was it?** Tap **I'm having this** on a pick and the app keeps it for you.
@@ -12977,6 +12978,51 @@ function wineListFromMenus(menus){
   const glass = w => /glass|btg|coravin/.test(foldText(w.section)) ? 0 : 1;
   return out.map((w, i) => ({ w, i })).sort((a, b) => glass(a.w) - glass(b.w) || a.i - b.i).map(x => x.w);
 }
+/* HOW THE MENU SELLS A WINE (1.663.1, audit MC-TECH-016): {glass, bottle}, each true, false or null (the menu doesn't
+   say). RULE: only what the menu prints decides, never the model. Real lists mostly do NOT have a By the Glass section:
+   they print "Red Wine ... $16/$64", "Btl $110", "$- | $125", "6oz 16 / 9oz 23 / bottle 64", so the price is read first
+   and the section second. Road not taken: section names alone, which calls every "$16/$64" a bottle and drops it.
+   Two prices far apart are a glass and a bottle; two close together ($14 / $21) are two pours. A lone price in a section
+   whose other wines show both is a bottle when it costs at least their cheapest bottle, a glass when it costs no more
+   than their dearest glass, and otherwise unknown. */
+const WINE_GLASS_WORD  = /(^|[^a-z])(glass|glasses|gls?|goblet|calice|copas?|verre)([^a-z]|$)|\d ?oz([^a-z]|$)|(^|\D)1(25|50|75) ?ml/;
+const WINE_BOTTLE_WORD = /(^|[^a-z])(bottles?|btls?|bot|bottiglia|botellas?|bouteille|half|magnum)([^a-z]|$)|(^|\D)(375|500|750) ?ml/;
+const WINE_GLASS_SEC   = /glass|btg|coravin|(^|[^a-z])copas?([^a-z]|$)|calice|\d ?oz([^a-z]|$)|by the ounce/;
+const WINE_BOTTLE_SEC  = /bottle|(^|[^a-z])btls?([^a-z]|$)|botella|bottiglia|magnum|large format/;
+function winePriceParts(price){
+  return foldText(String(price || "")).split(/[\/|]/).map(x => {
+    const m = x.match(/\d[\d.,]*/); if (!m) return null;
+    const t = m[0].replace(/[.,]+$/, "");
+    return parseFloat(/,\d{3}(\D|$)/.test(t) ? t.replace(/,/g, "") : t.replace(",", ".")) || null;
+  });
+}
+// A glass price and a bottle price side by side, no words: [glass, bottle], or null.
+function winePricePair(price){
+  const p = winePriceParts(price).filter(Boolean);
+  if (p.length < 2) return null;
+  const lo = Math.min(...p), hi = Math.max(...p);
+  return hi / lo >= 2.2 ? [lo, hi] : null;
+}
+function wineServes(w, list){
+  const price = foldText(String((w && w.price) || "")), sec = foldText(String((w && w.section) || "")),
+        nm = foldText(String((w && w.name) || ""));
+  const g = WINE_GLASS_WORD.test(price), b = WINE_BOTTLE_WORD.test(price);
+  if (g || b) return { glass: g, bottle: b };
+  if (winePricePair(price)) return { glass: true, bottle: true };
+  const parts = winePriceParts(price);
+  if (parts.length === 2 && !parts[0] !== !parts[1]) return parts[0] ? { glass: true, bottle: false } : { glass: false, bottle: true };
+  const sg = WINE_GLASS_SEC.test(sec) || /by the glass/.test(nm), sb = WINE_BOTTLE_SEC.test(sec) || /by the bottle/.test(nm);
+  if (sg !== sb) return { glass: sg, bottle: sb };
+  const one = parts.length === 1 ? parts[0] : null;
+  if (one){
+    const pairs = (list || []).filter(x => x.section === w.section).map(x => WINE_GLASS_WORD.test(foldText(x.price || "")) ? null : winePricePair(x.price)).filter(Boolean);
+    if (pairs.length){
+      const asBottle = one >= Math.min(...pairs.map(p => p[1])), asGlass = one <= Math.max(...pairs.map(p => p[0]));
+      if (asBottle !== asGlass) return { glass: asGlass, bottle: asBottle };
+    }
+  }
+  return { glass: null, bottle: null };
+}
 // Is this logged dish a wine? Found on the place's menus first (so a wine
 // list's "France" section counts), else by the section recorded at logging.
 function dishIsWine(dish, menusForRest){
@@ -13240,13 +13286,25 @@ async function wineForMe(cfg, ctx){
   // Every pick must be a wine on the list. Exact first (case and accents
   // aside), then one name holding the other when that is the only match.
   const byKey = new Map(list.map(w => [foldText(w.name).trim(), w]));
-  // 1.658.0 (Media DEFECT, since 1.651.0): a wine listed by the glass ($14) and by the bottle ($48) is two entries, and
-  // the map above keeps only the last one, so a glass pick showed the bottle's price. The pick's own serve chooses.
-  const glassy = w => /glass|btg|coravin/.test(foldText(w.section || ""));
-  const entryFor = (w, serve, strict) => {
-    const es = list.filter(x => foldText(x.name).trim() === foldText(w.name).trim());
-    const hit = serve === "glass" ? es.find(glassy) : serve === "bottle" ? es.find(x => !glassy(x)) : es[0];
-    return hit || (strict ? null : es[0] || w);
+  // A wine listed by the glass ($14) and by the bottle ($48) is two entries: the serve picks the one that sells it that
+  // way (1.658.0). 1.663.1 (audit MC-TECH-016): when no entry does, there used to be a fall back to the other one, so a
+  // bottle-only wine read "By the glass, $48". Now `serve` is what the menu sells: a pick that can't be had the way the
+  // diner asked is dropped, and with Either a wrong label is put right. Where the menu doesn't say, the model's word stands.
+  const entryFor = (w, said) => {
+    const es = list.filter(x => foldText(x.name).trim() === foldText(w.name).trim()).map(x => ({ x, s: wineServes(x, list) }));
+    if (!es.length) return null;
+    const mine = said === "glass" || said === "bottle" ? said : serveWant !== "either" ? serveWant : "";
+    if (!mine){
+      const e = es[0], only = e.s.glass === true && e.s.bottle === false ? "glass" : e.s.bottle === true && e.s.glass === false ? "bottle" : "";
+      return { w: e.x, serve: only };
+    }
+    const hit = es.find(e => e.s[mine] === true) || es.find(e => e.s[mine] === null);
+    if (hit) return { w: hit.x, serve: hit.s[mine] === true || said === mine ? mine : "" };
+    if (serveWant !== "either"){
+      logMsg("WARN", "Wine for me: " + w.name.slice(0, 60) + " is not sold by the " + mine + " here, dropped");
+      return null;
+    }
+    return { w: es[0].x, serve: mine === "glass" ? "bottle" : "glass" };
   };
   const findOnList = (name) => {
     const k = foldText(String(name || "")).trim();
@@ -13281,9 +13339,10 @@ async function wineForMe(cfg, ctx){
     const got = {};
     (Array.isArray(parsed.pairs) ? parsed.pairs : []).forEach(pk => {
       const d = findDish(pk && pk.dish), w0 = findOnList(pk && pk.name);
-      const w = w0 && entryFor(w0, pk.serve);
-      if (!d || !w || got[d]){ if (!w) logMsg("WARN", "Wine for me pair not on the list, dropped: " + String((pk && pk.name) || "").slice(0, 60)); return; }
-      const serve = pk.serve === "glass" || pk.serve === "bottle" ? pk.serve : "";
+      if (!w0) logMsg("WARN", "Wine for me pair not on the list, dropped: " + String((pk && pk.name) || "").slice(0, 60));
+      const e = w0 && entryFor(w0, pk.serve);
+      if (!d || !e || got[d]) return;
+      const w = e.w, serve = e.serve;
       if (serveWant !== "either" && serve && serve !== serveWant) return;
       got[d] = { dish: d, name: w.name, section: w.section, price: w.price, description: w.description, serve: serve,
                  grape: String(pk.grape || "").trim().slice(0, 60), region: String(pk.region || "").trim().slice(0, 60),
@@ -13293,7 +13352,7 @@ async function wineForMe(cfg, ctx){
     if (!pairs.length) throw new Error(serveWant !== "either"
       ? "No wines by the " + serveWant + " came up on this list. Try Either." : "The picks didn't match this wine list. Try again.");
     // The table bottle must be on the list by the bottle: one that is only poured by the glass is dropped.
-    const bw0 = wantBottle && parsed.bottle ? findOnList(parsed.bottle.name) : null, bw = bw0 && entryFor(bw0, "bottle", true);
+    const bw0 = wantBottle && parsed.bottle ? findOnList(parsed.bottle.name) : null, be = bw0 && entryFor(bw0, "bottle"), bw = be && be.serve === "bottle" ? be.w : null;
     const bottle = bw ? { name: bw.name, section: bw.section, price: bw.price, description: bw.description, serve: "bottle",
                           grape: "", region: "", why: String(parsed.bottle.why || "").trim().slice(0, 220), like: "", likeVerdict: "" } : null;
     const missed = dishes.filter(d => !got[d]);
@@ -13306,12 +13365,10 @@ async function wineForMe(cfg, ctx){
   const seen = new Set();
   const picks = [];
   (Array.isArray(parsed.picks) ? parsed.picks : []).forEach(pk => {
-    const w0 = findOnList(pk && pk.name), w = w0 && entryFor(w0, pk && pk.serve);
-    if (!w || seen.has(w.name) || picks.length >= 3){
-      if (!w) logMsg("WARN", "Wine for me pick not on the list, dropped: " + String((pk && pk.name) || "").slice(0, 60));
-      return;
-    }
-    const serve = pk.serve === "glass" || pk.serve === "bottle" ? pk.serve : "";
+    const w0 = findOnList(pk && pk.name), e = w0 && entryFor(w0, pk.serve);
+    if (!w0) logMsg("WARN", "Wine for me pick not on the list, dropped: " + String((pk && pk.name) || "").slice(0, 60));
+    if (!e || seen.has(e.w.name) || picks.length >= 3) return;
+    const w = e.w, serve = e.serve;
     // The diner asked for a glass (or a bottle): a pick the model itself calls the other one doesn't count.
     if (serveWant !== "either" && serve && serve !== serveWant){
       logMsg("WARN", "Wine for me pick is by the " + serve + ", asked for " + serveWant + ", dropped");

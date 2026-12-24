@@ -1573,8 +1573,9 @@ or **Either**. It picks two or three wines from that list, each with the reason.
 When you pick **With my food** and name two or more dishes (the ones you marked, or typed with a
 comma between, up to six), it pairs a wine with each dish instead, or names one bottle that goes
 with them all, to share at the table. With **Glass**, it pairs a glass with each dish and leaves out the bottle.
-It only picks wines on the list, and shows the list's own price. Each ask uses one
-AI request; **Try another way** asks again a different way. **Help me
+It only picks wines on the list, and shows the list's own price. A wine the menu sells only by the bottle
+is never offered by the glass, and the other way round. Where a menu doesn't say how a wine is sold, ask
+your server. Each ask uses one AI request; **Try another way** asks again a different way. **Help me
 order** reads your wine profile too when you ask it about wine.
 
 **How was it?** Tap **I'm having this** on a pick and the app keeps it for you.
