@@ -38895,10 +38895,24 @@ function groupSnapshot(menu, pics){
       }, dietCarry(it), cleanIncludes(it.includes) ? { includes: cleanIncludes(it.includes) } : {},
          pics && it.web_image ? { web_image: it.web_image } : {})),
     }, cleanIncludes(s.includes) ? { includes: cleanIncludes(s.includes) } : {})),   // 1.646.1: "comes with" rides along
-  }, menu && Array.isArray(menu.menus) ? { menus: menu.menus } : {});
+  }, menu && Array.isArray(menu.menus) ? { menus: menu.menus } : {},
+     menu && menu.first ? { first: menu.first } : {}, menu && menu.gone && menu.gone.length ? { gone: menu.gone } : {});
+}
+// The server takes an order's menus up to 200,000 bytes, counted with every letter outside plain English as six. The
+// pictures' addresses are the part to leave out first: without them the dishes still show, with "See what this looks like".
+function groupSnapshotFit(menu){
+  const s = groupSnapshot(menu, true);
+  const size = JSON.stringify(s).replace(/[^\x00-\x7f]/g, "123456").length * 1.05;   // the server's own spacing adds a little
+  return size < 195000 ? s : groupSnapshot(menu);
+}
+async function groupMenuError(res, what){
+  let d = ""; try { d = String(((await res.json()) || {}).detail || ""); } catch(e){}
+  const e = new Error(what + ": " + res.status);
+  if (/too large/i.test(d)) e.say = "These menus are too big for one order. Tick fewer menus and try again.";
+  return e;
 }
 async function groupCreate(cfg, menu, restaurantName){
-  const snapshot = groupSnapshot(menu);
+  const snapshot = groupSnapshotFit(menu);
   const res = await fetch(apiBase(cfg) + "/api/group/create", {
     method:"POST",
     headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
@@ -38908,7 +38922,7 @@ async function groupCreate(cfg, menu, restaurantName){
       menu_snapshot: snapshot,
     }),
   });
-  if (!res.ok) throw new Error("create failed: " + res.status);
+  if (!res.ok) throw await groupMenuError(res, "create failed");
   const made = await res.json();                      // { code, expires_at }
   liveGoPoke();                                       // 1.610.0: the new order's banner shows without waiting
   return made;
@@ -39290,7 +39304,7 @@ async function groupUpdateMenu(cfg, code, snapshot, title){
     headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
     body: JSON.stringify({ menu_snapshot: snapshot, title: title || null }),
   });
-  if (!res.ok) throw new Error("menu update failed: " + res.status);
+  if (!res.ok) throw await groupMenuError(res, "menu update failed");
   return res.json();
 }
 // Mute ONE group order (1.581.0). null = the server cannot mute yet, so the
@@ -39668,7 +39682,9 @@ function computeSplit(menuSnapshot, picks, receipt, mode){
   const subtotals = guests.map(g => {
     let sum = 0;
     (g.picks || []).forEach(p => {
-      const v = priceByName[groupNorm(p.item)];
+      const at = goFindPick(menuSnapshot, p);          // the menu it was picked from, when two menus price it differently
+      const own = at && at.level > 1 ? parsePrice(menuSnapshot.sections[at.si].items[at.ii].price) : null;
+      const v = own != null ? own : priceByName[groupNorm(p.item)];
       if (v != null){ sum += v * (Number(p.qty) || 1); anyPrice = true; }
     });
     return sum;
@@ -39741,7 +39757,8 @@ function pickItemTidy(item){
 function pickSecTidy(sec, menu){
   const parts = String(sec || "").trim().split(/\s+[-\u2013\u2014\u00b7]\s+/).filter(Boolean);
   // combineGroupMenus names a section "<menu label> · <section>" (" - " before 1.641.0) and the menu "<label> + <label>".
-  const labels = (menu && /^multi:/.test(String(menu.menu_id || "")))
+  const labels = (menu && Array.isArray(menu.menus)) ? menu.menus.map(m => String((m && m.label) || "").trim().toLowerCase()).filter(Boolean)
+    : (menu && /^multi:/.test(String(menu.menu_id || "")))
     ? String(menu.label || "").split(/\s+\+\s+/).map(s => s.trim().toLowerCase()).filter(Boolean) : [];
   if (parts.length > 1 && labels.indexOf(parts[0].toLowerCase()) !== -1) parts.shift();
   return (parts[0] || "").replace(/^the\s+/i, "").split(/\s+\(/)[0].trim();
@@ -39765,6 +39782,17 @@ const PICK_VARIANT_WORDS = new Set(("chicken beef steak pork shrimp fish salmon 
 function pickLabel(p, menu){
   const item = pickItemTidy(p && p.item);
   const sec  = pickSecTidy(p && p.section, menu);
+  // The same dish in the same section of two menus (Lunch and Dinner): the menu's name tells them apart.
+  if (menu && Array.isArray(menu.menus) && item && menuDupItems(menu).has(item.toLowerCase())){
+    const at = goFindPick(menu, p), key = item.toLowerCase();
+    if (at){
+      const own = pickSecTidy(menu.sections[at.si].name, menu).toLowerCase();
+      const twin = menu.sections.some((x, i) => i !== at.si && pickSecTidy(x && x.name, menu).toLowerCase() === own
+        && ((x && x.items) || []).some(y => pickItemTidy(y && y.name).toLowerCase() === key));
+      let n = 0; const m = menu.menus.find(x => { n += (x && x.count) | 0; return at.si < n; });
+      if (twin && m && m.label) return menuDisplayLabel(m.label, !!m.typed) + " \u00b7 " + item;
+    }
+  }
   if (!sec || !item) return item || sec;
   // Generic container names add nothing to an order line ("Options - Ham/
   // Cheddar" should just read "Ham/Cheddar"). Quick-order options use
@@ -40151,6 +40179,23 @@ function groupMenusOf(list){
   return Object.assign({}, c, { menus: list.filter(m => (m.sections || []).length).map(m => Object.assign(
     { menu_id: m.menu_id, label: (m.label || m.name || "").trim(), count: m.sections.length }, m.label_typed ? { typed: true } : {})) });
 }
+/* The menus a RUNNING order changes to. Picks carry their section's name, and Lunch and Dinner often share sections and
+   dishes at different prices (review, 2026-12-24: a Dinner Caesar moved to Lunch's). So an edited order remembers:
+   - `first`: the menu it started on alone, whose picks were saved without a menu's name in front;
+   - `gone`: the names of menus taken off, so their picks are not matched to another menu's dish of the same name.
+   Left with one menu, that menu keeps its name in front, or a bare "Salads" could again be either's. */
+function groupMenusEdited(list, was){
+  const wasMenus = (was && Array.isArray(was.menus)) ? was.menus : null, wid = String((was && was.menu_id) || "");
+  const first = (was && was.first) || (!wasMenus && wid && wid.indexOf("multi:") !== 0 ? { menu_id: wid, label: String((was && was.label) || "") } : null);
+  const lbl = m => String((m && (m.label || m.name)) || "").trim();
+  if (list.length === 1 && !wasMenus && first && first.menu_id === list[0].menu_id && !(was && was.gone)) return list[0];
+  const now = list.map(lbl);
+  const gone = ((was && was.gone) || []).concat((wasMenus || []).map(lbl)).filter((x, i, a) => x && now.indexOf(x) < 0 && a.indexOf(x) === i);
+  const c = list.length > 1 ? groupMenusOf(list) : Object.assign({}, list[0], {
+    sections: (list[0].sections || []).map(s => Object.assign({}, s, { name: [now[0], String(s.name || "").trim()].filter(Boolean).join(" \u00b7 ") })),
+    menus: [{ menu_id: list[0].menu_id, label: now[0], count: (list[0].sections || []).length }] });
+  return Object.assign({}, c, first ? { first: first } : {}, gone.length ? { gone: gone } : {});
+}
 function groupMenuTabs(snap){
   const secs = snap && Array.isArray(snap.sections) ? snap.sections : [];
   const ms = snap && Array.isArray(snap.menus) ? snap.menus : [];
@@ -40179,12 +40224,31 @@ function groupTabGroups(snap, t){
 }
 /* Where a picked dish sits on the order's menu now. Its row number moves when the host adds or removes a menu, so a
    pick is found by its names: same section, else the same section of a menu that gained or lost its name in front,
-   else the dish anywhere. `used` holds rows already taken by another pick. Returns { si, ii, level } or null. */
+   else the dish anywhere. `used` holds rows already taken by another pick. Returns { si, ii, level } or null.
+   When the order knows which menu the pick came from, only that menu is searched: the same dish on another menu has
+   its own price. Its menu taken off: null, and the caller keeps the pick by name. */
+function goPickHome(snap, want){                // { from, to, name } in the order, "gone", or null when it can't be told
+  const ms = snap && Array.isArray(snap.menus) ? snap.menus : null;
+  if (!ms || !want) return null;
+  const under = l => !!l && (want === l || want.indexOf(l + " \u00b7 ") === 0);
+  let at = 0, best = null, first = null;
+  ms.forEach(m => { const l = String((m && m.label) || ""), r = { from: at, to: at + ((m && m.count) | 0), name: want, len: l.length };
+    at = r.to;
+    if (under(l) && (!best || r.len > best.len)) best = r;
+    if (snap.first && m && m.menu_id === snap.first.menu_id) first = Object.assign({}, r, { name: l ? l + " \u00b7 " + want : want });
+  });
+  if (at !== (snap.sections || []).length) return null;
+  if (best) return best;
+  if ((snap.gone || []).some(under)) return "gone";
+  return snap.first ? (first || "gone") : null;
+}
 function goFindPick(snap, pk, used){
   const secs = snap && Array.isArray(snap.sections) ? snap.sections : [];
-  const want = String((pk && pk.section) || ""), tail = (a, b) => !!b && a.length > b.length && a.endsWith(" \u00b7 " + b);
+  const home = goPickHome(snap, String((pk && pk.section) || ""));
+  if (home === "gone") return null;
+  const want = home ? home.name : String((pk && pk.section) || ""), tail = (a, b) => !!b && a.length > b.length && a.endsWith(" \u00b7 " + b);
   let best = null;
-  for (let si = 0; si < secs.length; si++){
+  for (let si = home ? home.from : 0; si < (home ? home.to : secs.length); si++){
     const nm = String((secs[si] && secs[si].name) || ""), its = (secs[si] && secs[si].items) || [];
     const level = want && nm === want ? 3 : want && (tail(nm, want) || tail(want, nm)) ? 2 : 1;
     if (best && best.level >= level) continue;
@@ -40207,6 +40271,8 @@ function goPlacePicks(snap, list){
   });
   return { picks: picks, loose: loose };
 }
+// A pick whose dish left the order, as a line for the write-in box: how many, and the note.
+function goLooseLine(p){ return (p.qty > 1 ? p.qty + " " : "") + p.item + (p.note ? " (" + p.note + ")" : ""); }
 function goMenuSig(snap){
   return snap ? JSON.stringify([snap.menu_id, (snap.sections || []).map(s => [s && s.name, ((s && s.items) || []).map(i => i && i.name)])]) : "";
 }
@@ -40842,6 +40908,11 @@ function GroupInvitePicker({cfg, code, invited, onInvited}){
 // Host overlay: start (or resume) a session, share the link, and watch the
 // order build live (polling). The active code is remembered per menu so the
 // host can reopen the same session.
+// The phone remembers an order under the menu it was started on, and adding a menu changes the order's own id, so a
+// closed order is forgotten by its code. Before, starting again on that menu reopened the closed one.
+function groupForget(code){
+  try { Object.keys(localStorage).forEach(k => { if (k.indexOf("dininglog_group:") === 0 && localStorage.getItem(k) === code) localStorage.removeItem(k); }); } catch(e){}
+}
 function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenus, autoStart}){
   const menuKey = (menu && menu.menu_id) || null;
   const [data, setData]         = useState(null);
@@ -40903,11 +40974,11 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
   async function saveMenuEdit(){
     const chosen = placeMenus.filter(m => menuPick[m.menu_id]);
     if (!chosen.length || !code) return;
-    const snap = groupMenusOf(chosen);
+    const snap = groupMenusEdited(chosen, data && data.menu_snapshot);
     setMenuBusy(true);
     setMenuErr("");
     try {
-      await groupUpdateMenu(cfg, code, groupSnapshot(snap, true), snap.label);
+      await groupUpdateMenu(cfg, code, groupSnapshotFit(snap), snap.label);
       const d = await groupFetch(cfg, code);
       if (d) setData(d);
       setMenuRev(n => n + 1);          // an ordering form open on top of this screen fetches the new menus
@@ -40915,7 +40986,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
       logMsg("GROUP","menus updated for code=" + code);
     } catch(e){
       logMsg("GROUP","menu update failed: " + e.message);
-      setMenuErr("Couldn't save the menus. Check your connection and try again.");
+      setMenuErr(e.say || "Couldn't save the menus. Check your connection and try again.");
     }
     finally { setMenuBusy(false); }
   }
@@ -41087,7 +41158,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
 
   useEffect(()=>{
     if (!code) return;
-    let alive = true;
+    let alive = true, firstLook = true;
     const tick = async ()=>{
       try {
         const d = await groupFetch(cfg, code);
@@ -41097,6 +41168,9 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
           setData(null); setCode("");
           return;
         }
+        // Remembered by this phone but closed before today's fix, or closed on another device: nothing to go back to.
+        if (firstLook && !resumeCode && d.status === "closed"){ groupForget(code); setData(null); setCode(""); return; }
+        firstLook = false;
         setData(d);
       } catch(e){ if (alive) logMsg("GROUP","poll failed: " + e.message); }
     };
@@ -41124,7 +41198,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
       logMsg("GROUP","started code=" + r.code);
     } catch(e){
       logMsg("ERROR","group create failed: " + e.message);
-      setErr("Could not start the group order. Try again.");
+      setErr(e.say || "Could not start the group order. Try again.");
     } finally { setStarting(false); }
   }
   async function shareLink(){
@@ -41183,6 +41257,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
         return;
       }
       if (lsKey) try { localStorage.removeItem(lsKey); } catch(e){}
+      groupForget(code);
     }
     onClose();
     // 1.623.0 (#57): the logger opens now, not when the link is next opened.
@@ -43191,11 +43266,32 @@ function GoDishSheet({cfg, it, sec, pic, place, on, onToggle, onClose}){
     document.addEventListener("keydown", k);
     return ()=> document.removeEventListener("keydown", k);
   }, [full, onClose]);
+  // Back closes the full-screen picture, then this sheet, and leaves the order open (the dish card's rule, 1.658.0).
+  // In the app the screen guard asks with "mc:back"; a guest on the link has no guard, so the sheet brings its own entry.
+  const now = useRef(null); now.current = { full: full, close: onClose };
+  const card = useRef(null);
+  useEffect(()=>{
+    const step = ()=>{ if (now.current.full){ setFull(false); return true; } now.current.close(); return false; };
+    const onBack = e => { e.preventDefault(); step(); };
+    window.addEventListener("mc:back", onBack);
+    const guarded = !!(history.state && history.state.mcScreen);
+    let mine = false;
+    const push = ()=>{ try { history.pushState({ goDish: 1 }, ""); mine = true; } catch(e){} };
+    const onPop = ()=>{ if (!mine) return; mine = false; if (step()) push(); };
+    if (!guarded){ push(); window.addEventListener("popstate", onPop); }
+    const had = document.activeElement;
+    try { if (card.current) card.current.focus({ preventScroll: true }); } catch(e){}
+    return ()=>{
+      window.removeEventListener("mc:back", onBack); window.removeEventListener("popstate", onPop);
+      if (mine){ mine = false; try { history.back(); } catch(e){} }
+      try { if (had && had.focus && document.contains(had)) had.focus({ preventScroll: true }); } catch(e){}
+    };
+  }, []);
   const inc = includesOf(it, sec);
   return (
     <>
     <div {...popBgProps(onClose, 80, GO_SHEET_OLD)}>
-      <div {...popCardProps(GO_CARD_OLD)} role="dialog" aria-modal="true" aria-label={it.name}>
+      <div {...popCardProps(GO_CARD_OLD)} ref={card} tabIndex={-1} role="dialog" aria-modal="true" aria-label={it.name}>
         <PopGrip />
         <button type="button" className="go-big" aria-label="Open the picture full screen" onClick={()=> setFull(true)}><DishPic cfg={cfg} pic={pic} alt={it.name} /></button>
         <div className="tiny faint" style={{marginTop:7}}>{dishPicLong(pic, place)}</div>
@@ -43522,7 +43618,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
     if (!had.length) return;
     const r = goPlacePicks(menu, had);
     setPicks(r.picks);
-    if (r.loose.length) setFreeText(t => [t.trim()].concat(r.loose.map(p => (p.qty > 1 ? p.qty + " " : "") + p.item + (p.note ? " (" + p.note + ")" : ""))).filter(Boolean).join("\n"));
+    if (r.loose.length) setFreeText(t => [t.trim()].concat(r.loose.map(goLooseLine)).filter(Boolean).join("\n"));
     // eslint-disable-next-line
   }, [data]);
   // 1.623.0 (MC-UX-035, #57; Chris by card, "One tap on closed order"): a guest's own order, for "Add this to my
@@ -43589,7 +43685,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
   function applyMine(m){
     if (!m) return;
     const r = goPlacePicks(menu, m.picks);
-    setPicks(r.picks); setFreeText(r.loose.map(pk => pk.item).join("\n"));
+    setPicks(r.picks); setFreeText(r.loose.map(goLooseLine).join("\n"));
     if ((m.guest_name || "").trim()) setName(m.guest_name.trim());
     if (m.passed){ setPassed(true); setSent(false); setPlaced(false); }
     else if ((m.picks || []).length){ setSent(true); setPlaced(true); }
@@ -43603,7 +43699,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
     if (draft && (Object.keys(draft.picks || {}).length || (draft.freeText || "").trim())){
       // 1.662.0: by name, not by the saved row numbers: the host may have added a menu since.
       const dr = goPlacePicks(menu, Object.keys(draft.picks || {}).map(k => draft.picks[k]));
-      setPicks(dr.picks); setFreeText([draft.freeText || ""].concat(dr.loose.map(pk => pk.item)).filter(Boolean).join("\n"));
+      setPicks(dr.picks); setFreeText([draft.freeText || ""].concat(dr.loose.map(goLooseLine)).filter(Boolean).join("\n"));
       if ((draft.name || "").trim()) setName(draft.name);
       return;
     }
@@ -43729,7 +43825,8 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
       // an off-menu ask. Not just for quick orders: a printed menu is exactly
       // where the thing you want is missing.
       const extra = freeText.trim();
-      if (extra) list.push({ item:extra, qty:1, note:"" });
+      // One line, one dish: the server keeps 160 letters of each, and a menu taken off can leave several lines here.
+      extra.split("\n").map(x => x.trim()).filter(Boolean).forEach(x => list.push({ item:x, qty:1, note:"" }));
       if (!list.length){
         setErr(quickOpts ? "Tap an option or write your order first."
                          : "Pick a dish, or write in what you want.");
