@@ -854,9 +854,13 @@ the plus button and choose **Log a meal at home**. Add your photos, give it a na
 what was served. Only a photo or one dish is needed. The rest is up to you.
 
 **The dishes.** Tap **Add a dish**, type its name and choose where it goes on the menu: To start, Mains, On the side, Dessert
-or To drink. You can add who made it, a few words about it, and its photo. **Add, then another** keeps going, and **Done** adds what you typed and closes. Or tap
+or To drink. You can add who made it and a few words about it. **Add, then another** keeps going, and **Done** adds what you typed and closes. Or tap
 **Name dishes from my photos**: the app suggests a name for each dish it can see, and you fix or untick them before any goes on the
 menu. It names what it sees and never says what is in a dish. Each ask uses one AI request.
+
+**A photo for each dish.** While you add or change a dish, tap **Camera** to take its photo, **Library** to choose one from your
+album, or a photo the meal already has. In the list, tap the small camera beside a dish that has no photo yet. A dish's name shows under its
+photo on your menu and on the link you send. A meal holds up to 15 photos.
 
 **Your menu.** Save, and the meal opens as a printed menu with your photo at the top. The first line says whose kitchen it came
 from, or **At our house**. Add who was there and a line to remember it by if you like. Tap **Edit** to change

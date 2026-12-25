@@ -1335,8 +1335,10 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .hm-sheet .fld .hm-chips{ margin-bottom:14px; }
     .hm-chips .chip.pick{ min-height:40px; padding:8px 13px; font-size:14.5px; }
     .hm-tog{ display:flex; align-items:center; justify-content:space-between; gap:14px; min-height:50px; border-bottom:1px solid var(--line-soft); font-size:16px; }
-    .hm-row{ display:flex; align-items:center; gap:12px; width:100%; min-height:58px; padding:9px 0; text-align:left; background:none; border:0; border-bottom:1px solid var(--line-soft); color:inherit; font:inherit; cursor:pointer; }
-    .hm-row-p{ width:46px; height:46px; flex:none; overflow:hidden; }
+    .hm-row{ display:flex; align-items:center; gap:12px; border-bottom:1px solid var(--line-soft); }
+    .hm-row-b{ display:flex; align-items:center; gap:12px; flex:1; min-width:0; min-height:64px; padding:9px 0; text-align:left; background:none; border:0; color:inherit; font:inherit; cursor:pointer; }
+    .hm-row-p{ width:46px; height:46px; flex:none; overflow:hidden; padding:0; border:0; background:none; cursor:pointer; }
+    .hm-row-p.add{ display:flex; align-items:center; justify-content:center; border:1px dashed var(--line); background:var(--surface); }
     .hm-row-p .photo-img, .hm-row-p .photo-shell, .hm-pick .photo-img, .hm-pick .photo-shell{ width:100%; height:100%; object-fit:cover; display:block; }
     .hm-row-t{ flex:1; min-width:0; overflow-wrap:anywhere; }
     .hm-row-t b{ display:block; font-weight:500; font-size:16.5px; }
@@ -1344,6 +1346,8 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .hm-picks{ display:flex; gap:9px; overflow-x:auto; padding:4px 2px; }
     .hm-pick{ flex:none; width:66px; height:66px; padding:0; border:0; background:var(--surface-2); outline:1px solid var(--line); cursor:pointer; overflow:hidden; }
     .hm-pick.on{ outline:3px solid var(--text); }
+    .hm-pick.new{ outline:0; border:1px dashed var(--line); background:var(--surface); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font:inherit; font-size:12px; color:var(--text-dim); }
+    .hm-shot{ margin:0; width:88px; } .hm-shot figcaption{ font-size:12.5px; line-height:1.25; color:var(--text-dim); text-align:center; margin-top:5px; overflow-wrap:anywhere; }
     .hm-found{ display:grid; grid-template-columns:44px 1fr auto; align-items:center; gap:8px; min-height:52px; }
     .hm-found .input{ margin:0; min-width:0; }
     .hm-sel{ font:inherit; font-size:14px; min-height:44px; max-width:112px; padding:0 2px; background:transparent; color:var(--text-dim); border:0; border-bottom:1px solid var(--line); border-radius:0; }
@@ -3106,7 +3110,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.665.0";
+const APP_VERSION   = "1.666.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -5321,9 +5325,13 @@ the plus button and choose **Log a meal at home**. Add your photos, give it a na
 what was served. Only a photo or one dish is needed. The rest is up to you.
 
 **The dishes.** Tap **Add a dish**, type its name and choose where it goes on the menu: To start, Mains, On the side, Dessert
-or To drink. You can add who made it, a few words about it, and its photo. **Add, then another** keeps going, and **Done** adds what you typed and closes. Or tap
+or To drink. You can add who made it and a few words about it. **Add, then another** keeps going, and **Done** adds what you typed and closes. Or tap
 **Name dishes from my photos**: the app suggests a name for each dish it can see, and you fix or untick them before any goes on the
 menu. It names what it sees and never says what is in a dish. Each ask uses one AI request.
+
+**A photo for each dish.** While you add or change a dish, tap **Camera** to take its photo, **Library** to choose one from your
+album, or a photo the meal already has. In the list, tap the small camera beside a dish that has no photo yet. A dish's name shows under its
+photo on your menu and on the link you send. A meal holds up to 15 photos.
 
 **Your menu.** Save, and the meal opens as a printed menu with your photo at the top. The first line says whose kitchen it came
 from, or **At our house**. Add who was there and a line to remember it by if you like. Tap **Edit** to change
@@ -7323,21 +7331,32 @@ function dataUrlToFile(dataUrl, name){
   catch(e){ return new Blob([buf], { type: type }); }
 }
 
-/* Photos. Returns data URLs so every existing caller keeps working - they all
-   already speak "data:image/jpeg;base64,...". `source` is "camera" or
+/* Photos. Returns Files, or null when nothing was picked. `source` is "camera" or
    "photos"; omit it and the user is asked which. */
 async function nativePickImages(opts){
   const C = capPlugins().Camera;
   if (!C) return null;                      // caller falls back to <input type=file>
   const o = opts || {};
+  // The album can take seconds to open. A second tap meanwhile would replace the first request inside the plugin, and the
+  // first would never answer, so it is ignored. The time limit keeps a request that never answers from blocking for good.
+  if (Date.now() - _pickingSince < 8000) return null;
+  const mine = _pickingSince = Date.now();
   try {
-    if (o.multiple && C.pickImages){
-      const res = await C.pickImages({ quality: 82, limit: o.limit || 8 });
+    // The album always goes this way, for one photo too: getPhoto was refused on every iPhone until the 1.666.0 app (below).
+    if ((o.multiple || o.source === "photos") && C.pickImages){
+      // 1.666.0 (Chris, 2026-12-25: "having trouble uploading pics from iphone photo album"): pickImages gives each photo as
+      // a FILE ADDRESS (webPath), never as data. This read only dataUrl, found nothing, and took it for a cancel, so album
+      // photos never arrived in the phone apps, on visits either. Sized down by the phone first: 15 full photos would not fit.
+      const got = ((await C.pickImages({ quality: 88, width: 2400, height: 2400, limit: o.multiple ? (o.limit || 8) : 1 })) || {}).photos || [];
       const out = [];
-      for (const ph of (res && res.photos) || []){
-        if (ph && ph.dataUrl) out.push(ph.dataUrl);
-        else if (ph && ph.base64String) out.push("data:image/jpeg;base64," + ph.base64String);
+      for (const ph of got){
+        try {
+          if (ph.webPath) out.push(new File([await (await fetch(ph.webPath)).blob()], "photo-" + out.length + ".jpg", { type:"image/jpeg" }));
+          else if (ph.dataUrl) out.push(dataUrlToFile(ph.dataUrl, "photo-" + out.length + ".jpg"));
+        } catch(e){ logMsg("ERROR", "album photo not readable: " + (e && e.message)); }
       }
+      if (got.length && !out.length) throw new Error("none of the " + got.length + " photos could be read");
+      if (out.length < got.length) toast(lostPhotosNote(got.length - out.length));
       return out.length ? out : null;
     }
     const shot = await C.getPhoto({
@@ -7345,12 +7364,25 @@ async function nativePickImages(opts){
       source: o.source === "camera" ? "CAMERA" : (o.source === "photos" ? "PHOTOS" : "PROMPT"),
       promptLabelHeader: o.title || "Add a photo",
     });
-    return (shot && shot.dataUrl) ? [shot.dataUrl] : null;
+    return (shot && shot.dataUrl) ? [dataUrlToFile(shot.dataUrl)].filter(Boolean) : null;
   } catch(e){
-    // A cancelled picker is not an error, and neither is a plugin that cannot
-    // run - the caller simply uses the file input instead.
+    const why = String((e && e.message) || e);
+    logMsg("PHOTO", "native picker: " + why);
+    if (/cancel/i.test(why)) return null;              // changing your mind is not an error
+    // Anything else used to be silent too, which hid that the iPhone app's camera never opened: its Info.plist lacked a line
+    // the plugin insists on (NSPhotoLibraryAddUsageDescription), so every getPhoto was refused. After a failure the next tap
+    // uses the page's own file input, which needs neither the plugin nor the Photos permission.
+    if (o.source === "camera" && /denied/i.test(why)) toast("MenuCaptain isn't allowed to use the camera. You can turn it on in your phone's Settings.");
+    else if (o.source === "camera"){ _cameraByInput = true; toast("The camera didn't open. Tap again to open it another way."); }
+    else { _albumByInput = true; toast("Those photos didn't open. Tap again to choose them another way."); }
     return null;
-  }
+  } finally { if (_pickingSince === mine) _pickingSince = 0; }
+}
+let _albumByInput = false, _cameraByInput = false, _pickingSince = 0;
+// Whether this tap goes to the phone's own picker (native apps) or to the page's file input.
+function usesNativePicker(source){ return hasNative("Camera") && !(source === "camera" ? _cameraByInput : _albumByInput); }
+function lostPhotosNote(n){
+  return (n === 1 ? "One photo didn't open, so it was left out." : n + " photos didn't open, so they were left out.") + " If it's in iCloud, open it in Photos first, then add it again.";
 }
 
 // A shared photo that will not load (deleted by the sharer, or a page made
@@ -22331,7 +22363,7 @@ async function nameHomeDishes(cfg, dataUrls, have){
     "- Name only what the photo shows. If you are not sure what a dish is, use a general name (\"Pasta in Red Sauce\"). " +
     "Never name an ingredient, a cooking method or a diet you cannot see.\n" +
     "- photo: which photo shows it best, counting from 1.\n- One entry for each dish, even if it is in several photos. At most 20.\n" +
-    "- Leave out condiments, table settings and people.\n" +
+    "- Leave out plain water, ice, condiments, table settings and people.\n" +
     ((have || []).length ? "- Already on the menu, leave out: " + have.slice(0, 40).join("; ") + "\n" : "") +
     '- If there is no food in the photos, return {"dishes":[]}.';
   let res;
@@ -22349,7 +22381,7 @@ async function nameHomeDishes(cfg, dataUrls, have){
   const had = new Set((have || []).map(norm)), out = [];
   (Array.isArray(parsed && parsed.dishes) ? parsed.dishes : []).slice(0, 20).forEach(d => {
     const name = String((d && d.name) || "").trim().slice(0, 80);
-    if (!name || had.has(norm(name))) return;
+    if (!name || had.has(norm(name)) || /^(a |glass of |iced? |tap |still |sparkling )*water$/i.test(name)) return;   // 1.666.0: seen live
     had.add(norm(name));
     const n = parseInt(d.photo, 10);
     out.push({ name: name, course: HOME_COURSES.some(c => c[0] === d.course) ? d.course : "main", at: n >= 1 && n <= dataUrls.length ? n - 1 : -1 });
@@ -22364,7 +22396,7 @@ function readHomeDraft(uid){
 function clearHomeDevice(){ try { localStorage.removeItem(HOME_CACHE_KEY); localStorage.removeItem(HOME_DRAFT_KEY); } catch(e){} }
 function clearHomeDraft(){ try { localStorage.removeItem(HOME_DRAFT_KEY); } catch(e){} }
 
-function HomeDishSheet({ dish, slots, cfg, makers, onSave, onRemove, onClose }){
+function HomeDishSheet({ dish, slots, cfg, makers, full, busy, onPhoto, onSave, onRemove, onClose }){
   const [d, setD] = useState(()=> Object.assign({ name:"", course:"main", by:"", desc:"", photo:"" }, dish || {}));
   const [err, setErr] = useState("");
   const nameRef = useRef(null);
@@ -22388,6 +22420,17 @@ function HomeDishSheet({ dish, slots, cfg, makers, onSave, onRemove, onClose }){
           <input ref={nameRef} className="input" value={d.name} maxLength={80} autoFocus={isNew} placeholder="e.g. Prime Rib"
             onChange={e=>{ f("name", e.target.value); setErr(""); }} onKeyDown={e=>{ if (e.key === "Enter"){ e.preventDefault(); save(isNew); } }} /></label>
         {err ? <div className="tiny" role="alert" style={{color:"var(--err-text)", margin:"-6px 0 10px"}}>{err}</div> : null}
+        {/* Right under the name (Chris, 2026-12-25: "should we be able to take photos of each dish?"): lower down, the keyboard hid it. */}
+        <div className="fld" style={{marginBottom:18}}><span className="lbl">Its photo (optional)</span>
+          <div className="hm-picks">
+            {full ? null : [["camera","Camera","camera"],["photos","Library","plus"]].map(([src, l, ic]) => (
+              <button key={src} type="button" className="hm-pick new" aria-label={src === "camera" ? "Take a photo of this dish" : "Choose a photo of this dish"} disabled={busy}
+                onClick={()=> onPhoto(src, p => f("photo", p))}><Icon name={ic} size={19} color="var(--icon-dim)" />{l}</button>))}
+            {slots.map((s, i) => [s, i]).sort((a, b)=> (b[0].path === d.photo) - (a[0].path === d.photo)).map(([s, i]) => (
+              <button key={s.path} type="button" className={"hm-pick" + (d.photo === s.path ? " on" : "")} aria-pressed={d.photo === s.path} aria-label={"Photo " + (i + 1)}
+                onClick={()=> f("photo", d.photo === s.path ? "" : s.path)}><HomeSlotImg slot={s} cfg={cfg} /></button>))}</div>
+          {busy ? <div className="tiny faint" role="status" style={{marginTop:4}}>Preparing photo&hellip;</div>
+            : slots.length ? <div className="tiny faint" style={{marginTop:4}}>Take a new one, or tap one you already added.</div> : null}</div>
         <div className="fld"><span className="lbl">Where it goes on the menu</span>
           <div className="chips hm-chips">{HOME_COURSES.map(([k, l]) => (
             <button key={k} type="button" className={"chip pick" + (d.course === k ? " on" : "")} aria-pressed={d.course === k} onClick={()=> f("course", k)}>{l}</button>))}</div></div>
@@ -22397,12 +22440,6 @@ function HomeDishSheet({ dish, slots, cfg, makers, onSave, onRemove, onClose }){
           <button key={n} type="button" className={"chip pick" + (d.by === n ? " on" : "")} aria-pressed={d.by === n} onClick={()=> f("by", d.by === n ? "" : n)}>{n}</button>))}</div> : null}
         <label className="fld"><span className="lbl">A few words about it (optional)</span>
           <input className="input" value={d.desc} maxLength={120} placeholder="e.g. Horseradish cream, au jus" onChange={e=> f("desc", e.target.value)} /></label>
-        {slots.length ? (
-          <div className="fld"><span className="lbl">Its photo (optional)</span>
-            <div className="hm-picks">{slots.map((s, i) => (
-              <button key={s.path} type="button" className={"hm-pick" + (d.photo === s.path ? " on" : "")} aria-pressed={d.photo === s.path} aria-label={"Photo " + (i + 1)}
-                onClick={()=> f("photo", d.photo === s.path ? "" : s.path)}><HomeSlotImg slot={s} cfg={cfg} /></button>))}</div></div>
-        ) : null}
         <button type="button" className="btn primary hm-wide" onClick={()=> save(false)}>{isNew ? "Add to the menu" : "Save"}</button>
         {isNew ? <button type="button" className="btn ghost hm-wide" onClick={()=> save(true)}>Add, then another</button>
           : <button type="button" className="btn ghost hm-wide" onClick={onRemove}>Take it off the menu</button>}
@@ -22462,7 +22499,10 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
   const [err, setErr] = useState("");
   const [nameErr, setNameErr] = useState("");
   const [lightbox, setLightbox] = useState(-1);
-  const camRef = useRef(null), libRef = useRef(null);
+  const camRef = useRef(null), libRef = useRef(null), oneRef = useRef(null);
+  const forDish = useRef(null);                       // who gets the photo being picked: a dish, or nobody (the meal)
+  const typedPerson = useRef(null);
+  const full = slots.length >= MAX_VISIT_PHOTOS;
   const first = useRef(JSON.stringify([title, date, top, dishes, people, line, slots.map(s => s.path)]));
   const now = JSON.stringify([title, date, top, dishes, people, line, slots.map(s => s.path)]);
   const dirty = back || now !== first.current;
@@ -22477,31 +22517,39 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now]);
 
-  async function takeFiles(picked){
+  async function takeFiles(picked, dish){
     const files = (picked || []).filter(isPhotoFile);
     if (!(picked || []).length) return;
     if (!files.length){ toast(NOT_A_PHOTO_MSG); return; }
     setBusy("photo"); setErr("");
-    try {
-      let room = MAX_VISIT_PHOTOS - latest.current.length;
-      for (const f of files){
-        if (room-- <= 0) break;
+    let lost = 0, room = MAX_VISIT_PHOTOS - latest.current.length;
+    for (const f of files){
+      if (room <= 0) break;
+      try {
         const blob = await resizeImageToBlob(f, 1600, 0.86);
         const s = { path: homePhotoPath(idRef.current, stablePhotoId(blob, "h")), blob: blob, url: URL.createObjectURL(blob) };
-        setSlots(l => l.concat([s]));
-      }
-      if (files.length > MAX_VISIT_PHOTOS - slots.length) toast("A meal holds " + MAX_VISIT_PHOTOS + " photos.");
-    } catch(e){ setErr("Couldn't open that photo. Try another."); }
-    finally { setBusy(""); }
+        setSlots(l => l.concat([s])); room--;
+        if (dish){ dish(s.path); break; }
+      } catch(e){ lost++; logMsg("ERROR", "home photo skipped: " + (e && e.message)); }   // the ones after it still join
+    }
+    if (lost) toast(lostPhotosNote(lost));
+    else if (files.length > MAX_VISIT_PHOTOS - slots.length) toast("A meal holds " + MAX_VISIT_PHOTOS + " photos.");
+    setBusy("");
   }
-  function addPhotos(source){
-    if (busy) return;
-    if (!hasNative("Camera")){ (source === "camera" ? camRef : libRef).current.click(); return; }   // inside the tap: see addPhotosFrom
+  // `dish`, when given, is called with the new photo's path: that photo belongs to one dish, and joins the meal like the rest.
+  // With no source the phone asks "camera or album", for the one-tap button beside a dish.
+  function addPhotos(source, dish){
+    if (busy){ if (busy === "photo") toast("Still adding a photo. One moment."); return; }
+    if (full){ toast("A meal holds " + MAX_VISIT_PHOTOS + " photos. Remove one to add another."); return; }
+    forDish.current = dish || null;
+    if (!usesNativePicker(source)){ (source === "camera" ? camRef : dish ? oneRef : libRef).current.click(); return; }   // inside the tap: see addPhotosFrom
     (async ()=>{
-      const urls = await nativePickImages({ source: source, multiple: source !== "camera", limit: MAX_VISIT_PHOTOS - slots.length, title: "Add a photo of this meal" });
-      if (urls){ buzz(); await takeFiles(urls.map((u, i)=> dataUrlToFile(u, "photo-" + i + ".jpg")).filter(Boolean)); }
+      const got = await nativePickImages({ source: source, multiple: !dish && source !== "camera", limit: MAX_VISIT_PHOTOS - slots.length, title: dish ? "Add a photo of this dish" : "Add a photo of this meal" });
+      if (got){ buzz(); await takeFiles(got, dish); }
     })();
   }
+  const openDish = d => setSheet({ dish: d });
+  const shootDish = d => addPhotos("", p => setDishes(l => l.map(x => x.id === d.id ? Object.assign({}, x, { photo: p }) : x)));
   const dropPhoto = (p)=>{
     setSlots(l => l.filter(s => s.path !== p));
     setDishes(l => l.map(d => d.photo === p ? Object.assign({}, d, { photo:"" }) : d));
@@ -22534,7 +22582,7 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
       const t = Date.now();
       clearHomeDraft();
       onSave(Object.assign({}, meal || {}, { id: idRef.current, title: title.trim() || "A meal at home", date: date || todayISO(), top: top,
-        dishes: dishes, people: people, line: line.trim(), photos: slots.map(s => s.path), created_at: (meal && meal.created_at) || t, updated_at: t }));
+        dishes: dishes, people: typedPerson.current ? typedPerson.current() : people, line: line.trim(), photos: slots.map(s => s.path), created_at: (meal && meal.created_at) || t, updated_at: t }));
     } catch(e){
       setErr("The photos didn't finish uploading. " + (e.message || "") + " Everything is still here. Tap Save to try again.");
       setBusy(""); setStep("");
@@ -22574,8 +22622,9 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
       <div className="ovbody">
         {err ? <div className="small" role="alert" style={{color:"var(--err-text)", marginBottom:12}}>{err}</div> : null}
         {busy === "save" && step ? <div className="tiny" role="status" style={{color:"var(--accent)", marginBottom:12}}><span className="spin" style={{marginRight:6}} />Uploading {step.toLowerCase()}. Keep this screen open.</div> : null}
-        <input ref={camRef} type="file" accept="image/*" capture="environment" style={{display:"none"}} onChange={e=>{ const l = Array.from(e.target.files || []); e.target.value = ""; takeFiles(l); }} />
-        <input ref={libRef} type="file" accept="image/*" multiple style={{display:"none"}} onChange={e=>{ const l = Array.from(e.target.files || []); e.target.value = ""; takeFiles(l); }} />
+        <input ref={camRef} type="file" accept="image/*" capture="environment" style={{display:"none"}} onChange={e=>{ const l = Array.from(e.target.files || []); e.target.value = ""; takeFiles(l, forDish.current); }} />
+        <input ref={libRef} type="file" accept="image/*" multiple style={{display:"none"}} onChange={e=>{ const l = Array.from(e.target.files || []); e.target.value = ""; takeFiles(l, forDish.current); }} />
+        <input ref={oneRef} type="file" accept="image/*" style={{display:"none"}} onChange={e=>{ const l = Array.from(e.target.files || []); e.target.value = ""; takeFiles(l, forDish.current); }} />
         <span className="sechd first">Photos <span className="faint" style={{fontWeight:400}}>({slots.length} / {MAX_VISIT_PHOTOS})</span></span>
         <div className="visit-photos">
           {slots.map((s, i) => (
@@ -22605,11 +22654,14 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
         {ordered.map(s => s.items.map(d => {
           const sl = slots.find(x => x.path === d.photo);
           return (
-            <button key={d.id} type="button" className="hm-row" onClick={()=> setSheet({ dish: d })}>
-              {sl ? <span className="hm-row-p"><HomeSlotImg slot={sl} cfg={cfg} /></span> : null}
-              <span className="hm-row-t"><b>{d.name}</b><i>{[courseOf(d.course), d.by ? "Made by " + d.by : ""].filter(Boolean).join(" \u00b7 ")}</i></span>
-              <Icon name="chev" size={15} color="var(--text-faint)" />
-            </button>
+            <div key={d.id} className="hm-row">
+              {sl ? <button type="button" className="hm-row-p" aria-label={"Photo of " + d.name} onClick={()=> openDish(d)}><HomeSlotImg slot={sl} cfg={cfg} /></button>
+                : full ? null : <button type="button" className="hm-row-p add" aria-label={"Add a photo of " + d.name} onClick={()=> shootDish(d)}><Icon name="camera" size={19} color="var(--icon-dim)" /></button>}
+              <button type="button" className="hm-row-b" onClick={()=> openDish(d)}>
+                <span className="hm-row-t"><b>{d.name}</b><i>{[courseOf(d.course), d.by ? "Made by " + d.by : ""].filter(Boolean).join(" \u00b7 ")}</i></span>
+                <Icon name="chev" size={15} color="var(--text-faint)" />
+              </button>
+            </div>
           );
         }))}
         {dishes.length < HOME_MAX_DISHES ? (
@@ -22624,7 +22676,7 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
         {nameErr ? <div className="tiny" role="alert" style={{marginTop:6, color:"var(--err-text)"}}>{nameErr}</div> : null}
 
         <span className="sechd">Who was there <span className="faint" style={{fontWeight:400}}>optional</span></span>
-        <PeopleTag value={people} onChange={setPeople} roster={roster} />
+        <PeopleTag value={people} onChange={setPeople} roster={roster} typed={typedPerson} />
 
         <span className="sechd">A line to remember it by <span className="faint" style={{fontWeight:400}}>optional</span></span>
         <input className="input" value={line} maxLength={140} aria-label="A line to remember it by" placeholder="e.g. Nobody left a slice." onChange={e=> setLine(e.target.value)} />
@@ -22639,13 +22691,20 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
       </div>
       {sheet && sheet.names ? <HomeNamesSheet found={sheet.names} onClose={()=> setSheet(null)}
         onAdd={l => { setDishes(x => x.concat(l.map(d => ({ id: uid("hd"), name: d.name.trim(), course: d.course, by:"", desc:"", photo: d.photo }))).slice(0, HOME_MAX_DISHES)); setSheet(null); }} /> : null}
-      {sheet && sheet.dish ? <HomeDishSheet dish={sheet.dish} slots={slots} cfg={cfg} makers={makers} onClose={()=> setSheet(null)}
+      {sheet && sheet.dish ? <HomeDishSheet dish={sheet.dish} slots={slots} cfg={cfg} makers={makers} full={full} busy={busy === "photo"} onPhoto={addPhotos} onClose={()=> setSheet(null)}
         onRemove={()=>{ setDishes(l => l.filter(x => x.id !== sheet.dish.id)); setSheet(null); }}
         onSave={(nd, another)=>{ setDishes(l => l.some(x => x.id === nd.id) ? l.map(x => x.id === nd.id ? nd : x) : l.concat([nd]).slice(0, HOME_MAX_DISHES)); if (!another) setSheet(null); }} /> : null}
       {lightbox >= 0 && slots.length ? <PhotoLightbox cfg={cfg} paths={slots.map(s => s.url || s.path)} index={lightbox} onClose={()=> setLightbox(-1)} /> : null}
     </div>
   );
 }
+
+// The dish a photo shows, or "" for a photo of the table. The page, the big view and the link all ask this.
+function homePhotoName(meal, path){ const d = ((meal && meal.dishes) || []).find(x => x && x.photo && x.photo === path); return d ? String(d.name || "").trim() : ""; }
+function HomeShot({ name, onOpen, children }){
+  return <figure className="hm-shot"><div className="visit-photo tap" onClick={onOpen}>{children}</div>{name ? <figcaption>{name}</figcaption> : null}</figure>;
+}
+const photoCaps = names => names.map(n => n ? { text: n } : null);
 
 function HomeMealView({ cfg, meal, profileName, onEdit, onClose, onPatch, shareNow }){
   const [sharing, setSharing] = useState(!!shareNow);
@@ -22664,12 +22723,12 @@ function HomeMealView({ cfg, meal, profileName, onEdit, onClose, onPatch, shareN
       <div className="ovbody">
         <HomeMenu model={model} photo={cover} onPhoto={()=> setLightbox(0)} />
         {photos.length > 1 ? <div className="visit-photos hm-more">{photos.map((p, i) => i ? (
-          <div key={p} className="visit-photo tap" onClick={()=> setLightbox(i)}><PhotoImg cfg={cfg} path={p} alt="" /></div>) : null)}</div> : null}
+          <HomeShot key={p} name={homePhotoName(meal, p)} onOpen={()=> setLightbox(i)}><PhotoImg cfg={cfg} path={p} alt="" /></HomeShot>) : null)}</div> : null}
         <button type="button" className="btn primary hm-wide" style={{marginTop:20}} onClick={()=> setSharing(true)}><Icon name="share" size={18} color="var(--on-accent)" />Share this menu</button>
         <div className="hm-priv"><Icon name="lock" size={14} />Only you can see it until you share it</div>
       </div>
       {sharing ? <HomeShareSheet cfg={cfg} meal={meal} opts={opts} profileName={profileName} onPatch={onPatch} onClose={()=> setSharing(false)} /> : null}
-      {lightbox >= 0 ? <PhotoLightbox cfg={cfg} paths={photos} index={lightbox} onClose={()=> setLightbox(-1)} /> : null}
+      {lightbox >= 0 ? <PhotoLightbox cfg={cfg} paths={photos} captions={photoCaps(photos.map(p => homePhotoName(meal, p)))} index={lightbox} onClose={()=> setLightbox(-1)} /> : null}
     </div>
   );
 }
@@ -22708,6 +22767,8 @@ function HomeShareSheet({ cfg, meal, opts, profileName, onPatch, onClose }){
       const m = homeMenuModel(meal, opts, profileName);
       const pay = { k:"v", hm:1, r: m.title, dt: meal.date || "", top: m.top, lead: opts.photo ? 1 : 0, ph: ph,
         ds: m.sections.map(s => ({ n: s.label, i: s.items.map(d => Object.assign({ n: d.name }, d.desc ? { d: d.desc } : {}, d.by ? { b: d.by } : {})) })) };
+      const pn = want.map(p => homePhotoName(meal, p));
+      if (pn.some(Boolean)) pay.pn = pn;                 // runs beside ph; a copy of the app from before 1.666.0 just skips it
       if (m.who) pay.who = m.who;
       if (m.line) pay.msg = m.line;
       const enc = encodeListPayload(pay);
@@ -22743,7 +22804,7 @@ function HomeShareSheet({ cfg, meal, opts, profileName, onPatch, onClose }){
               <button key={p} type="button" className={"vs-tile" + (off ? " off" : "")} aria-pressed={!off} onClick={()=> setOmit(o => Object.assign({}, o, { [p]: !o[p] }))}>
                 <span className="vs-img"><PhotoImg cfg={cfg} path={p} alt="" /></span>
                 <span className={"vs-tick" + (off ? "" : " on")}>{off ? null : <Icon name="check" size={12} color="#fff" />}</span>
-                <span className="vs-cap">{off ? <b>Left out</b> : "Photo " + (i + 1)}</span></button>); })}</div>
+                <span className="vs-cap">{off ? <b>Left out</b> : homePhotoName(meal, p) || "Photo " + (i + 1)}</span></button>); })}</div>
             <button type="button" className="btn primary hm-wide" disabled={!!busy} onClick={link}>{busy === "link" ? <span className="spin" /> : "Share the link" + (on ? "" : " with no photos")}</button>
             <button type="button" className="btn ghost hm-wide" disabled={!!busy} onClick={()=>{ setMsg(null); setView("main"); }}>Back</button>
           </>
@@ -22760,6 +22821,7 @@ function PublishedHomeMeal({ data }){
   const home = location.origin + location.pathname, signedIn = configComplete(loadConfig());
   const [lb, setLb] = useState(-1);
   const photos = (Array.isArray(data.ph) ? data.ph : []).filter(Boolean), lead = !!data.lead && photos.length > 0;
+  const names = photos.map((u, i) => (Array.isArray(data.pn) && typeof data.pn[i] === "string") ? data.pn[i] : "");
   const model = { top: data.top || "", title: data.r, date: homeLongDate(data.dt), who: data.who || "", line: data.msg || "",
     sections: (Array.isArray(data.ds) ? data.ds : []).map(s => ({ label: (s && s.n) || "", items: ((s && s.i) || []).map(d => ({ name: d.n || "", desc: d.d || "", by: d.b || "" })) })) };
   const rest = photos.map((u, i) => [u, i]).slice(lead ? 1 : 0);
@@ -22767,7 +22829,7 @@ function PublishedHomeMeal({ data }){
     <div className="pub-wrap hm-pub">
       <HomeMenu model={model} photo={lead ? <img src={photos[0]} alt={"A photo from " + data.r} onError={e=>{ const t = e.currentTarget.closest(".hm-photo"); if (t) t.style.display = "none"; }} /> : null} onPhoto={()=> setLb(0)} />
       {rest.length ? <div className="visit-photos hm-more">{rest.map(([u, i]) => (
-        <div key={i} className="visit-photo tap" onClick={()=> setLb(i)}><img src={u} alt="" loading="lazy" style={{width:"100%", height:"100%", objectFit:"cover"}} onError={hideDeadPhoto} /></div>))}</div> : null}
+        <HomeShot key={i} name={names[i]} onOpen={()=> setLb(i)}><img src={u} alt="" loading="lazy" style={{width:"100%", height:"100%", objectFit:"cover"}} onError={e=>{ const t = e.currentTarget.closest(".hm-shot"); if (t) t.style.display = "none"; }} /></HomeShot>))}</div> : null}
       {!signedIn ? (
         <div className="ab-card">
           <div className="ab-wm"><span className="b">Menu</span><span className="a">Captain</span></div>
@@ -22777,7 +22839,7 @@ function PublishedHomeMeal({ data }){
           <a className="ab-btn" href={home + "?about"} style={{padding:"12px 30px", fontSize:16}}>See what it does</a>
         </div>
       ) : null}
-      {lb >= 0 ? <PhotoLightbox paths={photos} index={lb} onClose={()=> setLb(-1)} /> : null}
+      {lb >= 0 ? <PhotoLightbox paths={photos} captions={photoCaps(names)} index={lb} onClose={()=> setLb(-1)} /> : null}
     </div>
   );
 }
@@ -35020,7 +35082,9 @@ function buildPeopleRoster(visits, conns){
   // 1.649.0: the people you eat with most first (byEatsWith); friends you've never tagged follow, then A-Z.
   return Array.from(byKey.values()).sort(byEatsWith(companionStats(visits)));
 }
-function PeopleTag({ value, onChange, roster }){
+// `typed` (a ref, optional): the form calls typed.current() at Save and gets the list WITH a name still in the box, so one
+// typed but not added is kept (1.666.0, Media).
+function PeopleTag({ value, onChange, roster, typed }){
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const list = value || [];
@@ -35030,14 +35094,20 @@ function PeopleTag({ value, onChange, roster }){
     .filter(p => p.name && !added.has(p.name.toLowerCase()))
     .filter(p => !ql || p.name.toLowerCase().indexOf(ql) !== -1 || (p.username || "").toLowerCase().indexOf(ql) !== -1)
     .slice(0, 6);
+  function withPerson(p){
+    const nm = ((p && p.name) || "").trim();
+    return !nm || added.has(nm.toLowerCase()) ? list
+      : list.concat([{ name:nm, username:p.username || undefined, user_id:p.user_id || undefined, handle:p.handle || undefined }]);
+  }
   function add(p){
-    const nm = (p.name || "").trim(); if (!nm) return;
-    if (added.has(nm.toLowerCase())){ setQ(""); setOpen(false); return; }
-    onChange(list.concat([{ name:nm, username:p.username || undefined, user_id:p.user_id || undefined, handle:p.handle || undefined }]));
+    if (!p || !(p.name || "").trim()) return;
+    const l = withPerson(p); if (l !== list) onChange(l);
     setQ(""); setOpen(false);
   }
-  function addFree(){
-    const nm = q.trim(); if (!nm) return;
+  if (typed) typed.current = ()=> withPerson(typedOne());
+  function addFree(){ add(typedOne()); }
+  function typedOne(){
+    const nm = q.trim(); if (!nm) return null;
     const low = nm.toLowerCase().replace(/^@/, "");
     // Exact name or @username match -> link to that connection's account.
     let hit = (roster || []).find(p =>
@@ -35047,7 +35117,7 @@ function PeopleTag({ value, onChange, roster }){
     // them, so typing "kristin" + Enter links the connection "Kristin Gramlich"
     // instead of creating a separate, unlinked tag.
     if (!hit && sugg.length === 1) hit = sugg[0];
-    add(hit || { name: nm });
+    return hit || { name: nm };
   }
   return (
     <div>
@@ -35802,6 +35872,7 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
   // On Save, "pending" slots are uploaded first, then the visit record's
   // .photos array is built from the final paths in slot order.
   const MAX_PHOTOS = MAX_VISIT_PHOTOS;
+  const typedPersonRef = useRef(null);
   const [photoSlots, setPhotoSlots] = useState(()=> {
     if (D && Array.isArray(D.photos)) return D.photos.slice(0, MAX_PHOTOS).map(p => ({ kind:"existing", path:p }));
     if (existing && Array.isArray(existing.photos)){
@@ -36199,7 +36270,7 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
     if (photoBusy){ toast("Still adding the photos you picked. One moment."); return; }
     const room = Math.max(0, MAX_PHOTOS - photoSlots.length);
     if (!room) return;
-    if (!hasNative("Camera")){
+    if (!usesNativePicker(source)){
       (source === "camera" ? photoCamRef : photoFileRef).current.click();
       return;
     }
@@ -36210,7 +36281,7 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
       });
       if (!urls) return;                         // cancelled: leave them be
       buzz();
-      await ingestVisitPhotoFiles(urls.map((u,i)=> dataUrlToFile(u, "photo-" + i + ".jpg")).filter(Boolean));
+      await ingestVisitPhotoFiles(urls);
     })();
   }
 
@@ -36235,14 +36306,16 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
     }
     setPhotoBusy(true);
     try {
-      const newSlots = [];
+      const newSlots = []; let lost = 0;
       for (const f of take){
-        const blob = await resizeImageToBlob(f, 1200, 0.86);
+        // 1.666.0: one photo that will not open (often still in iCloud) no longer drops the ones after it.
+        let blob; try { blob = await resizeImageToBlob(f, 1200, 0.86); } catch(e){ lost++; logMsg("ERROR","Visit photo skipped: " + e.message); continue; }
         const url  = URL.createObjectURL(blob);
         newSlots.push({ kind:"pending", blob:blob, previewUrl:url });
         // push each one into state as it finishes so the UI shows progress
         setPhotoSlots(prev => prev.concat([{ kind:"pending", blob:blob, previewUrl:url }]));
       }
+      if (lost) toast(lostPhotosNote(lost));
       logMsg("VISIT","Prepared " + newSlots.length + " visit photo(s) for upload");
     } catch(err){
       logMsg("ERROR","Visit photo resize failed: " + err.message);
@@ -36883,7 +36956,7 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
       logged_at: (existing && existing.logged_at) ? existing.logged_at : Date.now(),
       split: splitDraft || null,                 // who-pays-what split, saved with the visit
       branch: (branch || "").trim() || null,     // which location, when a place has several
-      companions: companions,                    // people you were with [{name, username?, user_id?, handle?}]
+      companions: typedPersonRef.current ? typedPersonRef.current() : companions,   // people you were with [{name, username?, user_id?, handle?}]
       loved: loved,                              // visit-level "loved" (feeds "Visits I loved")
     });
     if (svLink && !rec.sv) rec.sv = svLink;      // shared from this form, not yet saved
@@ -37382,7 +37455,7 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
           <div className="tiny faint" style={{margin:"4px 0 8px"}}>
             Tag the people you dined with. Names you've used before (and your connections) autocomplete.
           </div>
-          <PeopleTag value={companions} onChange={setCompanions} roster={peopleRoster} />
+          <PeopleTag value={companions} onChange={setCompanions} roster={peopleRoster} typed={typedPersonRef} />
         </div>
 
         <div className="fld secpanel" ref={tnAllRef} style={tnMode && !tnAll ? {display:"none"} : undefined}>
