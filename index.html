@@ -1308,6 +1308,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .hm-paper{ background:#fbf7ee; color:#231d16; padding:12px; max-width:440px; margin:0 auto; box-shadow:0 6px 22px rgba(59,45,21,0.22); }
     .hm-photo{ height:200px; margin-bottom:12px; overflow:hidden; }
     .hm-photo.tap{ cursor:zoom-in; }
+    .hm-photo.tall{ height:auto; aspect-ratio:1; }
     .hm-photo img, .hm-photo .photo-img, .hm-photo .photo-shell{ width:100%; height:100%; object-fit:cover; display:block; }
     .hm-frame{ border:1.5px solid #b48a3c; outline:1px solid rgba(180,138,60,0.45); outline-offset:-6px; padding:30px 24px 22px; text-align:center; overflow-wrap:anywhere; }
     .hm-top{ font:500 12px/1.4 'Outfit',sans-serif; letter-spacing:0.18em; text-transform:uppercase; color:#7d5c1e; }
@@ -1331,6 +1332,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .hm-sheet{ max-height:88vh; overflow-y:auto; }
     .hm-sheet-t{ font-family:var(--serif); font-size:26px; line-height:1.15; margin:2px 0 8px; }
     .hm-chips{ gap:8px; margin-top:6px; }
+    .hm-sheet .fld .hm-chips{ margin-bottom:14px; }
     .hm-chips .chip.pick{ min-height:40px; padding:8px 13px; font-size:14.5px; }
     .hm-tog{ display:flex; align-items:center; justify-content:space-between; gap:14px; min-height:50px; border-bottom:1px solid var(--line-soft); font-size:16px; }
     .hm-row{ display:flex; align-items:center; gap:12px; width:100%; min-height:58px; padding:9px 0; text-align:left; background:none; border:0; border-bottom:1px solid var(--line-soft); color:inherit; font:inherit; cursor:pointer; }
@@ -1344,6 +1346,8 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .hm-pick.on{ outline:3px solid var(--text); }
     .hm-found{ display:grid; grid-template-columns:44px 1fr auto; align-items:center; gap:8px; min-height:52px; }
     .hm-found .input{ margin:0; min-width:0; }
+    .hm-sel{ font:inherit; font-size:14px; min-height:44px; max-width:112px; padding:0 2px; background:transparent; color:var(--text-dim); border:0; border-bottom:1px solid var(--line); border-radius:0; }
+    .hm-sel option{ background:var(--bg); color:var(--text); }
     .hm-tick{ width:44px; height:44px; padding:0; border:0; background:none; cursor:pointer; position:relative; color:var(--bg); display:flex; align-items:center; justify-content:center; }
     .hm-tick::before{ content:""; position:absolute; inset:10px; border:1.5px solid var(--text); }
     .hm-tick.on::before{ background:var(--text); }
@@ -5317,7 +5321,7 @@ the plus button and choose **Log a meal at home**. Add your photos, give it a na
 what was served. Only a photo or one dish is needed. The rest is up to you.
 
 **The dishes.** Tap **Add a dish**, type its name and choose where it goes on the menu: To start, Mains, On the side, Dessert
-or To drink. You can add who made it, a few words about it, and its photo. **Add, then another** keeps going. Or tap
+or To drink. You can add who made it, a few words about it, and its photo. **Add, then another** keeps going, and **Done** adds what you typed and closes. Or tap
 **Name dishes from my photos**: the app suggests a name for each dish it can see, and you fix or untick them before any goes on the
 menu. It names what it sees and never says what is in a dish. Each ask uses one AI request.
 
@@ -22109,8 +22113,9 @@ function PublishedCollection({ data, replySlot }){
 const HOME_CACHE_KEY = "dininglog_home_meals";
 const HOME_DRAFT_KEY = "dininglog_home_draft";
 const HOME_MAX_DISHES = 60;
+const HOME_NAME_PHOTOS = 6;          // how many photos one "name my dishes" request sends
 const HOME_COURSES = [["start","To start"],["main","Mains"],["side","On the side"],["dessert","Dessert"],["drink","To drink"]];
-const HOME_NAMES = ["Family night", "Sunday dinner", "Birthday dinner", "Holiday dinner"];
+const HOME_NAMES = ["Family Night", "Sunday Dinner", "Birthday Dinner", "Holiday Dinner"];
 
 function readHomeCache(uid){
   try {
@@ -22179,9 +22184,11 @@ function homeMealsAsVisits(meals){
 
 function HomeMenu({ model, photo, onPhoto }){
   const long = model.title.length > 22 ? " long" : "";
+  const [tall, setTall] = useState(false);      // an upright phone photo gets a square frame: a wide one cut off half the food
   return (
     <div className="hm-paper">
-      {photo ? <div className={"hm-photo" + (onPhoto ? " tap" : "")} onClick={onPhoto || undefined}>{photo}</div> : null}
+      {photo ? <div className={"hm-photo" + (tall ? " tall" : "") + (onPhoto ? " tap" : "")} onClick={onPhoto || undefined}
+        onLoadCapture={e=>{ const i = e.target; if (i && i.naturalWidth) setTall(i.naturalHeight > i.naturalWidth); }}>{photo}</div> : null}
       <div className="hm-frame">
         <div className="hm-top">{model.top}</div>
         <div className={"hm-title" + long} role="heading" aria-level="2">{model.title}</div>
@@ -22236,7 +22243,7 @@ async function buildHomeMenuBlob(model, photoImg){
     if (line) lines.push(line);
     return lines;
   };
-  const photoH = photoImg ? 540 : 0;
+  const photoH = !photoImg ? 0 : (photoImg.naturalHeight || photoImg.height) > (photoImg.naturalWidth || photoImg.width) ? IW : 540;   // as .hm-photo.tall
   function paint(ctx, H){
     let y = X0;
     const text = (t, font, color, lh, track) => wrap(t, font).forEach(l => {
@@ -22272,8 +22279,8 @@ async function buildHomeMenuBlob(model, photoImg){
       s.items.forEach((d, i) => {
         if (i) y += 16;
         text(d.name, "400 56px " + SER, INK, 60);
-        if (d.desc){ y += 2; text(d.desc, "400 31px " + SAN, DIM, 42); }
-        if (d.by){ y += 2; text("Made by " + d.by, "500 28px " + SAN, GOLD, 40); }
+        if (d.desc){ y += 2; text(d.desc, "400 34px " + SAN, DIM, 45); }
+        if (d.by){ y += 2; text("Made by " + d.by, "500 32px " + SAN, GOLD, 44); }
       });
     });
     if (model.who || model.line) rule();
@@ -22369,8 +22376,11 @@ function HomeDishSheet({ dish, slots, cfg, makers, onSave, onRemove, onClose }){
     onSave(Object.assign({}, d, { id: d.id || uid("hd"), name: name, by: d.by.trim(), desc: d.desc.trim() }), another);
     if (another){ setD({ name:"", course: d.course, by:"", desc:"", photo:"" }); setErr(""); if (nameRef.current) nameRef.current.focus(); }
   };
+  // Media, 1.665.0: "Done" and a tap outside read as "finish", so a dish already typed goes on the menu. Only an empty name
+  // just closes. An edit is kept the same way; Cancel is the one way to throw it away.
+  const finish = ()=>{ if (d.name.trim()) save(false); else onClose(); };
   return (
-    <div className="sheet-bg" onClick={onClose} style={{zIndex:70}}>
+    <div className="sheet-bg" onClick={finish} style={{zIndex:70}}>
       <div className="sheet hm-sheet" onClick={e=> e.stopPropagation()} role="dialog" aria-modal="true" aria-label={isNew ? "Add a dish" : "Edit dish"}>
         <div className="grip" />
         <div className="hm-sheet-t">{isNew ? "Add a dish" : "Edit dish"}</div>
@@ -22396,7 +22406,7 @@ function HomeDishSheet({ dish, slots, cfg, makers, onSave, onRemove, onClose }){
         <button type="button" className="btn primary hm-wide" onClick={()=> save(false)}>{isNew ? "Add to the menu" : "Save"}</button>
         {isNew ? <button type="button" className="btn ghost hm-wide" onClick={()=> save(true)}>Add, then another</button>
           : <button type="button" className="btn ghost hm-wide" onClick={onRemove}>Take it off the menu</button>}
-        <button type="button" className="btn ghost hm-wide" onClick={onClose}>{isNew ? "Done" : "Cancel"}</button>
+        <button type="button" className="btn ghost hm-wide" onClick={isNew ? finish : onClose}>{isNew ? "Done" : "Cancel"}</button>
       </div>
     </div>
   );
@@ -22411,8 +22421,8 @@ function HomeNamesSheet({ found, onAdd, onClose }){
   const set = (i, p) => setRows(r => r.map((x, j) => j === i ? Object.assign({}, x, p) : x));
   const picked = rows.filter(r => r.on && r.name.trim());
   return (
-    <div className="sheet-bg" onClick={onClose} style={{zIndex:70}}>
-      <div className="sheet hm-sheet" onClick={e=> e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Check the names">
+    <div className="sheet-bg" style={{zIndex:70}}>{/* no close on a tap outside: these names cost an AI request */}
+      <div className="sheet hm-sheet" role="dialog" aria-modal="true" aria-label="Check the names">
         <div className="grip" />
         <div className="hm-sheet-t">Check the names</div>
         <div className="small muted" style={{marginBottom:10}}>Fix any that are wrong, and untick what you don&rsquo;t want.</div>
@@ -22421,7 +22431,8 @@ function HomeNamesSheet({ found, onAdd, onClose }){
             <button type="button" className={"hm-tick" + (r.on ? " on" : "")} role="checkbox" aria-checked={r.on} aria-label={"Add " + r.name} onClick={()=> set(i, { on: !r.on })}>
               {r.on ? <Icon name="check" size={16} /> : null}</button>
             <input className="input" value={r.name} maxLength={80} aria-label="Dish name" onChange={e=> set(i, { name: e.target.value })} />
-            <span className="tiny faint">{(HOME_COURSES.find(c => c[0] === r.course) || ["", ""])[1]}</span>
+            <select className="hm-sel" value={r.course} aria-label={"Where " + r.name + " goes"} onChange={e=> set(i, { course: e.target.value })}>
+              {HOME_COURSES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
           </div>
         ))}
         <button type="button" className="btn primary hm-wide" disabled={!picked.length} onClick={()=> onAdd(picked)}>
@@ -22500,7 +22511,7 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
     if (busy) return;
     setBusy("names"); setNameErr("");
     try {
-      const use = slots.slice(0, 6), urls = [];
+      const use = slots.slice(0, HOME_NAME_PHOTOS), urls = [];
       for (const s of use){
         const blob = s.blob || await (await fetch(await getPhotoBlobUrl(cfg, s.path))).blob();
         urls.push(await blobToDataUrl(await resizeImageToBlob(blob, 1100, 0.8)));
@@ -22541,6 +22552,7 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
   function startOver(){
     clearHomeDraft(); setBack(false); idRef.current = uid("home");
     setTitle(""); setDate(todayISO()); setTop("kitchen"); setDishes([]); setPeople([]); setLine(""); setSlots([]);
+    first.current = JSON.stringify(["", todayISO(), "kitchen", [], [], "", []]);     // empty is the new starting point, not a change to keep
   }
   const makers = Array.from(new Set(dishes.map(d => (d.by || "").trim()).filter(Boolean).concat(people.map(p => personDisplay(p)).filter(Boolean)))).slice(0, 8);
   const ordered = homeSections(dishes);
@@ -22607,7 +22619,7 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
           <>
             <button type="button" className="btn ghost hm-wide" disabled={!!busy} onClick={suggest}>
               {busy === "names" ? <><span className="spin" />Looking at your photos&hellip;</> : <><Icon name="camera" size={17} />Name dishes from my photos</>}</button>
-            <div className="tiny faint" style={{marginTop:6}}>It suggests names, and you check them before they go on the menu. Uses an AI request.</div>
+            <div className="tiny faint" style={{marginTop:6}}>It suggests names, and you check them before they go on the menu.{slots.length > HOME_NAME_PHOTOS ? " It looks at the first " + HOME_NAME_PHOTOS + " photos." : ""} Uses an AI request.</div>
           </>) : null}
         {nameErr ? <div className="tiny" role="alert" style={{marginTop:6, color:"var(--err-text)"}}>{nameErr}</div> : null}
 
@@ -22692,13 +22704,12 @@ function HomeShareSheet({ cfg, meal, opts, profileName, onPatch, onClose }){
       const signed = want.length ? await signSharePhotoMap(cfg, want) : {};
       const ph = want.map(p => signed[p]).filter(Boolean);
       if (ph.length < want.length){ setMsg({ t:"Some photos couldn't be added to the link. Try again." }); setBusy(""); return; }
-      const m = homeMenuModel(meal, opts, profileName), who = await myShareIdentity(cfg);
+      // Unlike a visit link, no username and no display name: the page shows neither, so the link must not carry them.
+      const m = homeMenuModel(meal, opts, profileName);
       const pay = { k:"v", hm:1, r: m.title, dt: meal.date || "", top: m.top, lead: opts.photo ? 1 : 0, ph: ph,
         ds: m.sections.map(s => ({ n: s.label, i: s.items.map(d => Object.assign({ n: d.name }, d.desc ? { d: d.desc } : {}, d.by ? { b: d.by } : {})) })) };
       if (m.who) pay.who = m.who;
       if (m.line) pay.msg = m.line;
-      if (who.u) pay.by = who.u;
-      if (who.n) pay.byn = who.n;
       const enc = encodeListPayload(pay);
       const url = (await publishVisitPage(cfg, pay, enc)) || (shareBase() + "?visit=" + enc);
       if (!(await nativeShare({ title: m.title, text: "Here's what we had:", url: url }))){
@@ -22898,7 +22909,7 @@ function HistoryView({visits, homeMeals, onOpenHomeMeal, onShareHomeMeal, restau
         placeholder="Search visits, dishes, notes, dates" />
       {meals.length ? (
         <div className="chips hm-chips hm-kinds" role="group" aria-label="Show">{[["all","All"],["out","Restaurants"],["home","At home"]].map(([k, l]) =>
-          <button key={k} type="button" className={"chip pick" + (kind === k ? " on" : "")} aria-pressed={kind === k} onClick={()=> setKind(k)}>{l}</button>)}</div>
+          <button key={k} type="button" className={"chip pick" + (kind === k ? " on" : "")} aria-pressed={kind === k} onClick={()=>{ setKind(k); if (k === "home"){ setLovedOnly(false); setCityFilter("All"); } }}>{l}</button>)}</div>
       ) : null}
 
       {/* Sort / Show / City fold behind one toggle so the visit list isn't buried
@@ -22926,13 +22937,13 @@ function HistoryView({visits, homeMeals, onOpenHomeMeal, onShareHomeMeal, restau
             <button type="button" className={"chip pick" + (sortBy === "rating" ? " on" : "")} onClick={()=> setSortBy("rating")}>Highest rated</button>
             <button type="button" className={"chip pick" + (sortBy === "restaurant" ? " on" : "")} onClick={()=> setSortBy("restaurant")}>A&ndash;Z</button>
           </div>
-          <div className="sortbar">
+          {kindNow !== "home" ? <div className="sortbar">
             <span className="sortbar-lbl">Show</span>
             <button type="button" className={"chip pick" + (!lovedOnly ? " on" : "")} onClick={()=> setLovedOnly(false)}>All visits</button>
             <button type="button" className={"chip pick" + (lovedOnly ? " on" : "")} onClick={()=> setLovedOnly(true)}
               title="Visits you marked loved, or where you loved a dish">{"♥ Visits I loved"}</button>
-          </div>
-          {cities.length >= 2 && (
+          </div> : null}
+          {cities.length >= 2 && kindNow !== "home" && (
             <div className="sortbar">
               <span className="sortbar-lbl">City</span>
               <button type="button" className={"chip pick" + (cityActive === "All" ? " on" : "")} onClick={()=> setCityFilter("All")}>All</button>
