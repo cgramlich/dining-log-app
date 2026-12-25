@@ -743,7 +743,7 @@ saved with the visit, so when you look back later you see exactly how you had it
 and every dish belongs to the whole table. Tap **Everyone had their own** and each dish gets the names: tap **Me**, a
 friend, more than one, or **Shared**. A dish somebody else had keeps their name on the visit, and it never counts as something you
 had: not in your loved dishes, not in "last time you had". Leave the question alone and nothing changes. Shared dishes count as yours too, unless
-you turn off **Count shared dishes as mine** in Settings; one you marked Loved always counts.
+you turn off **Count shared dishes as mine** in Settings. One you marked Loved always counts.
 
 **Scan the check.** Tap **Scan the check** at the top of What you had, and photograph the itemized receipt. **From the check** opens with
 what it found, in three parts. **Already on your visit**: the dishes you marked, now with a price, with your photo, note
@@ -763,7 +763,8 @@ passport, and it is never on a page you share.
 needs, so there's a separate **Add final receipt** slot. Scan it or upload a photo
 (the picker offers both), and when you create an expense item from the visit, the
 **Share** attaches that final receipt automatically. On the expense, tap a dish to leave it out, or tap **Only what I
-had** to leave out everything other people had. **The whole check** puts it all back. The people on the visit are filled in as attendees.
+had** to leave out everything other people had. A dish you shared shows two amounts, **My part** and **All of it**. Tap the one that belongs
+on the report. Your part is the price divided by everyone who had it, you included. **The whole check** puts it all back. The people on the visit are filled in as attendees.
 
 **Shared a dish?** If you split something (half a sea bass, a third of a
 seafood tower) and nobody is tagged on the visit, tap "Was this shared?" under that line on the check page and set
@@ -843,6 +844,33 @@ own **Add a photo**: up to three, purely as pictures, with no estimate
 involved. Use it for the plate itself when the visit photos are of the table and
 the people. If you *do* estimate calories from a photo, that picture is kept on
 the dish too rather than being used and discarded.
+
+-----
+
+## A meal at home
+
+Some meals worth keeping happen in your own kitchen: a holiday table, a birthday, something you spent all afternoon on. Tap
+the plus button and choose **Log a meal at home**. Add your photos, give it a name (Christmas Dinner, Italian Night), and list
+what was served. Only a photo or one dish is needed. The rest is up to you.
+
+**The dishes.** Tap **Add a dish**, type its name and choose where it goes on the menu: To start, Mains, On the side, Dessert
+or To drink. You can add who made it, a few words about it, and its photo. **Add, then another** keeps going. Or tap
+**Name dishes from my photos**: the app suggests a name for each dish it can see, and you fix or untick them before any goes on the
+menu. It names what it sees and never says what is in a dish. Each ask uses one AI request.
+
+**Your menu.** Save, and the meal opens as a printed menu with your photo at the top. The first line says whose kitchen it came
+from, or **At our house**. Add who was there and a line to remember it by if you like. Tap **Edit** to change
+anything, or to delete the meal.
+
+**Share it as a menu.** Nobody else can see a meal at home until you share it. Tap **Share this menu** and choose what goes
+on it: the photo, who made what, who was there (off until you turn it on) and your line. **Send as a picture** makes one image of the menu
+for a text or a group chat. **Send a link with all the photos** opens the menu in a browser, with no app or account
+needed. You see every photo first and can leave any out. If you delete the meal later, a link you already sent keeps working.
+
+**Where it lives.** Meals at home are in your **History** with your restaurant visits. Once you have one, **All**, **Restaurants** and
+**At home** at the top choose what you see, and the search box finds them by dish, name or who was there. They don't count toward
+your places, cities, badges or Year in Food, and they never go to the community.
+With no signal, the meal waits on your phone and goes up by itself. New photos need a connection to save.
 
 -----
 
@@ -1453,7 +1481,7 @@ places that split the travel, rather than the ones nearest whoever happened to
 be organising.
 
 **One vote each.** A guest cannot send a second vote under a name that has already
-voted. If two people share a name, the second adds a last initial. Someone who votes
+voted. If two people share a name, the second adds a last initial, or the whole last name. Someone who votes
 from the link and then signs in on the same browser keeps one vote, not two. A shared
 link cannot prove who is holding it, so while voting is open you also see everyone who
 has voted, and a note beside any votes that may be the same person. Tap **Remove**
@@ -1721,7 +1749,7 @@ data**, tap **Export your history** for two ways to get it out:
 - **Printable**: a clean page grouped by visit, newest first. Tap **Print /
   Save PDF** to save it as a PDF or print it on paper, a nice keepsake.
 
-Photos are not included in either one. Both are text only. The export is built
+Meals at home are in both, marked (at home). Photos are not included in either one. Both are text only. The export is built
 right on your device from what you have already logged.
 
 ## Your data and privacy
