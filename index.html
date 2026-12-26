@@ -3113,7 +3113,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.668.0";
+const APP_VERSION   = "1.669.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -5334,7 +5334,7 @@ menu. It names what it sees and never says what is in a dish. Each ask uses one 
 
 **A photo for each dish.** While you add or change a dish, tap **Camera** to take its photo, **Library** to choose one from your
 album, or a photo the meal already has. In the list, tap the small camera beside a dish that has no photo yet. A dish's name shows under its
-photo on your menu and on the link you send. A meal holds up to 15 photos.
+photo on your menu and on the link you send. If you take a dish off the menu, the app asks whether its photo goes too. A meal holds up to 15 photos.
 
 **Your menu.** Save, and the meal opens as a printed menu with your photo at the top. The first line says whose kitchen it came
 from, or **At our house**. Add who was there and a line to remember it by if you like. Tap **Edit** to change
@@ -19087,7 +19087,7 @@ function App({openShare}){
     <div id="app-shell">
       {/* Home owns its own header (wordmark + greeting + Settings gear), so the
           shared TopBar is hidden there to avoid a duplicate "MenuCaptain". */}
-      {tab !== "home" ? <TopBar tab={tab} onShare={shareApp}
+      {tab !== "home" ? <TopBar tab={tab} atHome={homeMeals.length > 0} onShare={shareApp}
         onOpenSettings={()=> setTab("settings")} pendingReqs={pendingReqs}
         onChat={configComplete(config) ? openChat : null} chatDot={supportUnread > 0} /> : null}
       {/* Home hides the TopBar, so reserve the status-bar (notch) space here, or
@@ -20745,11 +20745,11 @@ function NewLookBar({onShare, onChat, chatDot, onOpenSettings, pendingReqs}){
     </div>
   );
 }
-function TopBar({tab, onShare, onOpenSettings, pendingReqs, onChat, chatDot}){
+function TopBar({tab, atHome, onShare, onOpenSettings, pendingReqs, onChat, chatDot}){
   const titles = {
     // In the new look the bar already carries the name, so History says what it is (Chris, 2026-11-22,
     // by card in the Media session: "History"; board t12 redrawn to match). Today's look is unchanged.
-    history:[isNewLook() ? "History" : "MenuCaptain","Where you have been"],
+    history:[isNewLook() ? "History" : "MenuCaptain", atHome ? "Meals out and at home" : "Where you have been"],
     restaurants:["Places","Your restaurants & menus"],
     discover:["You","Your recaps, people and badges"],
     settings:["Settings","Sync & configuration"],
@@ -22608,6 +22608,18 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
     })();
   }
   const openDish = d => setSheet({ dish: d });
+  // A dish that goes left its photo behind, now without a name, and ticked for the link (Media, 1.668.0). Asked, not assumed:
+  // the photo may be of the whole table. A photo another dish also uses stays, and closing the question changes nothing.
+  async function takeOff(d){
+    const now = dishes.find(x => x.id === d.id) || d, p = now.photo;
+    if (p && slots.some(s => s.path === p) && !dishes.some(x => x.id !== d.id && x.photo === p)){
+      const both = await ask({ title: "Take its photo off too?", why: "The photo of " + now.name + " is part of this meal. If you keep it, it stays with your other photos, without a name.",
+                               yes: "Take both off", no: "Keep the photo", dismiss: null });
+      if (both === null) return;
+      if (both) dropPhoto(p);
+    }
+    setDishes(l => l.filter(x => x.id !== d.id)); setSheet(null);
+  }
   const shootDish = d => addPhotos("", p => setDishes(l => l.map(x => x.id === d.id ? Object.assign({}, x, { photo: p }) : x)));
   const dropPhoto = (p)=>{
     setSlots(l => l.filter(s => s.path !== p));
@@ -22757,7 +22769,7 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
       {sheet && sheet.names ? <HomeNamesSheet found={sheet.names} onClose={()=> setSheet(null)}
         onAdd={l => { setDishes(x => x.concat(l.map(d => ({ id: uid("hd"), name: d.name.trim(), course: d.course, by:"", desc:"", photo: d.photo }))).slice(0, HOME_MAX_DISHES)); setSheet(null); }} /> : null}
       {sheet && sheet.dish ? <HomeDishSheet dish={sheet.dish} slots={slots} cfg={cfg} makers={makers} full={full} busy={busy === "photo"} onPhoto={addPhotos} onClose={()=> setSheet(null)}
-        onRemove={()=>{ setDishes(l => l.filter(x => x.id !== sheet.dish.id)); setSheet(null); }}
+        onRemove={()=> takeOff(sheet.dish)}
         onSave={(nd, another)=>{ setDishes(l => l.some(x => x.id === nd.id) ? l.map(x => x.id === nd.id ? nd : x) : l.concat([nd]).slice(0, HOME_MAX_DISHES)); if (!another) setSheet(null); }} /> : null}
       {lightbox >= 0 && slots.length ? <PhotoLightbox cfg={cfg} paths={slots.map(s => s.url || s.path)} index={lightbox} onClose={()=> setLightbox(-1)} /> : null}
     </div>

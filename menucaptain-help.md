@@ -860,7 +860,7 @@ menu. It names what it sees and never says what is in a dish. Each ask uses one 
 
 **A photo for each dish.** While you add or change a dish, tap **Camera** to take its photo, **Library** to choose one from your
 album, or a photo the meal already has. In the list, tap the small camera beside a dish that has no photo yet. A dish's name shows under its
-photo on your menu and on the link you send. A meal holds up to 15 photos.
+photo on your menu and on the link you send. If you take a dish off the menu, the app asks whether its photo goes too. A meal holds up to 15 photos.
 
 **Your menu.** Save, and the meal opens as a printed menu with your photo at the top. The first line says whose kitchen it came
 from, or **At our house**. Add who was there and a line to remember it by if you like. Tap **Edit** to change
