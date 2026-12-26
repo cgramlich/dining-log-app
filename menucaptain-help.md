@@ -849,8 +849,8 @@ the dish too rather than being used and discarded.
 
 ## A meal at home
 
-Some meals worth keeping happen in your own kitchen: a holiday table, a birthday, something you spent all afternoon on. Tap
-the plus button and choose **Log a meal at home**. Add your photos, give it a name (Christmas Dinner, Italian Night), and list
+Some meals worth keeping happen in your own kitchen: a holiday table, a birthday, something you spent all afternoon on. On
+Home, tap **Special meal at home?**, or tap the plus button and choose **Log a meal at home**. Add your photos, give it a name (Christmas Dinner, Italian Night), and list
 what was served. Only a photo or one dish is needed. The rest is up to you.
 
 **The dishes.** Tap **Add a dish**, type its name and choose where it goes on the menu: To start, Mains, On the side, Dessert
@@ -871,7 +871,7 @@ on it: the photo, who made what, who was there (off until you turn it on) and yo
 for a text or a group chat. **Send a link with all the photos** opens the menu in a browser, with no app or account
 needed. You see every photo first and can leave any out. If you delete the meal later, a link you already sent keeps working.
 
-**Where it lives.** Meals at home are in your **History** with your restaurant visits. Once you have one, **All**, **Restaurants** and
+**Where it lives.** Meals at home are in your **History** with your restaurant visits. **See yours** on Home opens them. Once you have one, **All**, **Restaurants** and
 **At home** at the top choose what you see, and the search box finds them by dish, name or who was there. They don't count toward
 your places, cities, badges or Year in Food, and they never go to the community.
 With no signal, the meal waits on your phone and goes up by itself. New photos need a connection to save.
