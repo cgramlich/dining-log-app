@@ -796,6 +796,8 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .pl-mrow-t .n{ font-family:var(--serif); font-weight:400; font-size:20px; line-height:1.15; }
     .pl-mrow-t .s{ font-size:13.5px; color:var(--n-dim); margin-top:2px; }
     .nl-door-h{ font-family:var(--serif); font-weight:400; font-size:24px; line-height:1.1; }
+    .nl-door-links{ display:flex; flex-wrap:wrap; gap:4px 22px; }
+    .nl-door-links button.nl-link{ background:none; border:0; cursor:pointer; min-height:0; padding:0; }
     .nl-door-p{ font-size:14.5px; line-height:1.45; color:var(--n-dim); margin:4px 0 10px; }
     .nl-link{ display:inline-flex; gap:6px; align-items:center; font-family:'Outfit',sans-serif; font-size:15px; font-weight:500;
       color:var(--n-ink); background:none; border:0; padding:0; cursor:pointer; }
@@ -16153,7 +16155,7 @@ function FindPlaceView({ cfg, restaurants, visits, onOpenRestaurant, onCreateRes
 function HomeView({ profile, notices, restaurants, visits, menus, cfg, onOpenRestaurant, onChat, chatDot, homePhoto, onSetHomePhoto,
                     onScanMenu, onAtRestaurant, onAtPlace, onFindPlace, onOpenSettings, onShareApp, onBrowseAll, pendingReqs,
                     newsTick, onReadIssue, onSendIssue,
-                    wineBook, onWineVerdict, onWineOpen, onWineLater, onWineDrop }){
+                    wineBook, onWineVerdict, onWineOpen, onWineLater, onWineDrop, onHomeMeal, homeCount, onSeeHomeMeals }){
   const [showAllVisits, setShowAllVisits] = useState(false);   // Recent visits: 3, then expand
   // Standing in one of your places? (1.589.0, see AT_PLACE_M.) The first card names it and opens
   // its menu in one tap. Location is read only while Home is on screen and only if already
@@ -16324,6 +16326,21 @@ function HomeView({ profile, notices, restaurants, visits, menus, cfg, onOpenRes
             <div className="nl-door-h">Looking for somewhere to eat?</div>
             <div className="nl-door-p">Search by name, find one near you, or let us pick.</div>
             <span className="nl-link">Find a place {nlArrow}</span>
+          </div>
+        </div>
+      ) : null}
+      {/* A meal at home (1.667.0, Chris 2026-12-25: "Don't we want something on the home screen ... 'Special meal at home?'").
+          Until then the plus sheet was its only door. Once there is one, the same row leads back to them, because he also
+          asked where the old ones are found: they live in History, and this opens it already set to At home. */}
+      {onHomeMeal ? (
+        <div className="nl-door nl-door-home" onClick={onHomeMeal}>
+          <Icon name="home" size={22} />
+          <div style={{flex:1, minWidth:0}}>
+            <div className="nl-door-h">Special meal at home?</div>
+            <div className="nl-door-p">Add a photo of each dish and share it as a menu.</div>
+            <span className="nl-door-links"><span className="nl-link">Log a meal at home {nlArrow}</span>
+              {homeCount ? <button type="button" className="nl-link" aria-label="See your meals at home"
+                onClick={(e)=>{ e.stopPropagation(); onSeeHomeMeals(); }}>See yours {nlArrow}</button> : null}</span>
           </div>
         </div>
       ) : null}
@@ -16646,6 +16663,7 @@ function App({openShare}){
   const homeRef = useRef(null);
   if (homeRef.current === null) homeRef.current = readHomeCache((loadConfig() || {}).userId);
   const [homeMeals, setHomeMeals] = useState(()=> sortHomeMeals(homeRef.current.meals));
+  const histKindRef = useRef("all");   // what History shows when it opens: "home" once, from Home's "See yours"
   const homeQ = useRef(Promise.resolve());
   const [meta, setMeta]               = useState({});      // small per-user state (app_shares)
   const [splits, setSplits]           = useState([]);      // saved standalone check splits
@@ -19097,6 +19115,8 @@ function App({openShare}){
             onAtRestaurant={()=> setOverlay({ type:"atRestaurant" })}
             onAtPlace={openAtPlace}
             onFindPlace={()=> setOverlay({ type:"findPlace" })}
+            onHomeMeal={()=> setOverlay({ type:"homeMealNew" })} homeCount={homeMeals.length}
+            onSeeHomeMeals={()=>{ histKindRef.current = "home"; setTab("history"); }}
             onOpenSettings={()=> setTab("settings")}
             onShareApp={shareApp}
             onBrowseAll={()=> setTab("restaurants")}
@@ -19115,7 +19135,7 @@ function App({openShare}){
               </div>
             ) : null}
             <HistoryView visits={visits} restaurantById={restaurantById}
-              homeMeals={homeMeals}
+              homeMeals={homeMeals} firstKind={()=>{ const k = histKindRef.current; histKindRef.current = "all"; return k; }}
               onOpenHomeMeal={(m)=> setOverlay({ type:"homeMeal", id:m.id })}
               onShareHomeMeal={(m)=> setOverlay({ type:"homeMeal", id:m.id, share:true })}
               cfg={config} syncing={sync.status === "busy"}
@@ -22866,7 +22886,7 @@ function HomeMealCard({ meal, cfg, onOpen, onShare, onPhoto }){
   );
 }
 
-function HistoryView({visits, homeMeals, onOpenHomeMeal, onShareHomeMeal, restaurantById, cfg, syncing, onOpen, onOpenYearInFood, onOpenPassport, onSplitVisit, onOpenRestaurant, onScanMenu, onLogVisit, onAddPlace, onToggleLoved, onShareVisit, replies, onRepliesChanged, replyDoors, collections, onOpenCollection, onNewCollection}){
+function HistoryView({visits, homeMeals, firstKind, onOpenHomeMeal, onShareHomeMeal, restaurantById, cfg, syncing, onOpen, onOpenYearInFood, onOpenPassport, onSplitVisit, onOpenRestaurant, onScanMenu, onLogVisit, onAddPlace, onToggleLoved, onShareVisit, replies, onRepliesChanged, replyDoors, collections, onOpenCollection, onNewCollection}){
   // Friends' replies about a visit, found by its shared-record id (2026-10-10).
   // The open conversation is held as { uid, key } (person + subject), not by a
   // thread id, so it can be opened before anything has been said and a refresh
@@ -22895,7 +22915,7 @@ function HistoryView({visits, homeMeals, onOpenHomeMeal, onShareHomeMeal, restau
   const [filtersOpen, setFiltersOpen] = useState(false); // sort/show/city fold behind one toggle (same as Places)
   const [lightbox, setLightbox] = useState(null);      // {paths, index} | null
   const meals = homeMeals || [];
-  const [kind, setKind] = useState("all");             // all | out | home; only offered once there is a meal at home
+  const [kind, setKind] = useState(()=> firstKind ? firstKind() : "all");   // all | out | home; only offered once there is a meal at home
   if (!visits.length && !meals.length){
     // WHY: visits starts empty before the first data load completes. Show a
     // neutral loading state so users don't see "No visits yet" on sign-in.
