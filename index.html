@@ -1308,7 +1308,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       line-height:1.08 !important; margin:4px 0 10px !important; color:var(--n-ink); }
     /* ---- Meals at home (1.665.0). The menu is always cream paper with dark ink, in Dark too: it is a printed thing,
        and it is what the picture and the link look like. Media's sample, 2026-12-25. ---- */
-    .hm-paper{ background:#fbf7ee; color:#231d16; padding:12px; max-width:440px; margin:0 auto; box-shadow:0 6px 22px rgba(59,45,21,0.22); }
+    .hm-paper{ background:#fbf7ee; color:#231d16; padding:12px; max-width:440px; margin:0 auto; box-shadow:0 3px 14px rgba(59,45,21,0.20); }
     .hm-photo{ height:200px; margin-bottom:12px; overflow:hidden; }
     .hm-photo.tap{ cursor:zoom-in; }
     .hm-photo.tall{ height:auto; aspect-ratio:1; }
@@ -3113,7 +3113,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.667.0";
+const APP_VERSION   = "1.668.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -5328,7 +5328,7 @@ Home, tap **Special meal at home?**, or tap the plus button and choose **Log a m
 what was served. Only a photo or one dish is needed. The rest is up to you.
 
 **The dishes.** Tap **Add a dish**, type its name and choose where it goes on the menu: To start, Mains, On the side, Dessert
-or To drink. You can add who made it and a few words about it. **Add, then another** keeps going, and **Done** adds what you typed and closes. Or tap
+or To drink. You can add who made it and a few words about it. Made together? Tap everyone who helped, and it reads "Made by Grandma and Aunt Sue". **Add, then another** keeps going, and **Done** adds what you typed and closes. Or tap
 **Name dishes from my photos**: the app suggests a name for each dish it can see, and you fix or untick them before any goes on the
 menu. It names what it sees and never says what is in a dish. Each ask uses one AI request.
 
@@ -5340,8 +5340,11 @@ photo on your menu and on the link you send. A meal holds up to 15 photos.
 from, or **At our house**. Add who was there and a line to remember it by if you like. Tap **Edit** to change
 anything, or to delete the meal.
 
-**Share it as a menu.** Nobody else can see a meal at home until you share it. Tap **Share this menu** and choose what goes
-on it: the photo, who made what, who was there (off until you turn it on) and your line. **Send as a picture** makes one image of the menu
+**Who helped, and who did the dishes.** Under **Who helped**, name anyone who helped with the whole meal, and whoever did the
+dishes. Tap the names of the people who were there, or type your own. Both go at the bottom of the menu.
+
+**Share it as a menu.** Nobody else can see a meal at home until you share it. Tap **Share this meal** and choose what goes
+on the menu: the photo, who made what, who helped and did the dishes, who was there (off until you turn it on) and your line. **Send as a picture** makes one image of the menu
 for a text or a group chat. **Send a link with all the photos** opens the menu in a browser, with no app or account
 needed. You see every photo first and can leave any out. If you delete the meal later, a link you already sent keeps working.
 
@@ -22220,7 +22223,18 @@ function homeSections(dishes){
   const out = (rest.length ? [{ k:"", label:"", items: rest }] : []).concat(known);
   return out.length > 1 ? out : out.map(s => Object.assign({}, s, { label:"" }));
 }
-function homeShareOpts(meal){ return Object.assign({ photo:true, by:true, who:false, line:true }, (meal && meal.share) || {}); }
+function homeShareOpts(meal){ return Object.assign({ photo:true, by:true, help:true, who:false, line:true }, (meal && meal.share) || {}); }
+/* Several people on one dish (1.668.0, Chris 2026-12-25: "can I have more than one person that helped on a meal or on a part
+   of the meal?"). The names stay ONE piece of text ("Molly and Coco"), because copies of the app from before this show that
+   text as it is. Road not taken: a list beside the text, which an older copy would leave behind after an edit. */
+function homeNameList(text){
+  return String(text || "").replace(/(?:\s*,|\s+(?:and|&))\s*$/i, "").split(/\s*,\s*(?:(?:and|&)\s+)?|\s+(?:and|&)\s+/i).map(x => x.trim()).filter(Boolean);
+}
+function homeJoinNames(l){ return l.length < 2 ? (l[0] || "") : l.slice(0, -1).join(", ") + " and " + l[l.length - 1]; }
+function homeHelpLabel(meal){
+  const k = !!String((meal && meal.kit) || "").trim(), w = !!String((meal && meal.wash) || "").trim();
+  return k && w ? "Who helped, and who did the dishes" : w ? "Who did the dishes" : k ? "Who helped" : "";
+}
 function homePeopleText(meal){ return ((meal && meal.people) || []).map(p => personDisplay(p)).filter(Boolean).join(", "); }
 // What the menu shows, worked out once, so the page, the picture and the link can never disagree.
 function homeMenuModel(meal, opts, name){
@@ -22230,6 +22244,7 @@ function homeMenuModel(meal, opts, name){
     sections: homeSections(meal.dishes).map(s => ({ label: s.label, items: s.items.map(d => ({
       name: String(d.name).trim(), desc: String(d.desc || "").trim(), by: o.by ? String(d.by || "").trim() : "" })) })),
     who: o.who ? homePeopleText(meal) : "", line: o.line ? String(meal.line || "").trim() : "",
+    kit: o.help ? String(meal.kit || "").trim() : "", wash: o.help ? String(meal.wash || "").trim() : "",
   };
 }
 // For the CSV and the printable history, which read visits. The words "at home" sit where the city goes.
@@ -22237,6 +22252,9 @@ function homeMealsAsVisits(meals){
   return (meals || []).map(m => ({ id: m.id, date: m.date, restaurant_name: (m.title || "A meal") + " (at home)",
     dishes: (m.dishes || []).map(d => ({ name: d.name })), notes: m.line || "", companions: m.people || [], logged_at: m.created_at || 0 }));
 }
+
+// The people under the dishes, in the order of the evening: cooking, eating, washing up.
+function homeCredits(model){ return [["Helped in the kitchen", model.kit], ["At the table", model.who], ["Did the dishes", model.wash]].filter(c => c[1]); }
 
 function HomeMenu({ model, photo, onPhoto }){
   const long = model.title.length > 22 ? " long" : "";
@@ -22262,8 +22280,8 @@ function HomeMenu({ model, photo, onPhoto }){
             ))}
           </div>
         ))}
-        {model.who || model.line ? <div className="hm-rule" /> : null}
-        {model.who ? <div className="hm-who"><b>At the table</b>{model.who}</div> : null}
+        {homeCredits(model).length || model.line ? <div className="hm-rule" /> : null}
+        {homeCredits(model).map(([l, t]) => <div key={l} className="hm-who"><b>{l}</b>{t}</div>)}
         {model.line ? <div className="hm-line">&ldquo;{model.line}&rdquo;</div> : null}
         <div className="hm-mark"><McLogo h={54} /></div>
       </div>
@@ -22339,8 +22357,9 @@ async function buildHomeMenuBlob(model, photoImg){
         if (d.by){ y += 2; text("Made by " + d.by, "500 32px " + SAN, GOLD, 44); }
       });
     });
-    if (model.who || model.line) rule();
-    if (model.who){ y += 26; text("At the table", "500 31px " + SAN, "#3f3427", 42); text(model.who, "400 31px " + SAN, "#3f3427", 44); }
+    const credits = homeCredits(model);
+    if (credits.length || model.line) rule();
+    credits.forEach(([l, t]) => { y += 26; text(l, "500 31px " + SAN, "#3f3427", 42); text(t, "400 31px " + SAN, "#3f3427", 44); });
     if (model.line){ y += 30; text("\u201c" + model.line + "\u201d", "italic 400 44px " + SER, INK, 56); }
     y += 44;
     if (logo && ctx) ctx.drawImage(logo, CX - 100, y, 200, 150);
@@ -22420,6 +22439,22 @@ function readHomeDraft(uid){
 function clearHomeDevice(){ try { localStorage.removeItem(HOME_CACHE_KEY); localStorage.removeItem(HOME_DRAFT_KEY); } catch(e){} }
 function clearHomeDraft(){ try { localStorage.removeItem(HOME_DRAFT_KEY); } catch(e){} }
 
+// Who did a job: type names, or tap them. Each name is on or off by itself, so any number can share one job.
+function HomeNamesField({ label, value, names, placeholder, hint, onChange }){
+  const list = homeNameList(value), at = n => list.findIndex(x => x.toLowerCase() === n.toLowerCase());
+  return (
+    <>
+      <label className="fld"><span className="lbl">{label}</span>
+        <input className="input" value={value} maxLength={160} placeholder={placeholder} onChange={e=> onChange(e.target.value)} /></label>
+      {names.length ? <div style={{marginTop:-6, marginBottom:16}}>
+        <div className="chips hm-chips" role="group" aria-label={label} style={{marginBottom:0}}>{names.map(n => (
+          <button key={n} type="button" className={"chip pick" + (at(n) >= 0 ? " on" : "")} aria-pressed={at(n) >= 0}
+            onClick={()=> onChange(homeJoinNames(at(n) >= 0 ? list.filter((x, i) => i !== at(n)) : list.concat([n])))}>{n}</button>))}</div>
+        {hint && names.length > 1 ? <div className="tiny faint" style={{marginTop:6}}>{hint}</div> : null}</div> : null}
+    </>
+  );
+}
+
 function HomeDishSheet({ dish, slots, cfg, makers, full, busy, onPhoto, onSave, onRemove, onClose }){
   const [d, setD] = useState(()=> Object.assign({ name:"", course:"main", by:"", desc:"", photo:"" }, dish || {}));
   const [err, setErr] = useState("");
@@ -22458,10 +22493,8 @@ function HomeDishSheet({ dish, slots, cfg, makers, full, busy, onPhoto, onSave, 
         <div className="fld"><span className="lbl">Where it goes on the menu</span>
           <div className="chips hm-chips">{HOME_COURSES.map(([k, l]) => (
             <button key={k} type="button" className={"chip pick" + (d.course === k ? " on" : "")} aria-pressed={d.course === k} onClick={()=> f("course", k)}>{l}</button>))}</div></div>
-        <label className="fld"><span className="lbl">Who made it (optional)</span>
-          <input className="input" value={d.by} maxLength={40} placeholder="e.g. Grandma" onChange={e=> f("by", e.target.value)} /></label>
-        {makers.length ? <div className="chips hm-chips" style={{marginTop:-6, marginBottom:14}}>{makers.map(n => (
-          <button key={n} type="button" className={"chip pick" + (d.by === n ? " on" : "")} aria-pressed={d.by === n} onClick={()=> f("by", d.by === n ? "" : n)}>{n}</button>))}</div> : null}
+        <HomeNamesField label="Who made it (optional)" value={d.by} names={makers} placeholder="e.g. Grandma and Aunt Sue"
+          hint="Made together? Tap everyone who helped." onChange={v => f("by", v)} />
         <label className="fld"><span className="lbl">A few words about it (optional)</span>
           <input className="input" value={d.desc} maxLength={120} placeholder="e.g. Horseradish cream, au jus" onChange={e=> f("desc", e.target.value)} /></label>
         <button type="button" className="btn primary hm-wide" onClick={()=> save(false)}>{isNew ? "Add to the menu" : "Save"}</button>
@@ -22516,6 +22549,8 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
   const [dishes, setDishes] = useState(from.dishes || []);
   const [people, setPeople] = useState(from.people || []);
   const [line, setLine] = useState(from.line || "");
+  const [kit, setKit] = useState(from.kit || "");       // helped in the kitchen, with the meal as a whole
+  const [wash, setWash] = useState(from.wash || "");    // did the dishes
   const [slots, setSlots] = useState(()=> ((meal && meal.photos) || []).map(p => ({ path: p })));
   const [sheet, setSheet] = useState(null);           // {dish} | {names:[...]}
   const [busy, setBusy] = useState("");               // "photo" | "names" | "save"
@@ -22527,8 +22562,8 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
   const forDish = useRef(null);                       // who gets the photo being picked: a dish, or nobody (the meal)
   const typedPerson = useRef(null);
   const full = slots.length >= MAX_VISIT_PHOTOS;
-  const first = useRef(JSON.stringify([title, date, top, dishes, people, line, slots.map(s => s.path)]));
-  const now = JSON.stringify([title, date, top, dishes, people, line, slots.map(s => s.path)]);
+  const first = useRef(JSON.stringify([title, date, top, dishes, people, line, slots.map(s => s.path), kit, wash]));
+  const now = JSON.stringify([title, date, top, dishes, people, line, slots.map(s => s.path), kit, wash]);
   const dirty = back || now !== first.current;
   const latest = useRef(slots); latest.current = slots;
   useEffect(()=> ()=>{ latest.current.forEach(s => { if (s.url) URL.revokeObjectURL(s.url); }); }, []);
@@ -22537,7 +22572,7 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
   useEffect(()=>{
     if (meal || now === first.current) return;
     try { localStorage.setItem(HOME_DRAFT_KEY, JSON.stringify({ u: me, pics: slots.length,
-      m: { id: idRef.current, title, date, top, people, line, dishes: dishes.map(d => Object.assign({}, d, { photo:"" })) } })); } catch(e){}
+      m: { id: idRef.current, title, date, top, people, line, kit, wash, dishes: dishes.map(d => Object.assign({}, d, { photo:"" })) } })); } catch(e){}
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now]);
 
@@ -22606,7 +22641,7 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
       const t = Date.now();
       clearHomeDraft();
       onSave(Object.assign({}, meal || {}, { id: idRef.current, title: title.trim() || "A meal at home", date: date || todayISO(), top: top,
-        dishes: dishes, people: typedPerson.current ? typedPerson.current() : people, line: line.trim(), photos: slots.map(s => s.path), created_at: (meal && meal.created_at) || t, updated_at: t }));
+        dishes: dishes, people: typedPerson.current ? typedPerson.current() : people, line: line.trim(), kit: kit.trim(), wash: wash.trim(), photos: slots.map(s => s.path), created_at: (meal && meal.created_at) || t, updated_at: t }));
     } catch(e){
       setErr("The photos didn't finish uploading. " + (e.message || "") + " Everything is still here. Tap Save to try again.");
       setBusy(""); setStep("");
@@ -22623,10 +22658,12 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
   }
   function startOver(){
     clearHomeDraft(); setBack(false); idRef.current = uid("home");
-    setTitle(""); setDate(todayISO()); setTop("kitchen"); setDishes([]); setPeople([]); setLine(""); setSlots([]);
-    first.current = JSON.stringify(["", todayISO(), "kitchen", [], [], "", []]);     // empty is the new starting point, not a change to keep
+    setTitle(""); setDate(todayISO()); setTop("kitchen"); setDishes([]); setPeople([]); setLine(""); setKit(""); setWash(""); setSlots([]);
+    first.current = JSON.stringify(["", todayISO(), "kitchen", [], [], "", [], "", ""]);     // empty is the new starting point, not a change to keep
   }
-  const makers = Array.from(new Set(dishes.map(d => (d.by || "").trim()).filter(Boolean).concat(people.map(p => personDisplay(p)).filter(Boolean)))).slice(0, 8);
+  // The names to tap: everyone at the table, anyone already given a job, and you. The cook is often not on the list of guests.
+  const makers = people.map(p => personDisplay(p)).concat(dishes.reduce((l, d) => l.concat(homeNameList(d.by)), []), homeNameList(kit), homeNameList(wash), [firstNameOf(profileName)])
+    .filter((n, i, all) => n && all.findIndex(x => (x || "").toLowerCase() === n.toLowerCase()) === i).slice(0, 18);
   const ordered = homeSections(dishes);
   const courseOf = k => (HOME_COURSES.find(c => c[0] === k) || ["", ""])[1];
   return (
@@ -22702,6 +22739,10 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
         <span className="sechd">Who was there <span className="faint" style={{fontWeight:400}}>optional</span></span>
         <PeopleTag value={people} onChange={setPeople} roster={roster} typed={typedPerson} />
 
+        <span className="sechd">Who helped <span className="faint" style={{fontWeight:400}}>optional</span></span>
+        <HomeNamesField label="Helped in the kitchen" value={kit} names={makers} placeholder="e.g. Grandma and Aunt Sue" onChange={setKit} />
+        <HomeNamesField label="Did the dishes" value={wash} names={makers} placeholder="e.g. Dad and the boys" onChange={setWash} />
+
         <span className="sechd">A line to remember it by <span className="faint" style={{fontWeight:400}}>optional</span></span>
         <input className="input" value={line} maxLength={140} aria-label="A line to remember it by" placeholder="e.g. Nobody left a slice." onChange={e=> setLine(e.target.value)} />
         <div className="tiny faint" style={{marginTop:6}}>It goes at the bottom of the menu. You can leave it off when you share.</div>
@@ -22735,7 +22776,7 @@ function HomeMealView({ cfg, meal, profileName, onEdit, onClose, onPatch, shareN
   const [lightbox, setLightbox] = useState(-1);
   const opts = homeShareOpts(meal), photos = meal.photos || [];
   // The page is yours, so it shows everything. While the share sheet is open it shows what they will get.
-  const model = homeMenuModel(meal, sharing ? opts : { by:true, who:true, line:true }, profileName);
+  const model = homeMenuModel(meal, sharing ? opts : { by:true, help:true, who:true, line:true }, profileName);
   const cover = photos.length && (!sharing || opts.photo) ? <PhotoImg cfg={cfg} path={photos[0]} alt="" /> : null;
   return (
     <div className="overlay hm-view">
@@ -22748,7 +22789,7 @@ function HomeMealView({ cfg, meal, profileName, onEdit, onClose, onPatch, shareN
         <HomeMenu model={model} photo={cover} onPhoto={()=> setLightbox(0)} />
         {photos.length > 1 ? <div className="visit-photos hm-more">{photos.map((p, i) => i ? (
           <HomeShot key={p} name={homePhotoName(meal, p)} onOpen={()=> setLightbox(i)}><PhotoImg cfg={cfg} path={p} alt="" /></HomeShot>) : null)}</div> : null}
-        <button type="button" className="btn primary hm-wide" style={{marginTop:20}} onClick={()=> setSharing(true)}><Icon name="share" size={18} color="var(--on-accent)" />Share this menu</button>
+        <button type="button" className="btn primary hm-wide" style={{marginTop:20}} onClick={()=> setSharing(true)}><Icon name="share" size={18} color="var(--on-accent)" />Share this meal</button>
         <div className="hm-priv"><Icon name="lock" size={14} />Only you can see it until you share it</div>
       </div>
       {sharing ? <HomeShareSheet cfg={cfg} meal={meal} opts={opts} profileName={profileName} onPatch={onPatch} onClose={()=> setSharing(false)} /> : null}
@@ -22764,7 +22805,7 @@ function HomeShareSheet({ cfg, meal, opts, profileName, onPatch, onClose }){
   const [msg, setMsg] = useState(null);                  // {ok, t}
   const photos = meal.photos || [];
   const rows = [["photo", "Photo at the top", photos.length > 0], ["by", "Who made what", (meal.dishes || []).some(d => (d.by || "").trim())],
-                ["who", "Who was there", !!homePeopleText(meal)], ["line", "Your line", !!(meal.line || "").trim()]].filter(r => r[2]);
+                ["help", homeHelpLabel(meal), !!homeHelpLabel(meal)], ["who", "Who was there", !!homePeopleText(meal)], ["line", "Your line", !!(meal.line || "").trim()]].filter(r => r[2]);
   const flip = k => onPatch({ share: Object.assign({}, opts, { [k]: !opts[k] }) });
   async function picture(){
     setBusy("pic"); setMsg(null);
@@ -22794,6 +22835,8 @@ function HomeShareSheet({ cfg, meal, opts, profileName, onPatch, onClose }){
       const pn = want.map(p => homePhotoName(meal, p));
       if (pn.some(Boolean)) pay.pn = pn;                 // runs beside ph; a copy of the app from before 1.666.0 just skips it
       if (m.who) pay.who = m.who;
+      if (m.kit) pay.kit = m.kit;                        // both 1.668.0: an older copy of the page just skips them
+      if (m.wash) pay.wash = m.wash;
       if (m.line) pay.msg = m.line;
       const enc = encodeListPayload(pay);
       const url = (await publishVisitPage(cfg, pay, enc)) || (shareBase() + "?visit=" + enc);
@@ -22807,12 +22850,12 @@ function HomeShareSheet({ cfg, meal, opts, profileName, onPatch, onClose }){
   const on = photos.filter(p => !omit[p]).length;
   return (
     <div className="sheet-bg" onClick={onClose} style={{zIndex:70}}>
-      <div className="sheet hm-sheet" onClick={e=> e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Share this menu">
+      <div className="sheet hm-sheet" onClick={e=> e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Share this meal">
         <div className="grip" />
         {view === "main" ? (
           <>
-            <div className="hm-sheet-t">Share this menu</div>
-            {rows.length ? <div className="small muted">Choose what goes on it.</div> : null}
+            <div className="hm-sheet-t">Share this meal</div>
+            {rows.length ? <div className="small muted">Choose what goes on the menu.</div> : null}
             <div style={{margin:"6px 0 18px"}}>{rows.map(([k, l]) => (
               <div key={k} className="hm-tog"><span>{l}</span>
                 <button type="button" className={"mc-switch" + (opts[k] ? " on" : "")} role="switch" aria-checked={!!opts[k]} aria-label={l} onClick={()=> flip(k)} /></div>))}</div>
@@ -22846,7 +22889,7 @@ function PublishedHomeMeal({ data }){
   const [lb, setLb] = useState(-1);
   const photos = (Array.isArray(data.ph) ? data.ph : []).filter(Boolean), lead = !!data.lead && photos.length > 0;
   const names = photos.map((u, i) => (Array.isArray(data.pn) && typeof data.pn[i] === "string") ? data.pn[i] : "");
-  const model = { top: data.top || "", title: data.r, date: homeLongDate(data.dt), who: data.who || "", line: data.msg || "",
+  const model = { top: data.top || "", title: data.r, date: homeLongDate(data.dt), who: data.who || "", kit: data.kit || "", wash: data.wash || "", line: data.msg || "",
     sections: (Array.isArray(data.ds) ? data.ds : []).map(s => ({ label: (s && s.n) || "", items: ((s && s.i) || []).map(d => ({ name: d.n || "", desc: d.d || "", by: d.b || "" })) })) };
   const rest = photos.map((u, i) => [u, i]).slice(lead ? 1 : 0);
   return (
@@ -22877,7 +22920,7 @@ function HomeMealCard({ meal, cfg, onOpen, onShare, onPhoto }){
         <div key={p} className="visit-photo tap" onClick={e=>{ e.stopPropagation(); onPhoto(photos, i); }}><PhotoImg cfg={cfg} path={p} alt="" /></div>))}</div> : null}
       <div className="between">
         <div className="place-name">{meal.title || "A meal at home"}</div>
-        <button type="button" title="Share this menu" aria-label="Share this menu" style={{flex:"none", background:"none", border:"none", cursor:"pointer", padding:4}}
+        <button type="button" title="Share this meal" aria-label="Share this meal" style={{flex:"none", background:"none", border:"none", cursor:"pointer", padding:4}}
           onClick={e=>{ e.stopPropagation(); onShare(); }}><Icon name="share" size={17} color="var(--icon-dim)" /></button>
       </div>
       <div className="meta-line hm-meta" style={{marginTop:4}}><Icon name="home" size={14} />At home &nbsp;&middot;&nbsp; {fmtDate(meal.date)} &nbsp;&middot;&nbsp; {relDays(meal.date)}</div>
@@ -22982,7 +23025,7 @@ function HistoryView({visits, homeMeals, firstKind, onOpenHomeMeal, onShareHomeM
   if (kindNow === "home") filtered = [];
   if (kindNow !== "out" && !lovedOnly && cityActive === "All"){
     const mine = meals.filter(m => !q || (((m.title || "") + " at home " + (m.dishes || []).map(d => (d.name || "") + " " + (d.by || "")).join(" ") + " " +
-      (m.line || "") + " " + homePeopleText(m)).toLowerCase() + " " + dateHaystack(m.date)).includes(q)).map(m => ({ _home: m, date: m.date, logged_at: m.created_at || 0 }));
+      (m.line || "") + " " + (m.kit || "") + " " + (m.wash || "") + " " + homePeopleText(m)).toLowerCase() + " " + dateHaystack(m.date)).includes(q)).map(m => ({ _home: m, date: m.date, logged_at: m.created_at || 0 }));
     const nameOfRow = x => x._home ? (x._home.title || "").toLowerCase() : histName(x);
     const rank = x => x._home ? -1 : ratingOf(x);
     if (mine.length) filtered = filtered.concat(mine).sort(

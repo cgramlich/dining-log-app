@@ -854,7 +854,7 @@ Home, tap **Special meal at home?**, or tap the plus button and choose **Log a m
 what was served. Only a photo or one dish is needed. The rest is up to you.
 
 **The dishes.** Tap **Add a dish**, type its name and choose where it goes on the menu: To start, Mains, On the side, Dessert
-or To drink. You can add who made it and a few words about it. **Add, then another** keeps going, and **Done** adds what you typed and closes. Or tap
+or To drink. You can add who made it and a few words about it. Made together? Tap everyone who helped, and it reads "Made by Grandma and Aunt Sue". **Add, then another** keeps going, and **Done** adds what you typed and closes. Or tap
 **Name dishes from my photos**: the app suggests a name for each dish it can see, and you fix or untick them before any goes on the
 menu. It names what it sees and never says what is in a dish. Each ask uses one AI request.
 
@@ -866,8 +866,11 @@ photo on your menu and on the link you send. A meal holds up to 15 photos.
 from, or **At our house**. Add who was there and a line to remember it by if you like. Tap **Edit** to change
 anything, or to delete the meal.
 
-**Share it as a menu.** Nobody else can see a meal at home until you share it. Tap **Share this menu** and choose what goes
-on it: the photo, who made what, who was there (off until you turn it on) and your line. **Send as a picture** makes one image of the menu
+**Who helped, and who did the dishes.** Under **Who helped**, name anyone who helped with the whole meal, and whoever did the
+dishes. Tap the names of the people who were there, or type your own. Both go at the bottom of the menu.
+
+**Share it as a menu.** Nobody else can see a meal at home until you share it. Tap **Share this meal** and choose what goes
+on the menu: the photo, who made what, who helped and did the dishes, who was there (off until you turn it on) and your line. **Send as a picture** makes one image of the menu
 for a text or a group chat. **Send a link with all the photos** opens the menu in a browser, with no app or account
 needed. You see every photo first and can leave any out. If you delete the meal later, a link you already sent keeps working.
 
