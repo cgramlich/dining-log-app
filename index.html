@@ -2150,6 +2150,9 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     /* Original: the photos you took when you scanned this menu (1.590.0). A tap
        zooms a page to more than twice the width, to pan around small print. */
     .orig-pages{display:grid; gap:12px; margin:0 0 12px;}
+    :root[data-look="new"] .orig-pages{margin-top:12px;}      /* 1.670.0: air under the two buttons */
+    .pick-mode{margin-bottom:12px;}
+    :root[data-look="new"] .pick-orig .orig-pages{margin-top:0;}
     .orig-page{display:block; width:100%; border:1px solid var(--line-soft); border-radius:10px; overflow:hidden;
       background:var(--surface-2); cursor:zoom-in; -webkit-tap-highlight-color:transparent;}
     .orig-page:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
@@ -3113,7 +3116,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.669.0";
+const APP_VERSION   = "1.670.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -5107,7 +5110,7 @@ your order, and **Not this time** clears it.
 **I ordered this** puts the dish on today's visit at that restaurant. If you have not logged
 anything there today, one is started for you with just that dish on it. Your rating and notes
 stay empty, so the record says only what is actually known. A dish is never listed twice. The
-menu shows **Ordered tonight** beside it. Changed your mind? Its card has **Not ordered after all**.
+menu shows **Ordered tonight** beside it (**Ordered today** before 4 pm). Changed your mind? Its card has **Not ordered after all**.
 
 **When the plates come.** Once you've ordered, the bar reads **Your order** with a camera
 button. Tap it, snap the plate, and if more than one dish still needs a photo it asks which
@@ -5182,6 +5185,11 @@ behind a **Browse the full menu** button so it does not fill the screen; tap to
 open it and tap any item to add it. Adding a dish by tapping it from the menu is
 the better habit. It makes the rest of the features line up correctly (see the
 photo estimate below).
+
+**See the printed menu while you log.** If you scanned the menu with your camera, the full menu has
+the same two buttons as the menu's own page: **Easy read**, the dishes to tap, and **Original**, your
+photo of the page. Tap the photo to zoom in. If a dish is on the page but not in the list, type it in the
+box above and tap **Add**. A menu pulled from a link has no photo, so it shows the dishes only.
 
 **Something not on the menu.** Tonight's special, something they made because
 you asked, a dish the scan missed: type it under **What you had** and tap
@@ -5813,7 +5821,8 @@ order** and the app gives you a link. Send it to your group. Each person opens
 it (no app, no account), sees the menu, taps what they want, sets a **quantity**
 and an optional **note** ("no onions"), enters their name, and taps **Add my
 order to the group**. They can change it and save again any time until you mark the order **placed**; after
-that their link says changes are closed, you can still edit, and reopening the order lets everyone back in. Two
+that their link says changes are closed, you can still edit, and reopening the order lets everyone back in. A friend
+who was still choosing sees that you placed it as soon as they try to save, and that their change isn't in it. Two
 people sharing one phone? After the first order is in, **Add someone else's order on this phone** gives the second
 person their own order, and the phone remembers it so they can change it later. If the phone opens the link again,
 it first asks **Is this you, Taylor?**, and **No, add my own** starts a separate order, so nobody's order is replaced. To enter an order for someone yourself,
@@ -26437,6 +26446,47 @@ function NightSteps({ at }){
     </ol>
   );
 }
+// Easy read | Original (1.590.0), and since 1.670.0 also in Log a visit (Chris, 2026-12-27: "if I was going back to a log
+// visit and I hit Browse the menu, is that still going to give me that option?"). One piece for both screens, so the two
+// buttons and the photo pages can never look or behave differently.
+// RULE: only the member's own scan has photos (scan_photos). A menu pulled from a link, or sent by a friend, has none, and
+// then the buttons are not shown at all.
+function menuScanPages(m){ return ((m && m.scan_photos) || []).filter(p => p && p.path); }
+function MenuModeSwitch({orig, onPick}){
+  const btn = (on, icon, word) => (
+    <button type="button" className={"auth-switch-btn" + (orig === on ? " on" : "")} aria-pressed={orig === on}
+      onClick={()=> onPick(on)}>{isNewLook() ? <Icon name={icon} size={17} /> : null}{word}</button>
+  );
+  return (
+    <div className="auth-switch mseg" role="group" aria-label="How to show this menu" style={{margin:"6px 0 12px"}}>
+      {btn(false, "list", "Easy read")}
+      {btn(true, "image", "Original")}
+    </div>
+  );
+}
+function MenuOriginal({cfg, pages, hint}){
+  const [zoom, setZoom] = useState(null);           // the page zoomed in, or null
+  const days = Array.from(new Set(pages.map(p => p.taken).filter(Boolean))).map(shortDateLabel).filter(Boolean);
+  const when = days.length === 1 ? days[0] : days.length === 2 ? days[0] + " and " + days[1] : "";
+  return (
+    <div className="orig-pages">
+      {pages.map((p, k)=>(
+        <div key={p.path} role="button" tabIndex={0}
+          className={"orig-page" + (zoom === k ? " zoom" : "")}
+          aria-label={(zoom === k ? "Zoom out of page " : "Zoom in on page ") + (k + 1)}
+          onClick={()=> setZoom(z => z === k ? null : k)}
+          onKeyDown={e=>{ if (e.key === "Enter" || e.key === " "){ e.preventDefault(); setZoom(z => z === k ? null : k); } }}>
+          <PhotoImg cfg={cfg} path={p.path} alt={"Your photo of this menu, page " + (k + 1)} />
+        </div>
+      ))}
+      <div className="tiny faint">
+        {(pages.length > 1 ? "Your photos of this menu" : "Your photo of this menu")
+          + (when ? ", taken " + when : "") + ". Tap a page to zoom in. " + hint}
+      </div>
+    </div>
+  );
+}
+
 function MenuDetail({onScanCheck, onTonightPeople, restaurant, menu, visits, allVisits, allRestaurants, allMenus, cfg, onSaveOffMenu, onUnorder, onPlatePhoto, wineBook, onWineHaving, onWineSaveProfile, onClose, onReScan, onAddPages, onDeleteMenu, onSaveItemNutrition, onSaveItemPhoto, onRenameMenu, onSetLook, onSplitMenu, onDeleteSection, onSaveItemTags, onSaveItemSig, onHadThis, onRenameItem, onSaveTranslation, otherMenus, onMergeInto, onHome, menuTabs, onSwitchMenu, onCombineSections, onRenameSection, onRateTonight}){
   // ••• (1.563.0): the menu's tools, opened on demand. They are things done now
   // and then, not on every visit, and six buttons in a row sat between the
@@ -26451,8 +26501,7 @@ function MenuDetail({onScanCheck, onTonightPeople, restaurant, menu, visits, all
   // Easy read or Original (1.590.0): Original shows the photos you took when
   // you scanned this menu. Another menu opens in Easy read.
   const [showOrig, setShowOrig] = useState(false);
-  const [origZoom, setOrigZoom] = useState(null);   // the page zoomed in, or null
-  useEffect(()=>{ setShowOrig(false); setOrigZoom(null); setRenaming(false); setCombining(false); setSplitting(false); setSplitPick({}); setMerging(false); setMergeTo(null); setConfirmDel(false); setConfirmRefresh(false); }, [menu && menu.menu_id]);
+  useEffect(()=>{ setShowOrig(false); setRenaming(false); setCombining(false); setSplitting(false); setSplitPick({}); setMerging(false); setMergeTo(null); setConfirmDel(false); setConfirmRefresh(false); }, [menu && menu.menu_id]);
   // Move into another menu (2026-10-07): the way back after a split.
   const [merging, setMerging]   = useState(false);
   // Wine for me (1.584.0), from every wine list at this place: the wine list is
@@ -27697,44 +27746,20 @@ function MenuDetail({onScanCheck, onTonightPeople, restaurant, menu, visits, all
           )}
         </div>
 
-        {(function(){
-          const pages = ((menu && menu.scan_photos) || []).filter(p => p && p.path);
-          if (!pages.length) return null;
-          const days = Array.from(new Set(pages.map(p => p.taken).filter(Boolean))).map(shortDateLabel).filter(Boolean);
-          const when = days.length === 1 ? days[0] : days.length === 2 ? days[0] + " and " + days[1] : "";
-          return (
-            <>
-              <div className="auth-switch mseg" role="group" aria-label="How to show this menu" style={{margin:"6px 0 12px"}}>
-                <button type="button" className={"auth-switch-btn" + (!showOrig ? " on" : "")} aria-pressed={!showOrig}
-                  onClick={()=> setShowOrig(false)}>{isNewLook() ? <Icon name="list" size={17} /> : null}Easy read</button>
-                <button type="button" className={"auth-switch-btn" + (showOrig ? " on" : "")} aria-pressed={showOrig}
-                  onClick={()=>{ setShowOrig(true); setOrigZoom(null); }}>{isNewLook() ? <Icon name="image" size={17} /> : null}Original</button>
-              </div>
-              {showOrig && offRows.length ? (
-                <OffMenuCourse key={"offo-" + (menu && menu.menu_id)} rows={offRows} compact
-                  onAdd={offOpenAdd} onPick={(r)=> setOffSheet({ row:r })} />
-              ) : null}
-              {showOrig ? (
-                <div className="orig-pages">
-                  {pages.map((p, k)=>(
-                    <div key={p.path} role="button" tabIndex={0}
-                      className={"orig-page" + (origZoom === k ? " zoom" : "")}
-                      aria-label={(origZoom === k ? "Zoom out of page " : "Zoom in on page ") + (k + 1)}
-                      onClick={()=> setOrigZoom(z => z === k ? null : k)}
-                      onKeyDown={e=>{ if (e.key === "Enter" || e.key === " "){ e.preventDefault(); setOrigZoom(z => z === k ? null : k); } }}>
-                      <PhotoImg cfg={cfg} path={p.path} alt={"Your photo of this menu, page " + (k + 1)} />
-                    </div>
-                  ))}
-                  <div className="tiny faint">
-                    {(pages.length > 1 ? "Your photos of this menu" : "Your photo of this menu")
-                      + (when ? ", taken " + when : "") + ". Tap a page to zoom in. Easy read has the pictures, and a tap on a dish opens everything about it."}
-                  </div>
-                </div>
-              ) : null}
-            </>
-          );
-        })()}
-        <div className="nl-menu" hidden={!!(showOrig && ((menu && menu.scan_photos) || []).some(p => p && p.path))}>
+        {menuScanPages(menu).length ? (
+          <>
+            <MenuModeSwitch orig={showOrig} onPick={setShowOrig} />
+            {showOrig && offRows.length ? (
+              <OffMenuCourse key={"offo-" + (menu && menu.menu_id)} rows={offRows} compact
+                onAdd={offOpenAdd} onPick={(r)=> setOffSheet({ row:r })} />
+            ) : null}
+            {showOrig ? (
+              <MenuOriginal key={"orig-" + (menu && menu.menu_id)} cfg={cfg} pages={menuScanPages(menu)}
+                hint="Easy read has the pictures, and a tap on a dish opens everything about it." />
+            ) : null}
+          </>
+        ) : null}
+        <div className="nl-menu" hidden={!!(showOrig && menuScanPages(menu).length)}>
         <MenuView menu={menu} cfg={cfg} noGroupOrder showDishesTick={showDishes}
           offMenu={onSaveOffMenu ? { rows:offRows, first:offFirst, onAdd:offOpenAdd, onPick:(r)=> setOffSheet({ row:r }) } : null}
           restaurantName={restaurant ? restaurant.name : ""}
@@ -36432,6 +36457,7 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
   // Bliss" under pancakes, waffles, french toast AND crepes - four different
   // dishes sharing one name - and only the first survived. Within one section a
   // repeat really is a repeat, so that dedup stays.
+  const [pickOrigAt, setPickOrigAt] = useState(null);   // 1.670.0: the place whose Original is showing; another place opens in Easy read
   const menusForRest = menus[restId] || [];
   // A printed line of alternatives ("French fries / Roasted potatoes / Seasonal
   // salad") is several choices, not one dish. Three or more " / " parts only:
@@ -36473,8 +36499,10 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
       }
     });
     const total = sectionGroups.reduce((n,s)=> n + s.items.length, 0);
-    return { label:m.label || "Menu", sections:sectionGroups, total:total };
+    return { label:m.label || "Menu", sections:sectionGroups, total:total, pages:menuScanPages(m) };
   }).filter(g => g.total > 0);
+  const menuHasPages = menuGroups.some(g => g.pages.length > 0);
+  const pickOrig = menuHasPages && !!restId && pickOrigAt === restId;
   const dishNames = dishes.map(d => d.name);
 
   // Restaurant menu item names - grounds receipt OCR's "menu_match" so receipt
@@ -37752,7 +37780,18 @@ function VisitForm({checkFile, restaurants, menus, visits, collections, location
                      onClick={(e)=>{ e.preventDefault(); setShowFullMenu(false); }}>Hide</a>
                 </div>
               )}
-              {menuGroups.map((g, gi) => (
+              {/* Original here is for checking the printed page while you log: a dish the scan missed goes in the box above.
+                  With several menus, each one's photos sit under its name, and a menu with no photo says so. */}
+              {menuHasPages ? <div className="pick-mode"><MenuModeSwitch orig={pickOrig} onPick={on => setPickOrigAt(on ? restId : null)} /></div> : null}
+              {pickOrig ? menuGroups.map((g, gi) => (
+                <div key={"o" + gi} className="pick-orig" style={{marginBottom: gi === menuGroups.length - 1 ? 0 : 14}}>
+                  {menuGroups.length > 1 ? <div className="tiny faint" style={{marginBottom:6}}>{g.label}</div> : null}
+                  {g.pages.length
+                    ? <MenuOriginal cfg={cfg} pages={g.pages}
+                        hint="Not in the list? Type the dish in the box above." />
+                    : <div className="tiny faint">No photo of this menu. Easy read has its dishes.</div>}
+                </div>
+              )) : menuGroups.map((g, gi) => (
                 <div key={gi} style={{marginBottom: gi === menuGroups.length - 1 ? 0 : 14}}>
                   <div className="tiny faint" style={{marginBottom:6}}>
                     Tap from {g.label}:
@@ -41139,7 +41178,7 @@ async function groupSubmit(cfg, code, name, token, picks){
   if (!res.ok){
     let msg = "Couldn't add your order. Try again.";
     try { const j = await res.json(); if (j && j.detail) msg = j.detail; } catch(e){}
-    throw new Error(msg);
+    const e = new Error(msg); e.status = res.status; throw e;      // the page asks for the order again on a 409
   }
   return res.json();
 }
@@ -41166,7 +41205,7 @@ async function groupPass(cfg, code, name, token, passed){
   if (!res.ok){
     let msg = "Could not update.";
     try { const j = await res.json(); if (j && j.detail) msg = j.detail; } catch(e){}
-    throw new Error(msg);
+    const e = new Error(msg); e.status = res.status; throw e;
   }
   return res.json();
 }
@@ -45525,7 +45564,20 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
   // The host changed the menus: fetch them. Saved from this form's own "Add or change menus" (menuRev), or on another
   // phone, seen when this page comes back to the front. RULE: no timer; a guest reading a menu asks for nothing.
   async function refreshOrder(){
-    try { const d = await groupFetch(cfg || null, code, mineToken); if (d) setData(d); } catch(e){}
+    try { const d = await groupFetch(cfg || null, code, mineToken); if (d) setData(d); return d; } catch(e){ return null; }
+  }
+  // Refused because the order is placed or closed (409): this page was open before that and still showed the old words
+  // (Media, 2026-12-26). Ask for the order once, so the page tells the truth, and bring its card into view: the bar with
+  // the error goes away with the form. Road not taken: a timer. The rule above stays, a guest reading a menu asks nothing.
+  const [tooLate, setTooLate] = useState(false);
+  const placedCard = useRef(null);
+  async function refused(e, words){
+    setErr(e.message || words);
+    if (e.status !== 409) return;
+    const d = await refreshOrder();
+    if (!d || !(d.placed || d.status === "closed")) return;      // "This group order is full" is a 409 too: the words stay
+    setErr(""); setTooLate(true);
+    setTimeout(()=>{ const el = placedCard.current; if (el) el.scrollIntoView({ block:"center" }); else window.scrollTo(0, 0); }, 80);
   }
   const firstRev = useRef(menuRev);
   useEffect(()=>{ if (menuRev !== firstRev.current){ firstRev.current = menuRev; refreshOrder(); } }, [menuRev]);
@@ -45598,6 +45650,8 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
   // guests can't add or change (the server refuses too). The host's own forms stay open.
   const hostForm = !!hostSelf || (typeof asToken === "string" && asToken.indexOf("host:") === 0);
   const lockedPlaced = !!(data && data.placed) && !hostForm;
+  const lockedLine = (tooLate ? "What you just sent came after that, so it isn't in the order. " : "Orders can't be added or changed now. ")
+    + "Ask " + ((data && data.host_name) || "the host") + " if something needs to change.";
   useEffect(()=>{
     if (askedWho.current || !data || cfg || forSomeone || hostSelf || asToken) return;
     askedWho.current = true;
@@ -45781,13 +45835,13 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
       // The order is in the moment submit succeeds. Mark it placed BEFORE the
       // refresh so a transient refresh hiccup never hides a successful send
       // (that was the "had to tap Send twice" symptom).
-      setSent(true); setPlaced(true);
+      setSent(true); setPlaced(true); setTooLate(false);
       // 1.620.0 (MC-SEC-005): refresh WITH this phone's token, or a signed-out guest who just sent their order
       // would look like an outsider and lose "See everyone's order" (server 0.174.0 shows it to the order only).
       try { setData(await groupFetch(cfg || null, code, mineToken)); } catch(_e){}   // best-effort refresh
       logMsg("GROUP","guest submitted " + list.length + " item(s)");
     } catch(e){
-      setErr(e.message || "Couldn't add your order. Try again.");
+      await refused(e, "Couldn't add your order. Try again.");
     } finally { setSending(false); }
   }
   const inTab = tab && !dishQ.trim() ? tab : null;       // a search shows every menu's dishes, each under its menu's name
@@ -45825,7 +45879,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
       try { setData(await groupFetch(cfg || null, code)); } catch(_e){}
       logMsg("GROUP","guest passed (not ordering)");
     } catch(e){
-      setErr(e.message || "Could not update.");
+      await refused(e, "Could not update.");
     } finally { setPassing(false); }
   }
   async function undoPass(){
@@ -45836,7 +45890,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
       try { setData(await groupFetch(cfg || null, code)); } catch(_e){}
       logMsg("GROUP","guest rejoined (undo pass)");
     } catch(e){
-      setErr(e.message || "Could not update.");
+      await refused(e, "Could not update.");
     } finally { setPassing(false); }
   }
   // Did the host change this guest's order since they last sent it? Their own
@@ -46161,12 +46215,12 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
       ) : null}
 
       {data && data.placed && isNewLook() ? (
-        <div className="go-placed">
+        <div className="go-placed" ref={placedCard}>
           <span className="ring"><Icon name="check" size={14} color="var(--n-ink)" /></span>
           <div style={{minWidth:0}}>
             <div className="t">{data.host_name ? data.host_name + " placed the order." : "The order's been placed."}</div>
             {lockedPlaced ? (
-              <div className="s">Orders can't be added or changed now. Ask {data.host_name || "the host"} if something needs to change.</div>
+              <div className="s">{lockedLine}</div>
             ) : null}
           </div>
         </div>
@@ -46177,7 +46231,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
           &#10003; {data.host_name ? data.host_name + " placed the order" : "The order's been placed"}.
           {lockedPlaced ? (
             <div className="tiny" style={{fontWeight:400, marginTop:4}}>
-              Orders can't be added or changed now. Ask {data.host_name || "the host"} if something needs to change.
+              {lockedLine}
             </div>
           ) : null}
         </div>

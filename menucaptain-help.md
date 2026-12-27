@@ -633,7 +633,7 @@ your order, and **Not this time** clears it.
 **I ordered this** puts the dish on today's visit at that restaurant. If you have not logged
 anything there today, one is started for you with just that dish on it. Your rating and notes
 stay empty, so the record says only what is actually known. A dish is never listed twice. The
-menu shows **Ordered tonight** beside it. Changed your mind? Its card has **Not ordered after all**.
+menu shows **Ordered tonight** beside it (**Ordered today** before 4 pm). Changed your mind? Its card has **Not ordered after all**.
 
 **When the plates come.** Once you've ordered, the bar reads **Your order** with a camera
 button. Tap it, snap the plate, and if more than one dish still needs a photo it asks which
@@ -708,6 +708,11 @@ behind a **Browse the full menu** button so it does not fill the screen; tap to
 open it and tap any item to add it. Adding a dish by tapping it from the menu is
 the better habit. It makes the rest of the features line up correctly (see the
 photo estimate below).
+
+**See the printed menu while you log.** If you scanned the menu with your camera, the full menu has
+the same two buttons as the menu's own page: **Easy read**, the dishes to tap, and **Original**, your
+photo of the page. Tap the photo to zoom in. If a dish is on the page but not in the list, type it in the
+box above and tap **Add**. A menu pulled from a link has no photo, so it shows the dishes only.
 
 **Something not on the menu.** Tonight's special, something they made because
 you asked, a dish the scan missed: type it under **What you had** and tap
@@ -1339,7 +1344,8 @@ order** and the app gives you a link. Send it to your group. Each person opens
 it (no app, no account), sees the menu, taps what they want, sets a **quantity**
 and an optional **note** ("no onions"), enters their name, and taps **Add my
 order to the group**. They can change it and save again any time until you mark the order **placed**; after
-that their link says changes are closed, you can still edit, and reopening the order lets everyone back in. Two
+that their link says changes are closed, you can still edit, and reopening the order lets everyone back in. A friend
+who was still choosing sees that you placed it as soon as they try to save, and that their change isn't in it. Two
 people sharing one phone? After the first order is in, **Add someone else's order on this phone** gives the second
 person their own order, and the phone remembers it so they can change it later. If the phone opens the link again,
 it first asks **Is this you, Taylor?**, and **No, add my own** starts a separate order, so nobody's order is replaced. To enter an order for someone yourself,
