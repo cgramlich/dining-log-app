@@ -674,8 +674,10 @@ the people, and **Remove this plan** is at the bottom. Can't settle on the place
 form starts a vote with it.
 
 **On the day.** Home shows it as a card. **Open your order** opens the menu with your maybes already there, so you only tick what you
-order. The visit you start that day already has the people from your plan on it. If you happen to eat there before the day, your
-Maybes that evening are for that evening, and the plan keeps its own.
+order. The visit you start that day already has the people from your plan on it.
+
+**Eating there before the day?** Open the menu from **Already at the restaurant?**, or order your first dish, and **Maybe** is for that
+evening. The plan keeps its own dishes. Until then the bar at the bottom of the menu says which day a Maybe is for.
 
 A plan leaves Home when its day is over, and is deleted a week later. It never counts as a visit. With no signal it waits on your phone and
 goes up by itself.

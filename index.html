@@ -622,7 +622,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     /* Rate tonight (#55, 1.631.0, Media's spec 2026-12-04). What's left is words only, never a score or ticks. */
     .pl-fact{ white-space:nowrap; }
     /* The price line right under the buttons gets the same 12px as the Rate tonight line (Media, 1.631.1). */
-    .pl-btns + .price-line{ margin-top:12px !important; }   /* beats the place page's inline -4px, only straight after the buttons */
+    .pl-btns + .price-line, .pv-door + .price-line{ margin-top:12px !important; }   /* beats the place page's inline -4px, only straight after the buttons */
     .pl-left{ margin:12px 0 6px; font:400 13.5px/1.4 'Outfit',sans-serif; color:var(--n-dim, var(--text-dim)); text-wrap:pretty; }
     .btn.tt-rate{ flex:none; width:auto; height:44px; min-height:44px; padding:0 16px; margin:0; white-space:nowrap; }
     :root[data-look="new"] .tt-rate{ background:transparent; border:1px solid var(--n-ink); color:var(--n-ink); border-radius:0; }
@@ -1359,6 +1359,12 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .pv-where span{ overflow-wrap:anywhere; }
     .pv-form div.fld{ display:block; margin-bottom:14px; }
     .pv-home{ padding-bottom:6px; }
+    /* The dot belongs to the fact after it and is cut off at the start of a line, so a wrap never leaves one hanging (Media). */
+    .pv-f{ display:block; overflow:hidden; }
+    .pv-f > span{ display:flex; flex-wrap:wrap; margin-left:-.95em; }
+    .pv-f > span > span{ position:relative; padding-left:.95em; }
+    .pv-f > span > span::before{ content:"\00b7"; position:absolute; left:.33em; }
+    :root:not([data-look="new"]) input[type="date"], :root:not([data-look="new"]) input[type="time"]{ color-scheme:dark; }
     :root:not([data-look="new"]) .pv-day, :root:not([data-look="new"]) .pv-row, :root:not([data-look="new"]) .pv-tip{ border-radius:14px; }
     .pv-hint{ font-size:13.5px; line-height:1.45; color:var(--text-dim); margin:-6px 0 14px; }
     .pv-tip{ font-size:13.5px; line-height:1.5; color:var(--text-dim); background:var(--surface-2); padding:12px 14px; margin-top:16px; }
@@ -1370,7 +1376,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .hm-sheet-t{ font-family:var(--serif); font-size:26px; line-height:1.15; margin:2px 0 8px; }
     .hm-chips{ gap:8px; margin-top:6px; }
     .hm-sheet .fld .hm-chips{ margin-bottom:14px; }
-    .hm-chips .chip.pick{ min-height:40px; padding:8px 13px; font-size:14.5px; }
+    .hm-chips .chip.pick{ min-height:40px !important;  /* the new look's own rule said 34 */ padding:8px 13px; font-size:14.5px; }
     .hm-tog{ display:flex; align-items:center; justify-content:space-between; gap:14px; min-height:50px; border-bottom:1px solid var(--line-soft); font-size:16px; }
     .hm-row{ display:flex; align-items:center; gap:12px; border-bottom:1px solid var(--line-soft); }
     .hm-row-b{ display:flex; align-items:center; gap:12px; flex:1; min-width:0; min-height:64px; padding:9px 0; text-align:left; background:none; border:0; color:inherit; font:inherit; cursor:pointer; }
@@ -5225,8 +5231,10 @@ the people, and **Remove this plan** is at the bottom. Can't settle on the place
 form starts a vote with it.
 
 **On the day.** Home shows it as a card. **Open your order** opens the menu with your maybes already there, so you only tick what you
-order. The visit you start that day already has the people from your plan on it. If you happen to eat there before the day, your
-Maybes that evening are for that evening, and the plan keeps its own.
+order. The visit you start that day already has the people from your plan on it.
+
+**Eating there before the day?** Open the menu from **Already at the restaurant?**, or order your first dish, and **Maybe** is for that
+evening. The plan keeps its own dishes. Until then the bar at the bottom of the menu says which day a Maybe is for.
 
 A plan leaves Home when its day is over, and is deleted a week later. It never counts as a visit. With no signal it waits on your phone and
 goes up by itself.
@@ -16547,7 +16555,7 @@ function HomeView({ plans, onOpenPlan, onPlanMenu, profile, notices, restaurants
       {nl ? <LiveGroupBanner /> : null}
       {notices}
       {nl ? <div className="nl-hello">{greeting}{who ? ", " + who : ", Captain"}</div> : null}
-      <PlanHome plans={plans || []} menus={menus} onOpen={onOpenPlan} onOrder={onPlanMenu} />
+      <PlanHome plans={plans || []} menus={menus} hasPlace={(rid)=> (restaurants || []).some(r => r && r.id === rid)} onOpen={onOpenPlan} onOrder={onPlanMenu} />
       {onSendIssue ? <IssueReadyCard cfg={cfg} tick={newsTick} onRead={onReadIssue} onSend={onSendIssue} /> : null}
       {onReadIssue ? <NewsIssueCard cfg={cfg} tick={newsTick} onRead={onReadIssue} /> : null}
       {/* How was the wine? (1.584.0): one card at a time, once the meal is
@@ -18165,6 +18173,7 @@ function App({openShare}){
   // "You're all set" to get one. Back from the menu lands on the place page.
   function openAtPlace(id){
     const ms = menusWithDishes(menus, id);
+    tonightHere(id);
     setOverlay(ms.length ? { type:"menuDetail", restaurantId:id, menuId:ms[0].menu_id }
                          : { type:"atRestaurantMenu", id });
   }
@@ -18400,11 +18409,12 @@ function App({openShare}){
   }
   const planToday = rid => planRef.current.plans.find(p => p.rid === rid && p.date === tonightDay()) || null;
   // Open a plan's menu: with the maybes up on the day, ready to pick them before it. No menu yet: get it.
-  function openPlanMenu(p){
+  // `back` = where the plan was opened from, so Back walks out the way you came in.
+  function openPlanMenu(p, back){
     const ms = menus[p.rid] || [];
     if (!ms.length){ setOverlay({ type:"scanMenu", restaurantId: p.rid }); return; }
     const today = p.date === tonightDay();
-    setOverlay({ type:"menuDetail", restaurantId: p.rid, menuId: planMenuId(ms, p), planId: p.id, tray: today && planMaybes(p).length > 0 });
+    setOverlay({ type:"menuDetail", restaurantId: p.rid, menuId: planMenuId(ms, p), planId: p.id, planBack: back || null, tray: today && planMaybes(p).length > 0 });
   }
   useEffect(()=>{
     const go = ()=>{ if (configComplete(config) && document.visibilityState === "visible" && Object.keys(planRef.current.pend).length) sendPlans(config);
@@ -18520,6 +18530,7 @@ function App({openShare}){
     }
     const nextR = restaurants.filter(r => !drops.has(r.id)).map(r => r.id === keepId ? keeper : r);
     commit({ restaurants: nextR, visits: nextVisits, menus: nextMenus }, ["restaurants","visits","menus"]);
+    planRef.current.plans.filter(p => drops.has(p.rid)).forEach(p => savePlan(Object.assign({}, p, { rid: keepId, name: (keeper && keeper.name) || p.name, updated_at: Date.now() })));   // 1.672.0
     flash("Merged " + drops.size + " duplicate" + (drops.size > 1 ? "s" : ""));
   }
   // Called by PublishBuilder after a deliberate publish succeeds. Dedup by url
@@ -19780,8 +19791,8 @@ function App({openShare}){
               flash(newMenus.length > 1 ? (newMenus.length + " menus added") : "Menu added");
             }}
             onOpenRestaurant={(id)=> setOverlay({ type:"restaurant", id })}
-            onOpenMenu={(id, menuId)=> setOverlay({
-              type:"menuDetail", restaurantId:id, menuId:menuId })}
+            onOpenMenu={(id, menuId)=>{ tonightHere(id); setOverlay({
+              type:"menuDetail", restaurantId:id, menuId:menuId }); }}
             onLogVisit={(id)=>{
               const tv = tableVisitFor(visits, id);
               if (tv) return openTonight(tv, { type:"restaurant", id:id });
@@ -19922,7 +19933,7 @@ function App({openShare}){
             commit({ restaurants: next }, ["restaurants"]);
           }}
           onAddMenu={()=> setOverlay({ type:"scanMenu", restaurantId:overlay.id })}
-          plan={planFor(plans, overlay.id)} onOpenPlan={(id)=> setOverlay({ type:"plan", id: id })}
+          plan={planFor(plans, overlay.id)} onOpenPlan={(id)=> setOverlay({ type:"plan", id: id, back: { type:"restaurant", id: overlay.id } })}
           onPlan={()=> setOverlay({ type:"planForm", rid: overlay.id })}
           onImportCommunityMenus={(newMenus)=>{
             const cur = menus[overlay.id] || [];
@@ -20038,9 +20049,9 @@ function App({openShare}){
             flash("Took " + name + " off " + tonightWord() + "'s visit");
           }}
           onPlatePhoto={(name, file)=> addPlatePhoto(overlay.restaurantId, name, file)}
-          plan={planFor(plans, overlay.restaurantId)} planning={!!overlay.planId} openTray={!!overlay.tray} onPlanMaybes={setPlanMaybes}
-          onOpenPlan={(id)=> setOverlay({ type:"plan", id: id })}
-          onClose={()=> setOverlay(overlay.planId && plans.some(p => p.id === overlay.planId) ? { type:"plan", id: overlay.planId } : { type:"restaurant", id:overlay.restaurantId })}
+          plan={plans.find(p => p.id === overlay.planId) || planFor(plans, overlay.restaurantId)} planning={!!overlay.planId} openTray={!!overlay.tray} onPlanMaybes={setPlanMaybes}
+          onOpenPlan={(id)=> setOverlay({ type:"plan", id: id, back: overlay.planId ? overlay.planBack : { type:"menuDetail", restaurantId: overlay.restaurantId, menuId: overlay.menuId } })}
+          onClose={()=> setOverlay(overlay.planId && plans.some(p => p.id === overlay.planId) ? { type:"plan", id: overlay.planId, back: overlay.planBack } : { type:"restaurant", id:overlay.restaurantId })}
           wineBook={wineBook} onWineHaving={wineHaving} onWineSaveProfile={saveWineProfile}
           onReScan={()=> setOverlay({
             type:"scanMenu",
@@ -20100,7 +20111,7 @@ function App({openShare}){
             .filter(m => m.menu_id !== overlay.menuId)
             .map(m => ({ id: m.menu_id, label: m.label, typed: !!m.label_typed }))}
           menuTabs={(menus[overlay.restaurantId] || []).map(m => ({ id: m.menu_id, label: m.label, typed: !!m.label_typed }))}
-          onSwitchMenu={(id)=> setOverlay({ type:"menuDetail", restaurantId:overlay.restaurantId, menuId:id })}
+          onSwitchMenu={(id)=> setOverlay({ type:"menuDetail", restaurantId:overlay.restaurantId, menuId:id, planId: overlay.planId, planBack: overlay.planBack })}
           onMergeInto={(targetId)=>{
             // The way back after a split: every section joins the target, a saved
             // translation is merged (keyed by wording, so nothing collides), the
@@ -20860,10 +20871,11 @@ function App({openShare}){
       })()}
       {overlay && overlay.type === "planForm" && (()=>{
         const p = overlay.id ? plans.find(x => x.id === overlay.id) : null;
-        const back = ()=> setOverlay(p ? { type:"plan", id: p.id } : { type:"restaurant", id: overlay.rid });
+        const from = p ? overlay.back : { type:"restaurant", id: overlay.rid };
+        const back = ()=> setOverlay(p ? { type:"plan", id: p.id, back: from } : from);
         return (
           <PlanForm key={overlay.id || "new"} cfg={config} plan={p} rid={overlay.rid} restaurants={restaurants} menus={menus} visits={visits}
-            onSave={(np, next)=>{ savePlan(np); if (next === "menu") openPlanMenu(np); else setOverlay({ type:"plan", id: np.id }); }}
+            onSave={(np, next)=>{ savePlan(np); if (next === "menu") openPlanMenu(np, from); else setOverlay({ type:"plan", id: np.id, back: from }); }}
             onVote={(r)=>{ const c = r && voteCandFrom(r, restaurants); setOverlay({ type:"voteStart", seed: c ? [c] : [] }); }}
             onClose={back} />
         );
@@ -20872,8 +20884,8 @@ function App({openShare}){
         const p = plans.find(x => x.id === overlay.id); if (!p) return null;
         return (
           <PlanView key={p.id} cfg={config} plan={p} restaurant={restaurantById(p.rid)} menus={menus[p.rid] || []} visits={visitsFor(p.rid)}
-            onEdit={()=> setOverlay({ type:"planForm", id: p.id, rid: p.rid })} onMaybes={(l)=> setPlanMaybes(p.id, l)} onMenu={()=> openPlanMenu(p)}
-            onRemove={()=>{ setOverlay(null); dropPlan(p.id); flash("Plan removed"); }} onClose={()=> setOverlay(null)} />
+            onEdit={()=> setOverlay({ type:"planForm", id: p.id, rid: p.rid, back: overlay.back })} onMaybes={(l)=> setPlanMaybes(p.id, l)} onMenu={()=> openPlanMenu(p, overlay.back)}
+            onRemove={()=>{ setOverlay(overlay.back || null); dropPlan(p.id); flash("Plan removed"); }} onClose={()=> setOverlay(overlay.back || null)} />
         );
       })()}
       {overlay && overlay.type === "askLog" && (
@@ -23208,7 +23220,8 @@ function HomeMealCard({ meal, cfg, onOpen, onShare, onPhoto }){
    - It is NOT a visit with a date in the future: every count, streak, city and score takes a visit as something that happened.
    - ONE list of maybes. While a plan is ahead for a place, that place's "Maybe" goes to the plan, and on the day the plan's
      list IS tonight's list. Nothing is copied over in the morning, so nothing can be lost or doubled. The exception: you
-     are eating there today and the plan is for another day; then Maybe means tonight, as before.
+     are eating there today and the plan is for another day; then Maybe means tonight, as before. We know that from the first
+     dish ordered, or from the menu being opened through "Already at the restaurant" (tonightHere).
    - The day turns over at 4 am, as for everything at the table (tonightDay).
    - It books nothing and tells nobody. The words say so, because "plan" could read as "book".
    - Home shows it only when there is one. A plan goes a week after its day.
@@ -23257,8 +23270,9 @@ function planNames(p){ return homeJoinNames(((p && p.people) || []).map(x => per
 const planMaybes = p => ((p && p.maybes) || []).filter(m => m && m.n);
 function planFacts(p, ready){
   const n = planMaybes(p).length, w = planNames(p);
-  return [w ? "With " + w : "", n ? n + (n === 1 ? " maybe" : " maybes") + (ready ? " ready" : "") : ""].filter(Boolean).join(" \u00b7 ");
+  return [w ? "With " + w : "", n ? n + (n === 1 ? " maybe" : " maybes") + (ready ? " ready" : "") : ""].filter(Boolean);
 }
+const PlanFacts = ({ list }) => <span className="pv-f"><span>{list.map(f => <span key={f}>{f}</span>)}</span></span>;
 // The menu to open: the one most of the maybes are on, else the first.
 function planMenuId(menus, p){
   const want = planMaybes(p).map(m => offMenuKey(m.n));
@@ -23274,7 +23288,7 @@ const planOn = p => planDay(p.date) === "Tomorrow" ? "tomorrow" : "on " + new Da
 const planMenuDate = menus => (menus || []).map(m => (m && m.captured_date) || "").filter(Boolean).sort().pop() || "";
 
 // Home: the day itself is a card, the ones before it are a row each. Nothing at all when there is no plan.
-function PlanHome({ plans, menus, onOpen, onOrder }){
+function PlanHome({ plans, menus, hasPlace, onOpen, onOrder }){
   const [all, setAll] = useState(false);
   if (!plans.length) return null;
   const now = plans.filter(p => p.date === tonightDay()), next = plans.filter(p => p.date !== tonightDay()), room = now.length ? 1 : 2;
@@ -23284,14 +23298,15 @@ function PlanHome({ plans, menus, onOpen, onOrder }){
         <div key={p.id} className="pv-day">
           <div className="pv-k">{p.time ? (p.time >= "16:00" ? "Tonight" : "Today") + " at " + planTime(p.time) : "Today"}</div>
           <button type="button" className="pv-n" aria-label={p.name + ". Open the plan"} onClick={()=> onOpen(p.id)}>{p.name}</button>
-          {planFacts(p, true) ? <div className="pv-s">{planFacts(p, true)}</div> : null}
-          <button type="button" className="btn primary" style={{width:"100%", marginTop:14}} onClick={()=> onOrder(p)}>
-            {!(menus[p.rid] || []).length ? "Get the menu" : planMaybes(p).length ? "Open your order" : "Open the menu"}</button>
+          {planFacts(p, true).length ? <div className="pv-s"><PlanFacts list={planFacts(p, true)} /></div> : null}
+          {/* The place was deleted, on another phone say: there is no menu to open, but the plan can still be read or changed. */}
+          {hasPlace(p.rid) ? <button type="button" className="btn primary" style={{width:"100%", marginTop:14}} onClick={()=> onOrder(p)}>
+            {!(menus[p.rid] || []).length ? "Get the menu" : planMaybes(p).length ? "Open your order" : "Open the menu"}</button> : null}
         </div>))}
       {(all ? next : next.slice(0, room)).map(p => (
         <button key={p.id} type="button" className="pv-row" onClick={()=> onOpen(p.id)}>
           <Icon name="cal" size={23} />
-          <span style={{flex:1, minWidth:0}}><b>{p.name}</b><i>{planWhen(p)}</i>{planFacts(p) ? <i>{planFacts(p)}</i> : null}</span>
+          <span style={{flex:1, minWidth:0}}><b>{p.name}</b><i>{planWhen(p)}</i>{planFacts(p).length ? <i><PlanFacts list={planFacts(p)} /></i> : null}</span>
           <Icon name="chev" size={16} color="var(--text-dim)" />
         </button>))}
       {!all && next.length > room ? <button type="button" className="pv-more" onClick={()=> setAll(true)}>{next.length - room === 1 ? "See 1 more plan" : "See " + (next.length - room) + " more plans"}</button> : null}
@@ -23306,7 +23321,7 @@ function PlanDoor({ plan, onPlan, onOpen }){
       <Icon name="cal" size={23} />
       <div style={{flex:1, minWidth:0}}>
         <div className="pv-door-h">{plan ? "Planned for " + planWhen(plan).replace(/^To/, "to") : "Going another day?"}</div>
-        <div className="pv-door-p">{plan ? (planFacts(plan) || "No maybes yet.") : "Keep the day, who\u2019s coming and the dishes you might want."}</div>
+        <div className="pv-door-p">{plan ? (planFacts(plan).length ? <PlanFacts list={planFacts(plan)} /> : "No maybes yet.") : "Keep the day, who\u2019s coming and the dishes you might want."}</div>
         <button type="button" className="pv-go" onClick={plan ? ()=> onOpen(plan.id) : onPlan}>{plan ? "Open the plan" : "Plan a visit"} <span aria-hidden="true">{"\u2192"}</span></button>
       </div>
     </div>
@@ -23377,7 +23392,8 @@ function PlanForm({ cfg, plan, rid, restaurants, menus, visits, onSave, onVote, 
         <div className="fld"><span className="lbl">Where</span>
           <button type="button" className="input pv-where" onClick={()=> setPicking(true)} aria-label={(r ? r.name : "No place yet") + ". Change the place"}><span>{r ? r.name : "Choose a place"}</span><Icon name="pin" size={18} color="var(--text-dim)" /></button></div>
         {r ? <div className="pv-hint">{ms.length ? "\u2713 You have their menu" + (read ? ", read " + planDate(read) : "") : "No menu here yet. You can get it now, or when you\u2019re there."}</div> : null}
-        {onVote ? <button type="button" className="chip pick" style={{marginBottom:18}} onClick={async ()=>{ if (await leaveOk()) onVote(r); }}>Not sure? Let the group vote</button> : null}
+        {plan && r && plan.rid !== r.id && planMaybes(plan).length ? <div className="pv-hint" role="status">Your maybes are from {plan.name}&rsquo;s menu, so they come off this plan when you save.</div> : null}
+        {onVote ? <div className="chips hm-chips" style={{marginTop:0, marginBottom:18}}><button type="button" className="chip pick" onClick={async ()=>{ if (await leaveOk()) onVote(r); }}>Not sure? Let the group vote</button></div> : null}
         <label className="fld"><span className="lbl">Day</span>
           <input className="input" type="date" value={date} min={tonightDay()} onChange={e=>{ setDate(e.target.value); setErr(""); }} /></label>
         {date && date >= tonightDay() ? <div className="pv-hint">{planDay(date)}</div> : null}
@@ -23437,7 +23453,8 @@ function PlanView({ cfg, plan, restaurant, menus, visits, onEdit, onRemove, onMa
    by the one who made it: the server drops the page's contents and keeps the address closed for good.
    RULE: only a link we can really stop gets the button. The long fallback link (made when the server didn't answer) carries
    everything inside itself, so nobody can stop it, and it is never offered.
-   Links made before this version, or on another phone, are found by asking the server once a session, when it matters. */
+   Links made before this version, or on another phone, are found by asking the server once a session, when it matters.
+   RULE: null = we couldn't ask, which is never shown as "none": it would tell someone a link can't be stopped when it can. */
 let LINKS_MINE = null;        // {uid, p}
 function myLinks(cfg){
   if (!LINKS_MINE || LINKS_MINE.uid !== cfg.userId){
@@ -23446,16 +23463,18 @@ function myLinks(cfg){
       const res = await fetch(apiBase(cfg) + "/api/visit-share/mine", { headers: await authHeaders(cfg) });
       if (!res.ok) throw new Error("links " + res.status);
       return ((await res.json()) || {}).links || [];
-    })().catch(e => { if (LINKS_MINE === mine) LINKS_MINE = null; logMsg("WARN", "own links not loaded: " + (e && e.message)); return []; });
+    })().catch(e => { if (LINKS_MINE === mine) LINKS_MINE = null; logMsg("WARN", "own links not loaded: " + (e && e.message)); return null; });
     LINKS_MINE = mine;
   }
   return LINKS_MINE.p;
 }
 async function turnOffLinks(cfg, slugs){
-  const res = await fetch(apiBase(cfg) + "/api/visit-share/off", { method:"POST", headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
-    body: JSON.stringify({ slugs: slugs }) });
-  const d = await res.json().catch(()=> ({}));
-  if (!res.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Could not turn off the link. Try again.");
+  for (let i = 0; i < slugs.length; i += 20){            // the server takes 20 at a time
+    const res = await fetch(apiBase(cfg) + "/api/visit-share/off", { method:"POST", headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
+      body: JSON.stringify({ slugs: slugs.slice(i, i + 20) }) });
+    const d = await res.json().catch(()=> ({}));
+    if (!res.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Could not turn off the link. Try again.");
+  }
   LINKS_MINE = null;
 }
 const linkSlug = url => (String(url || "").match(/\/v\/([0-9a-z]+)\/?$/) || [])[1] || "";
@@ -23466,22 +23485,24 @@ const askLinkOff = (what, many)=> ask({ title: many ? "Turn off these links?" : 
 // Under Share this meal: is there a link out, and the way to stop it.
 function HomeLinkLine({ cfg, meal, alone, onPatch }){
   const sh = meal.share || {}, known = (sh.links || []).filter(Boolean);
-  const [found, setFound] = useState([]), [looked, setLooked] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const [found, setFound] = useState([]), [looked, setLooked] = useState(""), [again, setAgain] = useState(0), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const match = l => l.filter(x => x.home && x.dt === (meal.date || "") && (alone || x.r === String(meal.title || "").trim())).map(x => x.slug);
   useEffect(()=>{
     if (known.length || sh.off_at || !configComplete(cfg)) return;
-    let alive = true;
-    myLinks(cfg).then(l => { if (alive){ setFound(match(l)); setLooked(true); } });
+    let alive = true; setLooked("");
+    myLinks(cfg).then(l => { if (alive){ setFound(match(l || [])); setLooked(l ? "yes" : "failed"); } });
     return ()=> { alive = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [meal.id, known.length]);
+  }, [meal.id, known.length, again]);
   const all = Array.from(new Set(known.concat(known.length || sh.off_at ? [] : found))), many = all.length > 1;
   async function off(){
     setErr("");
     if (!(await askLinkOff("meal", many))) return;
     setBusy(true);
     try {
-      const every = Array.from(new Set(all.concat(match(await myLinks(cfg)))));      // one made with other choices, or on another phone, goes too
+      const mine = await myLinks(cfg);
+      if (!mine) throw new Error("Could not turn off the link. Check your connection and try again.");   // all of them or none: one left on would go unsaid
+      const every = Array.from(new Set(all.concat(match(mine))));      // one made with other choices, or on another phone, goes too
       await turnOffLinks(cfg, every);
       setFound([]); onPatch({ share: Object.assign({}, sh, { links: [], link: null, off_at: Date.now() }) });
       toast(every.length > 1 ? "Links turned off" : "Link turned off");
@@ -23495,7 +23516,8 @@ function HomeLinkLine({ cfg, meal, alone, onPatch }){
         {many ? "You made " + all.length + " links. Anyone who has one can open it."
           : (sh.link ? "You made a link on " + planDate(new Date(sh.link).toLocaleDateString("en-CA")) : "You made a link to this meal") + ". Anyone who has it can open it."}
         {all.length ? <div><button type="button" className="lk-off" disabled={busy} onClick={off}>{busy ? "Turning it off\u2026" : many ? "Turn off the links" : "Turn off the link"}</button></div>
-          : looked ? <div style={{marginTop:4}}>This one can&rsquo;t be turned off.</div> : null}
+          : looked === "yes" ? <div style={{marginTop:4}}>This one can&rsquo;t be turned off.</div>
+          : looked === "failed" ? <div role="status">We couldn&rsquo;t check if it can be turned off. <button type="button" className="lk-off" onClick={()=> setAgain(n => n + 1)}>Try again</button></div> : null}
         {err ? <div role="alert" style={{color:"var(--err-text)"}}>{err}</div> : null}
       </div>
     </div>
@@ -23505,7 +23527,7 @@ function HomeLinkLine({ cfg, meal, alone, onPatch }){
 // In Share your visit: every link you made to it, newest first, each with its own Turn off.
 function VisitLinks({ cfg, visit, place }){
   const [sh, setSh] = useState(()=> (visit && visit.shared) || {});
-  const [found, setFound] = useState([]), [busy, setBusy] = useState(""), [err, setErr] = useState("");
+  const [found, setFound] = useState([]), [failed, setFailed] = useState(false), [again, setAgain] = useState(0), [busy, setBusy] = useState(""), [err, setErr] = useState("");
   // The sheet holds the visit it was opened with, so a link made or stopped while it is open is heard here.
   useEffect(()=>{
     const on = e => { const d = (e && e.detail) || {}; if (visit && d.id === visit.id) setSh(c => mergeVisitShared(c, d.rec)); };
@@ -23513,16 +23535,16 @@ function VisitLinks({ cfg, visit, place }){
   }, [visit && visit.id]);
   useEffect(()=>{
     if (!visit || !(visit.sv || visit.shared) || !configComplete(cfg)) return;
-    let alive = true;
-    myLinks(cfg).then(l => { if (alive) setFound(l.filter(x => !x.home && x.dt === (visit.date || "") && x.r === place)); });
+    let alive = true; setFailed(false);
+    myLinks(cfg).then(l => { if (alive){ setFailed(!l); setFound((l || []).filter(x => !x.home && x.dt === (visit.date || "") && x.r === place)); } });
     return ()=> { alive = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visit && visit.id]);
+  }, [visit && visit.id, again]);
   const at = sh.at || {}, gone = (sh.off || []).filter(x => x && x.s), stopped = new Set(gone.map(x => x.s));
   const rows = (sh.links || []).map(s => ({ s: s, at: at[s] || 0, n: ((sh.on || {})[s] || []).length }))
     .concat(found.filter(x => (sh.links || []).indexOf(x.slug) === -1).map(x => ({ s: x.slug, at: 0, n: x.photos })))
     .filter(x => !stopped.has(x.s)).sort((a, b) => b.at - a.at);
-  if (!rows.length && !gone.length) return null;
+  if (!rows.length && !gone.length && !failed) return null;
   const day = ms => ms ? planDate(new Date(ms).toLocaleDateString("en-CA")) : "An earlier link";
   async function off(x){
     setErr("");
@@ -23539,6 +23561,7 @@ function VisitLinks({ cfg, visit, place }){
         <div key={x.s} className="lk-row"><div><div style={{fontWeight:500}}>{day(x.at)}</div><div className="tiny faint">{x.n ? x.n + (x.n === 1 ? " photo" : " photos") : "No photos"}</div></div>
           <button type="button" className="lk-off" disabled={!!busy} aria-label={"Turn off the link from " + day(x.at)} onClick={()=> off(x)}>{busy === x.s ? "Turning off\u2026" : "Turn off"}</button></div>))}
       {gone.map(x => <div key={x.s} className="lk-row gone"><div><div>{day(x.at)}</div><div className="tiny faint">Turned off</div></div></div>)}
+      {failed ? <div className="tiny faint" role="status" style={{marginTop:6}}>We couldn&rsquo;t check for links you made earlier. <button type="button" className="lk-off" onClick={()=> setAgain(n => n + 1)}>Try again</button></div> : null}
       {err ? <div className="tiny" role="alert" style={{color:"var(--err-text)", marginTop:8}}>{err}</div> : null}
       <div className="tiny faint" style={{marginTop:10}}>What you sent to a friend inside MenuCaptain stays with that friend.</div>
     </div>
@@ -25228,6 +25251,8 @@ function tonightLoad(){
   } catch(e){}
   return { d: tonightDay(), maybes:{}, land:null };
 }
+// 1.672.0: the menu was opened from "Already at the restaurant", so Maybe there is for this evening, whatever is planned for later.
+function tonightHere(rid){ const x = tonightLoad(); tonightSave(Object.assign({}, x, { here: Object.assign({}, x.here, { [rid]: 1 }) })); }
 // "tonight" from 4 pm, "today" before (Media: "Ordered tonight" is wrong at lunch). Every at-the-table string uses it.
 function tonightWord(at){ return (at || new Date()).getHours() >= 16 ? "tonight" : "today"; }
 function tonightSave(x){ try { localStorage.setItem(TONIGHT_KEY, JSON.stringify(x)); } catch(e){} return x; }
@@ -27617,7 +27642,8 @@ function MenuDetail({plan, planning, openTray, onPlanMaybes, onOpenPlan, onScanC
   const tOrderedKeys = {};
   tOrdered.forEach(d => { tOrderedKeys[offMenuKey(d.name)] = true; });
   // A plan for this place keeps the maybes (1.672.0, see PLAN A VISIT). Eating here today with a plan for another day: tonight's own.
-  const tPlan = plan && (plan.date === tonightDay() || !tVisit) ? plan : null;
+  // `planning` = opened from the plan itself: then it is the plan's, even while you are out there.
+  const tPlan = plan && (plan.date === tonightDay() || planning || (!tVisit && !(tn.here || {})[tRid])) ? plan : null;
   const tAhead = !!(tPlan && tPlan.date !== tonightDay());
   const tMaybesAll = tPlan ? (tPlan.maybes || []) : ((tn.maybes || {})[tRid] || []);
   const tMaybes = tMaybesAll.filter(m => m && m.n && !tOrderedKeys[offMenuKey(m.n)]);
