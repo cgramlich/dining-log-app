@@ -1522,17 +1522,17 @@ You can also start a vote from somewhere you're already looking. In **Near me**,
 open a place and tap **Put it to a vote**. After a spin on **Can't decide?**, tap
 **Put these to a vote** to send the wheel's places to the group instead.
 
-It is an **approval vote**, not a poll. Everyone ticks *every* place they would
-be happy to go to, not just their favourite, so the winner is the place most
-people can live with rather than the one that scraped a plurality while half the
-group quietly hated it. Nobody needs the app or an account to vote.
+**One vote each.** Everyone picks the one place they want most, or taps **I'm not
+voting** and goes with what the group picks. You can change your answer until voting
+closes. The place with the most votes wins. If two or more places tie, one of them is
+drawn at random when voting closes, and everyone sees the same winner. Nobody needs
+the app or an account to vote.
 
 **Nobody sees the tally while it runs**, on purpose. If people could watch it,
-late voters would follow the leader and one early tick would steer dinner. The
+late voters would follow the leader and one early vote would steer dinner. The
 result appears when the vote closes, which happens on its own after the time you
-set, or when you tap to close it early. Only you, the host, can close it or
-draw a winner. If two or more places tie for the most ticks, you can draw one at
-random, and everyone sees the same winner.
+set, or when you tap to close it early. Only you, the host, can close it. The result
+shows the votes for each place and how many people chose not to vote, never who.
 
 **When it closes**, everyone you invited sees the winner with one thing to tap:
 **Get directions**, which opens Google Maps with the route from where they are,
@@ -1551,9 +1551,10 @@ the same place, you can enter everyone's zip codes and the app will suggest
 places that split the travel, rather than the ones nearest whoever happened to
 be organising.
 
-**One vote each.** A guest cannot send a second vote under a name that has already
+**No second votes.** A guest cannot send a second vote under a name that has already
 voted. If two people share a name, the second adds a last initial, or the whole last name. Someone who votes
-from the link and then signs in on the same browser keeps one vote, not two. A shared
+from the link and then signs in on the same browser keeps one vote, not two. A second
+person who signs in on that phone gets a fresh ballot of their own. A shared
 link cannot prove who is holding it, so while voting is open you also see everyone who
 has voted, and a note beside any votes that may be the same person. Tap **Remove**
 to take a repeat off. You never see what a vote chose, and the person can vote again

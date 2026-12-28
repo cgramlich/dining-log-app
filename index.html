@@ -2942,6 +2942,11 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .pick-row, .req-banner{ overflow-wrap:anywhere; }   /* 1.674.0: one long word stays inside its row */
     .pick-row{ padding:13px 4px; border-bottom:1px solid var(--line-soft); cursor:pointer; }
     .pick-row:last-child{ border-bottom:none; }
+    /* 1.675.0: one vote each. Round is what says "only one of these", so it stays round in the square look. */
+    .vote-dot{ width:22px; height:22px; flex:none; box-sizing:border-box; border:1.5px solid var(--text-dim); border-radius:50%; }
+    :root[data-look="new"] .pick-row .vote-dot{ border-radius:50% !important; }
+    .vote-dot.on{ border:7px solid var(--accent); }
+    .vote-sit{ margin-top:10px; }
     .pick-row-name{ font-size:15.5px; color:var(--text); font-weight:500; }
     .ago-card{ padding:4px 0; margin-bottom:12px; }
     .ago-head{ font-size:11.5px; letter-spacing:.05em; text-transform:uppercase; color:var(--text-faint); padding:8px 12px 4px; }
@@ -3208,7 +3213,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.674.0";
+const APP_VERSION   = "1.675.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -6111,17 +6116,17 @@ You can also start a vote from somewhere you're already looking. In **Near me**,
 open a place and tap **Put it to a vote**. After a spin on **Can't decide?**, tap
 **Put these to a vote** to send the wheel's places to the group instead.
 
-It is an **approval vote**, not a poll. Everyone ticks *every* place they would
-be happy to go to, not just their favourite, so the winner is the place most
-people can live with rather than the one that scraped a plurality while half the
-group quietly hated it. Nobody needs the app or an account to vote.
+**One vote each.** Everyone picks the one place they want most, or taps **I'm not
+voting** and goes with what the group picks. You can change your answer until voting
+closes. The place with the most votes wins. If two or more places tie, one of them is
+drawn at random when voting closes, and everyone sees the same winner. Nobody needs
+the app or an account to vote.
 
 **Nobody sees the tally while it runs**, on purpose. If people could watch it,
-late voters would follow the leader and one early tick would steer dinner. The
+late voters would follow the leader and one early vote would steer dinner. The
 result appears when the vote closes, which happens on its own after the time you
-set, or when you tap to close it early. Only you, the host, can close it or
-draw a winner. If two or more places tie for the most ticks, you can draw one at
-random, and everyone sees the same winner.
+set, or when you tap to close it early. Only you, the host, can close it. The result
+shows the votes for each place and how many people chose not to vote, never who.
 
 **When it closes**, everyone you invited sees the winner with one thing to tap:
 **Get directions**, which opens Google Maps with the route from where they are,
@@ -6140,9 +6145,10 @@ the same place, you can enter everyone's zip codes and the app will suggest
 places that split the travel, rather than the ones nearest whoever happened to
 be organising.
 
-**One vote each.** A guest cannot send a second vote under a name that has already
+**No second votes.** A guest cannot send a second vote under a name that has already
 voted. If two people share a name, the second adds a last initial, or the whole last name. Someone who votes
-from the link and then signs in on the same browser keeps one vote, not two. A shared
+from the link and then signs in on the same browser keeps one vote, not two. A second
+person who signs in on that phone gets a fresh ballot of their own. A shared
 link cannot prove who is holding it, so while voting is open you also see everyone who
 has voted, and a note beside any votes that may be the same person. Tap **Remove**
 to take a repeat off. You never see what a vote chose, and the person can vote again
@@ -42160,7 +42166,8 @@ async function voteCreate(cfg, candidates, minutes, title, blind){
   const res = await fetch(apiBase(cfg) + "/api/group/vote/create", {
     method:"POST",
     headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
-    body: JSON.stringify({ candidates: candidates, minutes: minutes || 30, title: title || "", blind: !!blind }),
+    body: JSON.stringify({ candidates: candidates, minutes: minutes || 30, title: title || "", blind: !!blind,
+      one_vote: true }),                              // 1.675.0: one place each (server 0.204.0; an older server ignores it)
   });
   const data = await res.json().catch(()=> ({}));
   if (!res.ok) throw new Error(data.detail || ("Could not start the vote (" + res.status + ")"));
@@ -42177,7 +42184,7 @@ async function voteMine(cfg){
 // One line under each of Your votes: "Voting open · 2 voted · closes in 12m"; "Winner: Pho Demo · 3 voted";
 // "Tie: A, B · 4 voted"; "Closed · nobody voted".
 function voteMineLine(v){
-  const n = v.voted || 0, voted = n + " voted";
+  const n = Math.max(0, (v.voted || 0) - (v.not_voting || 0)), voted = n + " voted";   // not_voting: closed votes only
   if (v.status === "open"){
     const ms = new Date(v.closes_at).getTime() - Date.now();
     const m = isNaN(ms) ? 0 : Math.max(1, Math.round(ms / 60000));
@@ -42187,13 +42194,14 @@ function voteMineLine(v){
   if (v.tied && v.tied.length) return "Tie: " + v.tied.join(", ") + " \u00b7 " + voted;
   return n ? "Closed \u00b7 " + voted : "Closed \u00b7 nobody voted";
 }
-async function voteBallot(cfg, code, name, token, approved, base){
+async function voteBallot(cfg, code, name, token, approved, base, sit){
   const headers = { "Content-Type":"application/json" };
   if (cfg) { try { Object.assign(headers, await authHeaders(cfg)); } catch(e){} }
   // `base` (1.627.0, #89): the ballot this screen last saw ("none" if none). The server refuses with 409 when the
   // stored ballot has moved on, e.g. sent from another tab, instead of silently replacing it.
   const body = { guest_name:name, guest_token:token, approved:approved || [] };
   if (base) body.base_updated_at = base;
+  if (sit) body.not_voting = true;      // 1.675.0: "I'm not voting" is an answer, so the host stops waiting for it
   const res = await fetch(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + "/ballot", {
     method:"POST", headers, body: JSON.stringify(body),
   });
@@ -45276,7 +45284,7 @@ function voteBlindDraft(cand, restaurants, menus, visits){
    a phone the host saved under the other name) and the host decides. RULES: a flag is a question, never a verdict,
    and nothing goes without two taps; what a vote chose is never shown here, so none can be removed for its picks.
    Shown only while voting is open: after that the result is out, and the server refuses. */
-function VoteRoll({cfg, code, rows, onChanged}){
+function VoteRoll({cfg, code, rows, one, onChanged}){
   const [ask,setAsk]   = useState("");      // ref waiting for the second tap
   const [busy,setBusy] = useState(false);
   const [err,setErr]   = useState("");
@@ -45289,7 +45297,7 @@ function VoteRoll({cfg, code, rows, onChanged}){
   }
   return (
     <div className="card vote-roll" style={{marginTop:14, padding:"12px 14px"}}>
-      <div className="lbl" style={{marginBottom:4}}>{rows.length + (rows.length === 1 ? " vote so far" : " votes so far")}</div>
+      <div className="lbl" style={{marginBottom:4}}>{rows.length + (one ? " answer" : " vote") + (rows.length === 1 ? "" : "s") + " so far"}</div>
       {flagged ? (
         <div className="small" style={{marginBottom:6}}>Some of these may be the same person. If one is a repeat, remove it before voting closes.</div>
       ) : null}
@@ -45490,9 +45498,9 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
           ) : null}
 
           <div className="muted" style={{marginBottom:12}}>
-            Put a few places up and send one link. Everyone ticks the ones they
-            would be happy with, and the place most people can live with wins.
-            Nobody needs the app or an account.
+            Put a few places up and send one link. Everyone gets one vote, or can
+            say they're not voting. The place with the most votes wins, and a tie
+            is drawn at random. Nobody needs the app or an account.
           </div>
 
           {/* What you have picked, pinned. The ballot is the thing being built,
@@ -45761,7 +45769,7 @@ function VoteHost({code, shareUrl, cfg, profile, restaurants, onClose, onOpenRes
   const [copied,setCopied] = useState(false);
 
   async function share(){
-    const text = "Where shall we eat? Tick what works for you: " + link;
+    const text = "Where shall we eat? You have one vote: " + link;
     if (!(await nativeShare({ title:"Where shall we eat?", text: text }))){
       try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(()=> setCopied(false), 1500); }
       catch(e){}
@@ -45805,6 +45813,10 @@ function VoteHost({code, shareUrl, cfg, profile, restaurants, onClose, onOpenRes
    that too plus gets Share and Close. The running tally is deliberately NOT
    here - see the backend note. You learn who has voted, never what they chose,
    until it closes. */
+// 1.675.0: what makes a row on a one-vote ballot a round button to a keyboard and a screen reader.
+function voteRadio(on, pick){
+  return { role:"radio", "aria-checked": !!on, tabIndex:0, onKeyDown:(e)=>{ if (e.key === " " || e.key === "Enter"){ e.preventDefault(); pick(); } } };
+}
 function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
   const [data,setData]   = useState(null);
   const [err,setErr]     = useState("");
@@ -45818,6 +45830,11 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
   const profileDn = ((profile && profile.display_name) || "").trim();
   useEffect(()=>{ if (profileDn) setName(n => n ? n : profileDn.slice(0, 40)); }, [profileDn]);
   const [approved,setApproved] = useState([]);
+  /* 1.675.0 ONE VOTE EACH (Chris by card, 2026-12-28: "you get one vote or you can choose not to vote", "tie - one is
+     drawn at random"). The vote itself says which kind it is (data.one_vote): one place or "I'm not voting", and a tie
+     comes back already drawn. A vote from before keeps its ticks and the host's draw. */
+  const [sit,setSit]     = useState(false);
+  const one = !!(data && data.one_vote);
   const [busy,setBusy]   = useState(false);
   const [sent,setSent]   = useState(false);
   const [closing,setClosing] = useState(false);
@@ -45867,7 +45884,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
       // `mine` also restores a signed-in voter's ballot, whose server id is their account, not this device's id
       // (before 1.626.1 that never matched, so a member's ticks vanished on reload). Older servers: `ballots`.
       const mine = d.mine || (d.ballots || []).find(b => b.guest_token === token);
-      if (mine && !editingRef.current){ setApproved(mine.approved || []); setSent(true); }
+      if (mine && !editingRef.current){ setApproved(mine.approved || []); setSit(!!d.one_vote && !(mine.approved || []).length); setSent(true); }
       // No ballot in the reply means "removed" only when the server could read the ballots, and read them for the same
       // voter as before: a refresh that went out without the sign-in finds nothing too, and the vote still counts.
       const who = d.signed_in ? "member" : "guest";
@@ -45895,6 +45912,14 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
     const t = setInterval(()=>{ setTick(x=>x+1); load(); }, 30000);
     return ()=> clearInterval(t);
   }, [code]);   // eslint-disable-line
+  // 1.675.0 (Media): the host watches the answers come in, and thirty seconds made four quick ones land in a lump. Every
+  // ten seconds for that one person, while voting is open and the page is in front of them; everyone else keeps thirty.
+  const watching = !!(cfg && data && data.is_host && data.status !== "closed");
+  useEffect(()=>{
+    if (!watching) return;
+    const t = setInterval(()=>{ if (document.visibilityState === "visible") load(); }, 10000);
+    return ()=> clearInterval(t);
+  }, [code, watching]);   // eslint-disable-line
 
   const isShut = !!(data && data.status === "closed");
   // 1.633.0 (MC-UX-046, #75): who gets the host's controls. Being signed in is not enough: an invited member saw
@@ -45907,16 +45932,18 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
   function toggle(id){
     if (isShut) return;
     editingRef.current = true; setNotice("");
+    if (one){ setSit(!id); setApproved(id ? [id] : []); setErr(""); return; }
     setApproved(a => a.indexOf(id) !== -1 ? a.filter(x => x !== id) : a.concat([id]));
   }
   async function send(){
     const nm = (name || "").trim();
     if (!nm){ setErr("Add your name so the host knows who voted."); return; }
-    if (!approved.length){ setErr("Tick at least one place that works for you."); return; }   // #90 item 6
+    if (one && !approved.length && !sit){ setErr("Pick one place, or I'm not voting."); return; }
+    if (!one && !approved.length){ setErr("Pick at least one place that works for you."); return; }   // #90 item 6
     setBusy(true); setErr(""); setNotice("");
     try {
       try { localStorage.setItem(cfg ? "dininglog_vote_name_" + (cfg.userId || "") : "dininglog_guest_name", nm); } catch(e){}
-      await voteBallot(cfg, code, nm, token, approved, baseRef.current);
+      await voteBallot(cfg, code, nm, token, approved, baseRef.current, one && sit);
       editingRef.current = false;          // sent: the server's copy is the truth again
       setSent(true);
       await load();
@@ -45969,6 +45996,10 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
 
   const cands = data.candidates || [];
   const most  = (data.results && data.results.length) ? data.results[0].approvals : 0;
+  const sat   = data.not_voting || 0, cast = Math.max(0, (data.voted || 0) - sat);   // only told once it has closed
+  // A drawn winner leads its own list, so the eye lands on it and not on the place it was level with.
+  const ranked = (data.results || []).slice().sort((a, b) => (b.approvals - a.approvals)
+    || (Number(!!data.winner && data.winner.id === b.id) - Number(!!data.winner && data.winner.id === a.id)));
 
   return (
     <div className="ovbody">
@@ -45990,7 +46021,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
         ) : null}
         {!isShut ? (
           <div className="tiny faint" style={{marginTop:10}}>
-            Tick everywhere you would be happy to go, as many as you like.
+            {one ? "You have one vote. Pick the place you want most." : "Pick every place you would be happy to go, as many as you like."}
             {data.closes_at ? (()=>{ const tl = voteTimeLeft(data.closes_at); return "  " + tl.charAt(0).toUpperCase() + tl.slice(1) + "."; })() : ""}
           </div>
         ) : (
@@ -45998,8 +46029,8 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
         )}
 
         {/* ---- the ballot / the result ---- */}
-        <div style={{marginTop:14}}>
-          {(isShut ? (data.results || []) : cands).map((c,i)=>{
+        <div style={{marginTop:14}} role={(one && !isShut) ? "radiogroup" : undefined} aria-label={(one && !isShut) ? "Your vote" : undefined}>
+          {(isShut ? ranked : cands).map((c,i)=>{
             const id = c.id;
             const on = approved.indexOf(id) !== -1;
             const won = isShut && data.winner && data.winner.id === id;
@@ -46012,12 +46043,14 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
                         cursor: isShut ? "default" : "pointer",
                         border: won ? "1px solid var(--accent)" : undefined,
                         borderRadius: won ? 10 : undefined}}
+                {...((one && !isShut) ? voteRadio(on, ()=> toggle(id)) : {})}
                 onClick={()=> toggle(id)}>
                 {isShut ? (
                   <div style={{position:"absolute", left:0, top:0, bottom:0, width:pct + "%",
                                background:"rgba(var(--accent-rgb),0.13)"}} />
                 ) : null}
-                {!isShut ? (
+                {(!isShut && one) ? <div className={"vote-dot" + (on ? " on" : "")} aria-hidden="true" /> : null}
+                {(!isShut && !one) ? (
                   <div style={{width:22, height:22, borderRadius:6, flex:"none",
                        border:"1px solid " + (on ? "var(--accent)" : "var(--line)"),
                        background: on ? "var(--accent)" : "transparent",
@@ -46045,22 +46078,46 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
                 {isShut ? (
                   <div className="tiny" style={{flex:"none", fontWeight:700, position:"relative",
                        color: won ? "var(--accent)" : "var(--text-dim)"}}>
-                    {c.approvals}
+                    {one ? (c.approvals === 1 ? "1 vote" : c.approvals + " votes") : c.approvals}
                   </div>
                 ) : null}
               </div>
             );
           })}
+          {(one && !isShut) ? (
+            <div className={"pick-row vote-sit" + (sit ? " on" : "")} style={{padding:"12px 14px", display:"flex", gap:10, alignItems:"center"}}
+              {...voteRadio(sit, ()=> toggle(null))} onClick={()=> toggle(null)}>
+              <div className={"vote-dot" + (sit ? " on" : "")} aria-hidden="true" />
+              <div style={{flex:1, minWidth:0}}>
+                <div style={{fontWeight:600}}>I'm not voting</div>
+                <div className="tiny faint">I'll go with what the group picks</div>
+              </div>
+            </div>
+          ) : null}
         </div>
+
+        {/* 1.675.0: right under the places, on every phone. It sat below the map button, where a friend who saw two level
+            places and one WINNER had no reason to look. */}
+        {isShut && data.winner && data.winner.by_draw ? (
+          <div className="small" style={{marginTop:12}}>
+            It was a tie between {(data.tied || []).join(", ").replace(/, ([^,]*)$/, " and $1")}. {data.winner.name} was drawn at random.
+          </div>
+        ) : null}
 
         {/* ---- who has voted (never what they chose, until it shuts) ---- */}
         {/* 1.661.0: the host of an open vote gets the list with possible repeats; everyone else keeps the one line.
             1.665.0 (#102): the host's list sits under their own ballot, which ten votes had pushed off the screen. */}
         {(!isShut && isHost && (data.voter_rows || []).length) ? null : (
         <div className="tiny faint" style={{marginTop:12}}>
-          {data.voted === 0
+          {/* One vote each: "answered", because one of the names may have said "I'm not voting", and that stays theirs.
+              Closed, only the numbers, so nobody can work out who sat out. */}
+          {(one && isShut)
+            ? ((cast === 0 ? "Nobody voted." : cast === 1 ? "1 person voted." : cast + " people voted.") +
+               (sat ? (sat === 1 ? " 1 person chose not to vote." : " " + sat + " people chose not to vote.") : ""))
+            : data.voted === 0
             ? "Nobody has voted yet."
-            : (data.voted + (data.voted === 1 ? " person has voted" : " people have voted") +
+            : (data.voted + (one ? (data.voted === 1 ? " person has answered" : " people have answered")
+                                 : (data.voted === 1 ? " person has voted" : " people have voted")) +
                ((data.voters || []).length
                  ? ": " + (data.voters || []).map(v => v.guest_name).filter(Boolean).join(", ")
                  : "") + ".")}
@@ -46088,19 +46145,19 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
             {err ? <div className="small" style={{color:"var(--danger)", marginBottom:8}}>{err}</div> : null}
             {notice ? <div className="small" style={{marginBottom:8}}>{notice}</div> : null}
             <button className="btn primary" style={{width:"100%"}} disabled={busy} onClick={send}>
-              {busy ? <span className="spin" /> : (sent ? "Update my vote" : "Send my vote")}
+              {busy ? <span className="spin" /> : ((sent ? "Update my " : "Send my ") + (sit ? "answer" : "vote"))}
             </button>
             {sent ? (
               <div className="tiny faint" style={{marginTop:8, textAlign:"center"}}>
                 {/* Media: "Vote saved" under a red "Tick at least one place" read as two answers. */}
-                {err ? "Your last vote still counts." : "Vote saved. Change it any time before it closes."}
+                {err ? "Your last vote still counts." : ((sit ? "Saved. " : "Vote saved. ") + "Change it any time before it closes.")}
               </div>
             ) : null}
           </div>
         ) : null}
 
         {(!isShut && isHost && (data.voter_rows || []).length)
-          ? <VoteRoll cfg={cfg} code={code} rows={data.voter_rows} onChanged={load} /> : null}
+          ? <VoteRoll cfg={cfg} code={code} rows={data.voter_rows} one={one} onChanged={load} /> : null}
 
         {/* ---- the result leads somewhere ---- */}
         {isShut && data.winner && onWinner && isHost ? (
@@ -46139,11 +46196,6 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
             </div>
           );
         })() : null}
-        {isShut && data.winner && data.winner.by_draw ? (
-          <div className="tiny faint" style={{marginTop:10, textAlign:"center"}}>
-            It was a tie between {(data.tied || []).join(" and ")}. {data.winner.name} was drawn at random.
-          </div>
-        ) : null}
         {isShut && !data.winner && (data.tied || []).length ? (
           <div className="card" style={{marginTop:16, padding:"12px 14px"}}>
             <div className="small" style={{fontWeight:600, marginBottom:4}}>It's a tie</div>
@@ -46161,7 +46213,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
         {isShut && most === 0 ? (
           <div className="card" style={{marginTop:16, padding:"12px 14px"}}>
             <div className="small" style={{fontWeight:600, marginBottom:4}}>No winner</div>
-            <div className="tiny faint">{data.voted === 0 ? "Nobody voted before it closed." : "Nobody ticked a place before it closed."}</div>
+            <div className="tiny faint">{data.voted === 0 ? "Nobody voted before it closed." : one ? "Everyone chose not to vote." : "Nobody picked a place before it closed."}</div>
           </div>
         ) : null}
 
@@ -46172,7 +46224,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
                 a dim line above; the button just says what it does. */}
             {!isShut && isHost && confirmClose ? (
               <div className="tiny faint" style={{marginBottom:8, textAlign:"center"}}>
-                {data.voted === 0 ? "Nobody has voted yet." : "Only 1 person has voted so far."}
+                {data.voted === 0 ? "Nobody has voted yet." : one ? "Only 1 person has answered so far." : "Only 1 person has voted so far."}
               </div>
             ) : null}
             {!isShut && isHost ? (
@@ -48006,7 +48058,7 @@ function AboutPage(){
     ["receipt", "Split the check",
      "Photograph the receipt, tap who had what. Tax and tip apportioned, per person, before the card comes back."],
     ["compass", "Settle where to eat",
-     "Everyone ticks every place they would be happy with, and the winner is the one nobody objects to. Also no account needed."],
+     "Send a few places. Everyone gets one vote, or sits it out, and a tie is drawn at random. Also no account needed."],
     ["book",    "Your year in food",
      "Where you went most, what you ordered again, the cities you ate in. Built only from what you logged."],
     ["image",   "A wall of every meal",
