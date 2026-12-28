@@ -3956,7 +3956,11 @@ async function pdfMenuPages(cfg, file){
   const d = await res.json().catch(()=> ({}));
   if (!res.ok || !(d.pages || []).length) throw no(res.status === 429 && typeof d.detail === "string" ? d.detail
     : "That PDF wouldn\u2019t open. Take a screenshot of the menu, or paste the PDF\u2019s link.");
-  return d.pages.map(p => "data:image/jpeg;base64," + p);
+  // The server stops at eight pages, or sooner on very heavy ones. A menu with its end missing looks complete, so say it.
+  const all = d.total || 0, got = d.read || 0;
+  return { pages: d.pages.map(p => "data:image/jpeg;base64," + p),
+    note: all > got && got > 0 ? "This PDF has " + all + " pages. We read " + (got === 1 ? "the first one" : "the first " + got) + ". Take " +
+      (all - got === 1 ? "a screenshot of the last page and add it here." : "screenshots of the others and add them here.") : "" };
 }
 async function fetchMenuText(cfg, url){
   const headers = await authHeaders(cfg);
@@ -4865,7 +4869,8 @@ find it for me** is read on our server too: once the page is open (a few seconds
 their listings, so pasting that link won't work, but you can see the menu, so
 screenshot it. Add a menu, choose **I have the menu or a screenshot**, and pick
 the screenshot. It is read exactly like a photo of a paper menu. A menu you saved as a **PDF**
-works the same way: pick the file, and its pages are read like photos. If you do paste
+works the same way: pick the file, and its first eight pages are read like photos. If it has more,
+the app says so. If you do paste
 one of those links, the app says so straight away and gives you the button.
 
 **Renaming a dish on a visit.** In Edit visit, tap a dish's name (the small pencil
@@ -22919,7 +22924,9 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
   const now = JSON.stringify([title, date, top, dishes, people, line, slots.map(s => s.path), kit, wash]);
   const dirty = back || now !== first.current;
   const latest = useRef(slots); latest.current = slots;
-  const [lostPics, setLostPics] = useState(draft && !draft.ph ? (draft.pics || 0) : 0);
+  const [lostPics, setLostPics] = useState(draft ? (draft.ph ? (draft.wait || 0) : (draft.pics || 0)) : 0);
+  const [wait, setWait] = useState(0);                // photos picked but not ready yet (see DRAFT_PIC)
+  const waited = useRef(false);
   const picsLoading = useRef(!!(draft && (draft.ph || []).length));
   useEffect(()=>{
     if (!picsLoading.current) return;
@@ -22930,7 +22937,7 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
       if (gone) return;
       const have = ph.filter(x => got[x.id]), miss = ph.filter(x => !got[x.id]).map(x => x.path);
       setSlots(l => have.map(x => ({ path: x.path, blob: got[x.id], url: URL.createObjectURL(got[x.id]) })).concat(l));
-      if (miss.length){ setLostPics(miss.length); setDishes(l => l.map(d => miss.indexOf(d.photo) >= 0 ? Object.assign({}, d, { photo:"" }) : d)); }
+      if (miss.length){ setLostPics(n => n + miss.length); setDishes(l => l.map(d => miss.indexOf(d.photo) >= 0 ? Object.assign({}, d, { photo:"" }) : d)); }
     });
     return ()=>{ gone = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -22938,13 +22945,15 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
   useEffect(()=> ()=>{ latest.current.forEach(s => { if (s.url) URL.revokeObjectURL(s.url); }); }, []);
 
   // A phone can close a page that sits in the background: what was typed for a NEW meal is kept until it is saved or left.
-  useEffect(()=>{
-    if (meal || now === first.current) return;
+  React.useLayoutEffect(()=>{
+    if (meal) return;
+    if (now === first.current && !wait){ if (waited.current && !back) clearHomeDraft(); waited.current = false; return; }
+    if (wait) waited.current = true;
     if (picsLoading.current) return;   // the photos of the reopened draft are not in hand yet: don't write it without them
-    try { localStorage.setItem(HOME_DRAFT_KEY, JSON.stringify({ u: me, ph: slots.filter(s => s.blob).map(s => ({ path: s.path, id: draftPicId(s.blob) })),
+    try { localStorage.setItem(HOME_DRAFT_KEY, JSON.stringify({ u: me, wait: wait || undefined, ph: slots.filter(s => s.blob).map(s => ({ path: s.path, id: draftPicId(s.blob) })),
       m: { id: idRef.current, title, date, top, people, line, kit, wash, dishes } })); } catch(e){}
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [now]);
+  }, [now, wait]);
 
   async function takeFiles(picked, dish){
     const files = (picked || []).filter(isPhotoFile);
@@ -22952,6 +22961,7 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
     if (!files.length){ toast(NOT_A_PHOTO_MSG); return; }
     setBusy("photo"); setErr("");
     let lost = 0, room = MAX_VISIT_PHOTOS - latest.current.length;
+    setWait(dish ? 1 : Math.max(0, Math.min(files.length, room)));
     for (const f of files){
       if (room <= 0) break;
       try {
@@ -22959,11 +22969,12 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
         const s = { path: homePhotoPath(idRef.current, stablePhotoId(blob, "h")), blob: blob, url: URL.createObjectURL(blob) };
         setSlots(l => l.concat([s])); room--;
         if (dish){ dish(s.path); break; }
-      } catch(e){ lost++; logMsg("ERROR", "home photo skipped: " + (e && e.message)); }   // the ones after it still join
+        setWait(w => Math.max(0, w - 1));
+      } catch(e){ lost++; if (!dish) setWait(w => Math.max(0, w - 1)); logMsg("ERROR", "home photo skipped: " + (e && e.message)); }   // the ones after it still join
     }
     if (lost) toast(lostPhotosNote(lost));
     else if (files.length > MAX_VISIT_PHOTOS - slots.length) toast("A meal holds " + MAX_VISIT_PHOTOS + " photos.");
-    setBusy("");
+    setBusy(""); setWait(0);
   }
   // `dish`, when given, is called with the new photo's path: that photo belongs to one dish, and joins the meal like the rest.
   // With no source the phone asks "camera or album", for the one-tap button beside a dish.
@@ -23039,7 +23050,7 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
                     yes: "Delete it", no: "Keep it", danger: true })) onDelete(meal);
   }
   function startOver(){
-    clearHomeDraft(); setBack(false); idRef.current = uid("home");
+    clearHomeDraft(); setBack(false); setLostPics(0); idRef.current = uid("home");
     setTitle(""); setDate(todayISO()); setTop("kitchen"); setDishes([]); setPeople([]); setLine(""); setKit(""); setWash(""); setSlots([]);
     first.current = JSON.stringify(["", todayISO(), "kitchen", [], [], "", [], "", ""]);     // empty is the new starting point, not a change to keep
   }
@@ -36436,7 +36447,10 @@ function PeopleTag({ value, onChange, roster, typed }){
    that said so was easy to miss: a tester saved the visit and the photos were gone. So every new photo is put in this
    phone's photo store as it is picked (DRAFT_PIC + its id, the id its file is named after), the draft lists the ids, and
    the form opens with them. Dish photos and both receipts were never even counted before; they are kept the same way,
-   and so are a home meal's. RULE: the line about lost photos shows only for photos that really could not be read back.
+   and so are a home meal's. A photo still being made ready can't be kept yet, so the draft says how many there are
+   (form.wait), and is written the moment that changes, not after the pause that typing gets: six big photos take
+   seconds, just when memory is shortest, and a reload then lost them without a word (Media). RULE: the line about lost
+   photos shows only for photos that really could not be read back.
    Road not taken: sending each photo to the server as it is picked, which leaves files behind for visits never saved. */
 const DRAFT_PIC = "draft-pic:";
 const _draftPut = new WeakSet();
@@ -36481,14 +36495,21 @@ function slotFromDraft(x, blobs){
 async function visitDraftWithPics(d){
   const ids = visitDraftPicIds(d);
   const blobs = ids.length ? await draftPicsRead(ids) : {};
-  return Object.assign({}, d, { blobs: blobs, lost: d.form && d.form.pics ? ids.filter(id => !blobs[id]).length : (d.photosPending || 0) });
+  return Object.assign({}, d, { blobs: blobs, lost: d.form && d.form.pics ? ids.filter(id => !blobs[id]).length + (d.form.wait || 0) : (d.photosPending || 0) });
 }
 const VISIT_DRAFT_KEY = "mc_visit_draft";
 const VISIT_DRAFT_MAX_MS = 6 * 3600 * 1000;
+// Who is signed in on this device, read where the sign-in is kept, so a draft can say whose it is.
+function draftUser(){ try { return (JSON.parse(localStorage.getItem(CFG_KEY) || "null") || {}).userId || ""; } catch(e){ return ""; } }
 function loadVisitDraft(){
   try {
     const d = JSON.parse(localStorage.getItem(VISIT_DRAFT_KEY) || "null");
     if (!d || !d.form || !d.at || Date.now() - d.at > VISIT_DRAFT_MAX_MS) return null;
+    // 1.674.0 (Media): signed out half way, then somebody else signs in on this phone: their form opened with the first
+    // person's note and photos. A draft opens only for the person who typed it; for anyone else it goes, photos too.
+    // The same person signing back in still gets it. (A draft from before 1.674.0 has no name and opens as it did.)
+    const me = draftUser();
+    if (d.u && me && d.u !== me){ clearVisitDraft(); return null; }
     return d;
   } catch(e){ return null; }
 }
@@ -36505,7 +36526,7 @@ function visitDraftTab(){
     return t;
   } catch(e){ return ""; }
 }
-function saveVisitDraft(d){ try { localStorage.setItem(VISIT_DRAFT_KEY, JSON.stringify({ ...d, tab: visitDraftTab() })); } catch(e){} }
+function saveVisitDraft(d){ try { localStorage.setItem(VISIT_DRAFT_KEY, JSON.stringify({ ...d, tab: visitDraftTab(), u: draftUser() })); } catch(e){} }
 // No argument: clear whatever is there (the person chose to, or the visit is gone). With {openedAt}: a form closing
 // clears the draft only if this tab wrote it, it has no tab (older versions), or it is the one this form reopened.
 function clearVisitDraft(only){
@@ -36516,6 +36537,8 @@ function clearVisitDraft(only){
     }
     let was = null; try { was = JSON.parse(localStorage.getItem(VISIT_DRAFT_KEY) || "null"); } catch(e){}
     localStorage.removeItem(VISIT_DRAFT_KEY);
+    // A form that reopened another tab's draft must not take the photos that tab still has on screen; the daily sweep does.
+    if (only && was && was.tab && was.tab !== visitDraftTab()) return;
     draftPicsDrop(visitDraftPicIds(was));
   } catch(e){}
 }
@@ -36650,6 +36673,10 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
       }
     } finally { setTnShotBusy(null); }
   }
+  // 1.674.0: photos picked but not ready yet (visit, dish, receipts), counted so a reload can say how many it lost.
+  const [picWait, setPicWait] = useState(0);
+  const picsComing = n => setPicWait(w => w + n);
+  const picReady = ()=> setPicWait(w => Math.max(0, w - 1));
   // dish name (lowercased) -> [{kind:"existing", path} | {kind:"pending", blob, previewUrl}]
   const MAX_DISH_PHOTOS = 3;
   const [dishPics, setDishPics] = useState(()=>{
@@ -36687,14 +36714,17 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
     const key = name.trim().toLowerCase();
     const room = Math.max(0, MAX_DISH_PHOTOS - dishPicsFor(name).length);
     if (!room) return;
+    const takeD = files.slice(0, room); let doneD = 0; picsComing(takeD.length);
     try {
-      for (const f of files.slice(0, room)){
+      for (const f of takeD){
         const blob = await resizeImageToBlob(f, 1200, 0.86);
         const url  = URL.createObjectURL(blob);
         setDishPics(prev => Object.assign({}, prev,
           { [key]: (prev[key] || []).concat([{ kind:"pending", blob:blob, previewUrl:url }]) }));
+        doneD++; picReady();
       }
     } catch(err){
+      picsComing(doneD - takeD.length);          // the ones not reached are not coming
       logMsg("ERROR", "Dish photo resize failed: " + err.message);
       toast("Could not load that photo: " + err.message);
     }
@@ -36967,12 +36997,12 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
     const file = e.target.files && e.target.files[0];
     e.target.value = "";
     if (!file) return;
-    setFinalReceiptBusy(true);
+    setFinalReceiptBusy(true); picsComing(1);
     try {
       const blob = await resizeImageToBlob(file, 1400, 0.85);
       setFinalReceiptSlot({ kind:"pending", blob:blob, previewUrl:URL.createObjectURL(blob) });
     } catch(err){ logMsg("ERROR","Final receipt add failed: " + err.message); }
-    setFinalReceiptBusy(false);
+    setFinalReceiptBusy(false); picReady();
   }
 
   // Map raw parsed receipt items into the "check picker" shape used to log what
@@ -37311,11 +37341,23 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
     vid: existing ? "" : (newVisitIdRef.current || ""), videos: keptClips };
   const draftJSON = stableJSON(draftForm);
   const draftOpenedAs = useRef(null);
+  const picWaitRef = useRef(0); picWaitRef.current = picWait;
+  const keepDraft = ()=> saveVisitDraft({ at: Date.now(), meta: draftMeta || null,
+    form: picWaitRef.current ? Object.assign({}, draftForm, { wait: picWaitRef.current }) : draftForm });
+  const picsKey = stableJSON([draftForm.pics, picWait]);
+  const picsKept = useRef(picsKey);
+  React.useLayoutEffect(()=>{
+    if (picsKept.current === picsKey || saving) return;
+    picsKept.current = picsKey;
+    if (!picWait && !D && draftJSON === draftOpenedAs.current) clearVisitDraft({ openedAt: null });   // none of them opened: nothing to keep
+    else keepDraft();
+  // eslint-disable-next-line
+  }, [picsKey, saving]);
   useEffect(()=>{
     if (draftOpenedAs.current === null){ draftOpenedAs.current = draftJSON; return; }
     if (saving) return;
-    if (draftJSON === draftOpenedAs.current && !D){ clearVisitDraft({ openedAt: null }); return; }
-    const t = setTimeout(()=> saveVisitDraft({ at: Date.now(), meta: draftMeta || null, form: draftForm }), 300);
+    if (draftJSON === draftOpenedAs.current && !D){ if (!picWaitRef.current) clearVisitDraft({ openedAt: null }); return; }
+    const t = setTimeout(keepDraft, 300);
     return ()=> clearTimeout(t);
   // eslint-disable-next-line
   }, [draftJSON, saving]);
@@ -37608,16 +37650,18 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
     if (!take.length){
       return;
     }
-    setPhotoBusy(true);
+    setPhotoBusy(true); picsComing(take.length);
+    let left = take.length;
     try {
       const newSlots = []; let lost = 0;
       for (const f of take){
         // 1.666.0: one photo that will not open (often still in iCloud) no longer drops the ones after it.
-        let blob; try { blob = await resizeImageToBlob(f, 1200, 0.86); } catch(e){ lost++; logMsg("ERROR","Visit photo skipped: " + e.message); continue; }
+        let blob; try { blob = await resizeImageToBlob(f, 1200, 0.86); } catch(e){ lost++; left--; picReady(); logMsg("ERROR","Visit photo skipped: " + e.message); continue; }
         const url  = URL.createObjectURL(blob);
         newSlots.push({ kind:"pending", blob:blob, previewUrl:url });
         // push each one into state as it finishes so the UI shows progress
         setPhotoSlots(prev => prev.concat([{ kind:"pending", blob:blob, previewUrl:url }]));
+        left--; picReady();
       }
       if (lost) toast(lostPhotosNote(lost));
       logMsg("VISIT","Prepared " + newSlots.length + " visit photo(s) for upload");
@@ -37626,6 +37670,7 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
       toast("Could not load that photo: " + err.message);
     } finally {
       setPhotoBusy(false);
+      if (left) picsComing(-left);
     }
   }
   // Photos save in the order they sit here, so reordering is a genuine edit,
@@ -39912,6 +39957,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
   // tracks "processing M of N" status during onFiles so the UI can show
   // visible feedback while photos are being resized after iOS hands them over
   const [processing, setProcessing] = useState(null);  // {done, total} | null
+  const [pdfNotes, setPdfNotes] = useState([]);         // a PDF with more pages than were read says so, under the pictures
 
   async function onFiles(e){
     const files = Array.from(e.target.files || []);
@@ -39921,8 +39967,9 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
     try {
       // 1.674.0 (Round 7, 4): a menu saved as a PDF. The server turns its pages into pictures, and from here on they are photos.
       for (const f of files.filter(isPdfFile)){
-        const pages = await pdfMenuPages(config, f);
-        setDataUrls(d => d.concat(pages)); setPreviews(p => p.concat(pages));
+        const pdf = await pdfMenuPages(config, f);
+        setDataUrls(d => d.concat(pdf.pages)); setPreviews(p => p.concat(pdf.pages));
+        if (pdf.note) setPdfNotes(l => l.indexOf(pdf.note) >= 0 ? l : l.concat([pdf.note]));
       }
       const rest = files.filter(f => !isPdfFile(f)); files.splice(0, files.length, ...rest);
       if (files.length) setProcessing({done:0, total:files.length});
@@ -40711,11 +40758,11 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
             <button className="btn ghost" style={{marginTop:10}}
               onClick={()=> fileRef.current.click()} disabled={!!processing}>
               <Icon name="camera" size={18} />
-              {previews.length ? "Add more photos" : "I have the menu or a screenshot"}
+              {previews.length ? "Add more photos or a PDF" : "I have the menu or a screenshot"}
             </button>
             {!showUrl && !previews.length && (
               <div className="tiny faint" style={{marginTop:6, padding:"0 2px"}}>
-                Photograph it, or pick photos and screenshots you already have. The most
+                Photograph it, or pick photos, screenshots or a PDF you already have. The most
                 reliable way in. Several pages are fine; they merge.
               </div>
             )}
@@ -40779,6 +40826,9 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
                 ))}
               </div>
             )}
+            {previews.length > 0 && pdfNotes.map((n, i) => (
+              <div key={i} className="small" role="status" style={{marginTop:12}}>{n}</div>
+            ))}
             {previews.length > 0 && (
               <button className="btn primary" style={{marginTop:16}} onClick={runOcr}
                 disabled={!!processing}>

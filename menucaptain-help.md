@@ -280,7 +280,8 @@ find it for me** is read on our server too: once the page is open (a few seconds
 their listings, so pasting that link won't work, but you can see the menu, so
 screenshot it. Add a menu, choose **I have the menu or a screenshot**, and pick
 the screenshot. It is read exactly like a photo of a paper menu. A menu you saved as a **PDF**
-works the same way: pick the file, and its pages are read like photos. If you do paste
+works the same way: pick the file, and its first eight pages are read like photos. If it has more,
+the app says so. If you do paste
 one of those links, the app says so straight away and gives you the button.
 
 **Renaming a dish on a visit.** In Edit visit, tap a dish's name (the small pencil
