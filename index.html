@@ -1610,6 +1610,8 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .col-hero img, .col-hero .photo-shell{width:100%; height:220px; object-fit:cover; display:block;}
     .col-hero-edit{position:absolute; right:10px; bottom:10px; font-size:12px; padding:5px 11px;
       border-radius:999px; background:rgba(0,0,0,0.55); color:#efe6da;}
+    .col-title, .col-card-name, .chip{overflow-wrap:anywhere;}   /* #103: a long name with no spaces wraps instead of widening the page */
+    .chip{max-width:100%;}
     .col-title{font-family:var(--serif); font-size:30px; line-height:1.12; text-align:center; color:var(--text);}
     .col-meta{text-align:center; font-size:13px; color:var(--text-dim); margin-top:6px; line-height:1.5;}
     .col-h{font-family:var(--serif); font-size:17px; color:var(--text); margin:0 0 9px;}
@@ -1636,7 +1638,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     /* Why? after Skip (1.671.0): quiet, but a full 40px to tap. */
     .dish-why{ display:inline-flex; align-items:center; gap:7px; min-height:40px; padding:0 14px 0 0; margin:0; background:none; border:0;
       color:var(--text-dim); font-family:inherit; font-size:14px; font-weight:400; cursor:pointer; }
-    .mi-why{ margin-top:5px; font-size:13.5px; line-height:1.35; color:var(--text-dim); font-style:italic; }
+    .mi-why{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin-top:5px; font-size:13.5px; line-height:1.35; color:var(--text-dim); font-style:italic; }
     /* Ask on History (1.671.0) */
     .aq-entry{ margin:0 0 16px; }
     .aq-bar{ display:flex; align-items:center; gap:11px; border:1px solid var(--line); border-radius:12px; padding:0 8px 0 14px; min-height:54px; margin:0; background:var(--surface); color:var(--text); }
@@ -1659,6 +1661,8 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .aq-row-s{ display:block; margin-top:3px; font-size:14.5px; line-height:1.35; color:var(--text-dim); }
     .aq-wait{ display:flex; align-items:center; gap:10px; font-size:15.5px; color:var(--text-dim); }
     .aq-fine{ margin-top:13px; font-size:13.5px; line-height:1.45; color:var(--text-dim); }
+    .aq-page .ask-err{ margin:0 0 12px; }
+    @media (max-width:340px){ .aq-bar{ gap:7px; padding-left:9px; } .aq-bar > svg{ width:17px; } }
     .aq-over{ min-height:44px; margin-top:6px; padding:0; background:none; border:0; color:var(--text); font-family:inherit; font-size:15px; font-weight:500; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
     :root[data-look="new"] .aq-bar{ background:transparent; border-color:var(--n-ink); border-radius:0; color:var(--n-ink); }
     :root[data-look="new"] .aq-in{ color:var(--n-ink); }
@@ -1719,6 +1723,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .ask-go{width:auto; padding:8px 16px;}
     .ask-err{margin-top:10px; padding:9px 11px; border-radius:9px; font-size:13px;
       background:rgba(var(--danger-rgb),0.1); border:1px solid rgba(var(--danger-rgb),0.4); color:#eab0a6;}
+    :root[data-look="new"] .ask-err{ color:var(--n-danger); }   /* 1.671.0 (Media): the pale pink read 1.58 to 1 on white */
     .ask-answer{position:relative; margin-top:12px; padding:12px 13px; border-radius:10px;
       background:rgba(var(--accent-rgb),0.08); border:1px solid rgba(var(--accent-rgb),0.22);
       color:var(--text); font-size:14px; line-height:1.5;}
@@ -4379,6 +4384,7 @@ function signOutHard(){
   // clears what the app keeps on the device, and 1.527.0 added this one.
   try { localStorage.removeItem("dininglog_collections"); localStorage.removeItem("dininglog_collections_dirty"); localStorage.removeItem("dininglog_wines"); localStorage.removeItem("dininglog_wines_dirty"); } catch(e){}
   clearHomeDevice();      // 1.665.0: meals at home, and one half typed
+  try { Object.keys(localStorage).forEach(k => { if (k.indexOf("dininglog_vote_name_") === 0) localStorage.removeItem(k); }); } catch(e){}   // 1.671.0
   clearGroupIdentity();   // 1.611.0 (MC-SEC-004)
   try {
     if (navigator.serviceWorker && navigator.serviceWorker.controller){
@@ -13204,7 +13210,7 @@ function wineListFromMenus(menus){
       const k = foldText(name) + "|" + foldText(sec.name || "");
       if (seen.has(k)) return;
       seen.add(k);
-      out.push({ name: name, section: String(sec.name || ""), price: it.price ? String(it.price) : "",
+      out.push({ name: name, section: String(sec.name || ""), menu: String(mn.label || ""), price: it.price ? String(it.price) : "",
                  description: it.description ? String(it.description) : "" });
     });
   }));
@@ -13447,9 +13453,11 @@ async function wineForMe(cfg, ctx){
   const asked = way === "food" ? wineDishList(c.dishes || eating, 99) : [];
   const dishes = asked.slice(0, WINE_DISHES_MAX), over = asked.slice(WINE_DISHES_MAX);
   const byDish = dishes.length >= 2, wantBottle = byDish && serveWant !== "glass";
-  let bySec = "", lastSec = null;
+  // Wines from two menus say which one, so the note can too (#104: "the first section" meant the other menu's).
+  let bySec = "", lastSec = null; const many = new Set(list.map(w => w.menu || "")).size > 1;
   list.forEach(w => {
-    if (w.section !== lastSec){ bySec += "## " + (w.section || "Wine") + "\n"; lastSec = w.section; }
+    const head = (w.section || "Wine") + (many && w.menu ? " (on the " + w.menu + (/menu|list|carte/i.test(w.menu) ? "" : " menu") + ")" : "");
+    if (head !== lastSec){ bySec += "## " + head + "\n"; lastSec = head; }
     bySec += "- " + w.name + (w.price ? " (" + w.price + ")" : "") + (w.description ? ": " + w.description.slice(0, 160) : "") + "\n";
   });
   const prompt =
@@ -13487,7 +13495,8 @@ async function wineForMe(cfg, ctx){
     "- like: only when they asked for wines like ones they loved: the name of the loved wine this pick is closest to, "+
     "copied from their list of loved wines. Otherwise \"\".\n"+
     "- grape and region: only when the list or the wine's name makes them clear, otherwise \"\".\n"+
-    "- note: one short heads-up (for example, the list shows no prices), or null.\n\n"+
+    "- note: one short heads-up they need before ordering one of these picks (for example, the list shows no prices), or null. "+
+    "Name a part of the list by its own title, never \"the first section\", and don't explain which parts you left out.\n\n"+
     "THE WINE LIST:\n" + bySec;
 
   logMsg("WINE", "Wine for me: " + list.length + " wines, way=" + way + ", serve=" + serveWant +
@@ -22879,7 +22888,9 @@ function HomeMealView({ cfg, meal, profileName, onEdit, onClose, onPatch, shareN
         {photos.length > 1 ? <div className="visit-photos hm-more">{photos.map((p, i) => i ? (
           <HomeShot key={p} name={homePhotoName(meal, p)} onOpen={()=> setLightbox(i)}><PhotoImg cfg={cfg} path={p} alt="" /></HomeShot>) : null)}</div> : null}
         <button type="button" className="btn primary hm-wide" style={{marginTop:20}} onClick={()=> setSharing(true)}><Icon name="share" size={18} color="var(--on-accent)" />Share this meal</button>
-        <div className="hm-priv"><Icon name="lock" size={14} />Only you can see it until you share it</div>
+        {meal.share && meal.share.link
+          ? <div className="hm-priv"><Icon name="share" size={14} />{"You made a link on " + homeLongDate(new Date(meal.share.link).toLocaleDateString("en-CA")) + ". Anyone who has it can open it."}</div>
+          : <div className="hm-priv"><Icon name="lock" size={14} />Only you can see it until you share it</div>}
       </div>
       {sharing ? <HomeShareSheet cfg={cfg} meal={meal} opts={opts} profileName={profileName} onPatch={onPatch} onClose={()=> setSharing(false)} /> : null}
       {lightbox >= 0 ? <PhotoLightbox cfg={cfg} paths={photos} captions={photoCaps(photos.map(p => homePhotoName(meal, p)))} index={lightbox} onClose={()=> setLightbox(-1)} /> : null}
@@ -22929,6 +22940,7 @@ function HomeShareSheet({ cfg, meal, opts, profileName, onPatch, onClose }){
       if (m.line) pay.msg = m.line;
       const enc = encodeListPayload(pay);
       const url = (await publishVisitPage(cfg, pay, enc)) || (shareBase() + "?visit=" + enc);
+      onPatch({ share: Object.assign({}, opts, { link: Date.now() }) });   // #104: so the page stops saying only you can see it
       if (!(await nativeShare({ title: m.title, text: "Here's what we had:", url: url }))){
         try { await navigator.clipboard.writeText(url); setMsg({ ok:true, t:"Link copied." }); }
         catch(e){ setMsg({ ok:true, t:"Here is the link: " + url }); }
@@ -23046,6 +23058,7 @@ function askLogLines(visits, homeMeals, restaurantById){
   const day = iso => { const d = new Date(String(iso || "") + "T12:00:00");
     return isNaN(d.getTime()) ? "no date" : iso + " " + d.toLocaleDateString("en-US", { weekday:"short" }); };
   const people = list => (list || []).map(p => personDisplay(p)).filter(Boolean);
+  const stars = {};
   const one = (d, own)=> {
     const bits = [];
     if (own) bits.push(d.verdict === "loved" ? "loved" : d.verdict === "again" ? "would have again" : d.verdict === "skip" ? "not again" : "");
@@ -23077,13 +23090,16 @@ function askLogLines(visits, homeMeals, restaurantById){
       (r && r.location ? ", " + clean(r.location, 60) : "") + (r && r.cuisine ? " [" + clean(r.cuisine, 40) + "]" : ""));
     if (people(v.companions).length) out.push("with " + people(v.companions).join(", "));
     if (v.loved) out.push("loved this visit");
+    if (typeof v.rating === "number" && v.rating > 0) out.push("rated " + v.rating + " of 5");
     const mine = (v.dishes || []).filter(d => d && d.name && !d.ours), shared = (v.dishes || []).filter(d => d && d.name && d.ours);
     if (mine.length) out.push("had: " + mine.map(d => one(d, true)).join(", "));
     if (shared.length) out.push("shared by the table: " + shared.map(d => one(d, true)).join(", "));
     const others = (v.table || []).filter(d => d && d.name);
     if (others.length) out.push("others had: " + others.map(d => one(d, false) + " (" + (dishPeople(d).join(", ") || "not said who") + ")").join(", "));
     if (clean(v.notes, 1)) out.push("note: " + clean(v.notes, 300));
-    return Object.assign(e, { ref: ref, line: out.join(" | "), place: place });
+    // The stars belong to the place now, so the visits alone would miss them (placeRating, one place worked out once).
+    if (!(v.restaurant_id in stars)) stars[v.restaurant_id] = placeRating(r, (visits || []).filter(x => x && x.restaurant_id === v.restaurant_id));
+    return Object.assign(e, { ref: ref, line: out.join(" | "), place: place, stars: stars[v.restaurant_id] });
   });
 }
 
@@ -23105,7 +23121,7 @@ function askLogPick(lines, question){
 function askLogCounts(lines){
   const tally = get => { const m = new Map();
     lines.forEach(l => get(l).forEach(n => { const k = String(n).trim().toLowerCase(); if (!k) return;
-      const c = m.get(k) || { n: String(n).trim(), c: 0, last: l.date, first: l.date }; c.c += 1; c.first = l.date; m.set(k, c); }));
+      const c = m.get(k) || { n: String(n).trim(), c: 0, last: l.date, first: l.date, stars: l.stars || 0 }; c.c += 1; c.first = l.date; m.set(k, c); }));
     return Array.from(m.values()).sort((a, b)=> b.c - a.c).slice(0, 80); };
   const say = x => x.n + ": " + x.c + (x.c === 1 ? " time, " + x.first : " times, first " + x.first + ", last " + x.last);
   const places = tally(l => l.kind === "visit" ? [l.place] : []);
@@ -23114,7 +23130,7 @@ function askLogCounts(lines){
   return "Meals logged: " + lines.length + " (" + lines.filter(l => l.kind === "visit").length + " out, " +
     lines.filter(l => l.kind === "home").length + " at home)\n" +
     "By year: " + years.map(y => y.n + ": " + y.c).join(", ") + "\n" +
-    (places.length ? "Times at each place:\n" + places.map(p => "  " + say(p)).join("\n") + "\n" : "") +
+    (places.length ? "Times at each place:\n" + places.map(p => "  " + say(p) + (p.stars ? ", their stars for the place: " + p.stars + " of 5" : "")).join("\n") + "\n" : "") +
     (people.length ? "Meals with each person:\n" + people.map(p => "  " + say(p)).join("\n") + "\n" : "");
 }
 
@@ -23134,7 +23150,8 @@ async function askMyLog(cfg, data, question, thread){
     "mussels.\"), and mention the closest thing it does hold, if there is one.\n" +
     "- Match by meaning, not only by word: moules are mussels, a cheeseburger is a burger.\n" +
     "- \"had\" is what THEY ate. \"shared by the table\" was everybody's. \"others had\" names who had it. The words loved, " +
-    "would have again and not again are always the opinion of the person asking (the app's button for not again says Skip). The log never says what anybody else " +
+    "would have again and not again are always the opinion of the person asking (the app's button for not again says Skip), and " +
+    "so are the stars, out of 5. For which place they rate highest, use the stars in THE COUNTS. The log never says what anybody else " +
     "liked. Asked what a friend liked, say what the friend had, and that the log doesn't say if they liked it.\n" +
     "- Asked where to go or what to have, suggest from their own history (what they loved, and where they have been with " +
     "that person) and say that is why. Never suggest anything that isn't in the log.\n" +
@@ -29061,6 +29078,9 @@ function moveTargetMatch(names, value){
   return cur ? ((names || []).find(nm => String(nm || "").trim().toLowerCase() === cur) || "") : "";
 }
 
+// Easy read prints "15", not "$15", as many menus do. A price with two amounts keeps its signs: "$18 glass / $72 bottle"
+// lost only the first one and read as two different things (#104).
+function menuRowPrice(p){ const t = String(p || ""); return (t.match(/\$/g) || []).length > 1 ? t.trim() : t.replace(/^\s*\$\s*/, ""); }
 function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, dishPhotos, illus, onSaveItemNutrition, onSaveItemPhoto, onSaveItemTags, onSaveItemSig, onHadThis, maybes, onMaybe, onUnorder, onEditing, hadToday, dishHist, onAskDish, onRenameItem, showEnglish, onSplitSection, onDeleteSection, flags, fx, moveTargets, showDishesTick, onRenameSection}){
   // Show in $ (2026-10-15): "" when the switch is off or a price is unclear.
   const fxOf = p => (fx ? fxPriceText(p, fx) : "");
@@ -29517,7 +29537,7 @@ function MenuView({menu, cfg, noGroupOrder, offMenu, restaurantName, cuisine, di
                   )}
                   {isNewLook() && it.price && !isWidePrice(it.price) ? <span className="mdots" aria-hidden="true" /> : null}
                   {it.price && !isWidePrice(it.price)
-                    ? <span className="ipr">{isNewLook() ? String(it.price).replace(/^\s*\$\s*/, "") : it.price}{fxOf(it.price)
+                    ? <span className="ipr">{isNewLook() ? menuRowPrice(it.price) : it.price}{fxOf(it.price)
                         ? <span className="ipr-fx">{"\u2248 " + fxOf(it.price)}</span> : null}</span>
                     : (!it.price && it.paid && it.paid.amount
                         ? <span className="ipr paid">paid {fmtPrice(it.paid.amount)}</span>
@@ -43103,6 +43123,7 @@ function GroupOrderButton({cfg, menu, restaurantName, variant}){
   // disaster: your guests hold the old link, their picks land in the old order,
   // and you sit watching an empty new one. So look first.
   useEffect(()=>{
+    if (show) return;          // 1.671.0: and look again when the order's screen closes, so a closed order stops saying Resume
     let alive = true;
     (async ()=>{
       try {
@@ -43115,7 +43136,7 @@ function GroupOrderButton({cfg, menu, restaurantName, variant}){
     })();
     return ()=> { alive = false; };
     // eslint-disable-next-line
-  }, [restaurantName]);
+  }, [restaurantName, show]);
   const n = resume && (resume.pick_count || resume.picks || 0);
   // The quiet form, at the foot of Help me order (2026-10-18, Chris: the
   // stand-alone button "looks a little out of place"; he chose this spot by
@@ -44926,9 +44947,12 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
   const [name,setName]   = useState(()=> {
     const dn = profile && (profile.display_name || "").trim();
     if (dn) return dn.slice(0, 40);               // 1.611.0 (MC-UX-011): whole names; first words collided
-    if (cfg) return "";
-    try { return localStorage.getItem("dininglog_guest_name") || ""; } catch(e){ return ""; }
+    // #104: a member with no display name typed one last time. Kept under their own account, so nobody else on this phone gets it.
+    try { return localStorage.getItem(cfg ? "dininglog_vote_name_" + (cfg.userId || "") : "dininglog_guest_name") || ""; } catch(e){ return ""; }
   });
+  // The profile can arrive after the ballot opens (from a link, or right after the app starts). An empty name then fills in.
+  const profileDn = ((profile && profile.display_name) || "").trim();
+  useEffect(()=>{ if (profileDn) setName(n => n ? n : profileDn.slice(0, 40)); }, [profileDn]);
   const [approved,setApproved] = useState([]);
   const [busy,setBusy]   = useState(false);
   const [sent,setSent]   = useState(false);
@@ -45027,7 +45051,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
     if (!approved.length){ setErr("Tick at least one place that works for you."); return; }   // #90 item 6
     setBusy(true); setErr(""); setNotice("");
     try {
-      if (!cfg){ try { localStorage.setItem("dininglog_guest_name", nm); } catch(e){} }
+      try { localStorage.setItem(cfg ? "dininglog_vote_name_" + (cfg.userId || "") : "dininglog_guest_name", nm); } catch(e){}
       await voteBallot(cfg, code, nm, token, approved, baseRef.current);
       editingRef.current = false;          // sent: the server's copy is the truth again
       setSent(true);
