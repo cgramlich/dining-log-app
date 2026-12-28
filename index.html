@@ -2939,6 +2939,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
        "With: Lemonade." floating over a blank gap; the box still grows with ClearArea rows as the guest types. */
     textarea.input.go-note{ min-height:0; }
     .go-submit{ margin-top:18px; }
+    .pick-row, .req-banner{ overflow-wrap:anywhere; }   /* 1.674.0: one long word stays inside its row */
     .pick-row{ padding:13px 4px; border-bottom:1px solid var(--line-soft); cursor:pointer; }
     .pick-row:last-child{ border-bottom:none; }
     .pick-row-name{ font-size:15.5px; color:var(--text); font-weight:500; }
@@ -3207,7 +3208,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.673.0";
+const APP_VERSION   = "1.674.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -3942,6 +3943,21 @@ async function communityPruneMine(cfg, placeId, keepLabels){
 // Fetch a menu web page to clean text (server-side, SSRF-guarded). Returns
 // { text, final_url, title }. Reads text-based PDFs too; throws a helpful
 // message on scanned/image PDFs and image links (scan those instead).
+function isPdfFile(f){ return !!f && (f.type === "application/pdf" || /\.pdf$/i.test(f.name || "")); }
+// A PDF from this phone -> its pages as pictures. Every message says the other way in: the PDF's link.
+async function pdfMenuPages(cfg, file){
+  const no = m => { const e = new Error(m); e.pdf = true; return e; };
+  if (file.size > 15 * 1024 * 1024) throw no("That PDF is too big to read here (15 MB at most). Take screenshots of its pages, or paste its link.");
+  let res;
+  try {
+    res = await fetch(apiBase(cfg) + "/api/menu/pdf-pages", { method:"POST",
+      headers: Object.assign({}, await authHeaders(cfg), { "Content-Type":"application/pdf" }), body: file });
+  } catch(e){ throw no("Couldn\u2019t send that PDF. Check your signal and try again."); }
+  const d = await res.json().catch(()=> ({}));
+  if (!res.ok || !(d.pages || []).length) throw no(res.status === 429 && typeof d.detail === "string" ? d.detail
+    : "That PDF wouldn\u2019t open. Take a screenshot of the menu, or paste the PDF\u2019s link.");
+  return d.pages.map(p => "data:image/jpeg;base64," + p);
+}
 async function fetchMenuText(cfg, url){
   const headers = await authHeaders(cfg);
   headers["Content-Type"] = "application/json";
@@ -4848,7 +4864,8 @@ find it for me** is read on our server too: once the page is open (a few seconds
 **Seen the menu on Google, Facebook or Yelp?** Those sites don't let apps read
 their listings, so pasting that link won't work, but you can see the menu, so
 screenshot it. Add a menu, choose **I have the menu or a screenshot**, and pick
-the screenshot. It is read exactly like a photo of a paper menu. If you do paste
+the screenshot. It is read exactly like a photo of a paper menu. A menu you saved as a **PDF**
+works the same way: pick the file, and its pages are read like photos. If you do paste
 one of those links, the app says so straight away and gives you the button.
 
 **Renaming a dish on a visit.** In Edit visit, tap a dish's name (the small pencil
@@ -4860,7 +4877,8 @@ like "medium rare".
 **Interrupted before you saved?** If the page reloads or the app closes while
 you're logging or editing a visit, it comes back the next time you open the app
 (within six hours) with what you'd typed, and a line saying so. Tap **Start
-over** for a blank form. Photos that hadn't finished adding need adding again.
+over** for a blank form. The photos you added are still there too. If one couldn't be kept,
+the line says so.
 In a browser with the app open in two tabs, closing a visit in one tab doesn't throw away
 the other tab's unsaved visit.
 Your phone's **Back** button closes the screen you're on. With a dish open on a menu,
@@ -5083,12 +5101,12 @@ menu you can paste the address of the restaurant's online menu and the app reads
 it into a clean digital menu for you. If you are not sure of the link, tap **Nothing
 yet, find it for me** and the app looks on the restaurant's website for it. This
 works on regular web menus, on the big online-ordering pages (Toast, Square, and
-similar), and on **PDF menus** that have real text in them, including sites
+similar), and on **PDF menus**, including sites
 (common on Squarespace and Wix) whose menu page just links to a menu PDF: the app
 follows through to the PDF and reads it. If the site has **several menus** (say
-dinner, drinks, and dessert), the app lists them so you can add each one. A menu
-that is just a scanned image has no text to read, so for those it is best to scan
-it with the camera instead.
+dinner, drinks, and dessert), the app lists them so you can add each one. A PDF
+that is a scanned picture, or one that marks dishes with diet symbols, is read from
+pictures of its pages, so keep the app open for a minute while it reads.
 
 **Sharing a place or its menus.** Every way to share lives under one **Share**
 button on the place page. Tap it and pick:
@@ -9886,7 +9904,9 @@ function priceRangeOfBook(book){
   const at = f => vals[Math.round(f * (vals.length - 1))];
   return { lo: Math.round(at(0.25)), hi: Math.round(at(0.75)), n: vals.length };
 }
-function priceRangeText(book, address){
+// `home`: your own menu, not in another language (1.674.0, Round 7, 8). A place saved from a scan often has no address, and a
+// menu that prints "14" names no money, so the line said "Most dishes 11 to 17". Then it is taken to be your phone's money.
+function priceRangeText(book, address, home){
   const r = priceRangeOfBook(book);
   if (!r) return "";
   let code = menuCurrency({ sections: (book || []).map(row => ({ items: ((row && row[1]) || []).map(pr => ({ price: pr })) })) }, address);
@@ -9894,6 +9914,7 @@ function priceRangeText(book, address){
   // "$" could be several currencies, so menuCurrency says nothing for either.
   if (!code && /,\s*[A-Z]{2}\s+\d{5}(-\d{4})?(\s*,\s*(USA|United States))?\s*$/.test(String(address || ""))) code = "USD";
   const sign = !code && (book || []).some(row => ((row && row[1]) || []).some(pr => /\$/.test(pr))) ? "$" : "";
+  if (!code && !sign && home && !String(address || "").trim()) code = fxHomeDefault();
   const f = v => code ? fxMoney(v, code, 0) : sign + v;
   return r.lo === r.hi ? "Most dishes about " + f(r.lo) : "Most dishes " + f(r.lo) + " to " + f(r.hi);
 }
@@ -9930,7 +9951,7 @@ function mealListText(meals){
   return cap.length <= 1 ? (cap[0] || "") : cap.slice(0, -1).join(", ") + " and " + cap[cap.length - 1];
 }
 // Pure: {headline, parts:[{label, text}]} for a place's menus [{label, book}].
-function priceSummary(books, address){
+function priceSummary(books, address, home){
   const ms = (books || []).filter(x => x && x.book && x.book.length)
     .map(x => ({ label: String(x.label || "Menu"), meal: menuMeal(x.label), book: x.book }));
   const pool = arr => arr.reduce((a, x) => a.concat(x.book), []);
@@ -9942,18 +9963,18 @@ function priceSummary(books, address){
   else if (main.length && priceRangeOfBook(pool(main))){ head = pool(main); }
   else if (day.length && priceRangeOfBook(pool(day))){ head = pool(day); prefix = mealListText(day.map(x => x.meal)); }
   else if (priceRangeOfBook(pool(ms))){ head = pool(ms); }
-  const text = head ? priceRangeText(head, address) : "";
+  const text = head ? priceRangeText(head, address, home) : "";
   const headline = !text ? "" : prefix ? prefix + ": " + text.charAt(0).toLowerCase() + text.slice(1) : text;
   const parts = ms.map(x => {
-    const t = priceRangeText(x.book, address);
+    const t = priceRangeText(x.book, address, home);
     return t ? { label: x.label, text: t.replace(/^Most dishes /, "") } : null;
   }).filter(Boolean);
   return { headline: headline, parts: parts };
 }
-function PriceLine({ book, books, address, asOf, taken, mine, style }){
+function PriceLine({ book, books, address, asOf, taken, mine, home, style }){
   const [openParts, setOpenParts] = useState(false);
-  const sum = (books && books.length) ? priceSummary(books, address) : null;   // none: one blended book, as before
-  const range = sum ? sum.headline : priceRangeText(book, address);
+  const sum = (books && books.length) ? priceSummary(books, address, home) : null;   // none: one blended book, as before
+  const range = sum ? sum.headline : priceRangeText(book, address, home);
   if (!range) return null;
   const more = !!(sum && sum.parts.length > 1);
   const when = shortPriceDate(asOf);
@@ -11521,9 +11542,13 @@ function parsePrice(raw){
   if (/^(mp|m\/p|market(\s*price)?|seasonal|ask|priceless|free|n\/a)$/i.test(s)) return null;
   // A price range ("14-18", "14 to 18") is ambiguous - skip rather than guess.
   if (/\d\s*(?:-|to|\u2013|\u2014)\s*\d/i.test(s)) return null;
-  const m = s.replace(/,/g, "").match(/\d+(?:\.\d+)?/);   // first numeric token
+  const m = s.match(/\d[\d.,]*/);   // first numeric token
   if (!m) return null;
-  const n = Number(m[0]);
+  /* 1.674.0 (Round 7, 2): "7,50 \u20ac" read as 750, so a place in Spain said "Most dishes \u20ac800 to \u20ac1,600". RULE: the last
+     mark with one or two digits after it holds the cents, whichever mark it is; with three it groups thousands. */
+  const t = m[0].replace(/[.,]+$/, "");
+  const cents = /^([\d.,]*\d)[.,](\d{1,2})$/.exec(t);
+  const n = Number(cents ? cents[1].replace(/[.,]/g, "") + "." + cents[2] : t.replace(/[.,]/g, ""));
   return (isFinite(n) && n > 0) ? n : null;
 }
 
@@ -16940,15 +16965,18 @@ function App({openShare}){
     if (!ready || needSetup || draftTriedRef.current) return;
     draftTriedRef.current = true;
     if (openShare) return;
-    const d = loadVisitDraft(); if (!d) return;
-    const m = d.meta || {};
-    if (m.type === "editVisit"){
-      const v = (liveRef.current.visits || []).find(x => x && x.id === m.visitId);
-      if (!v){ clearVisitDraft(); return; }
-      setOverlay({ type:"editVisit", visit: v, tonight: !!m.tonight, draft: d });
-    } else {
-      setOverlay({ type:"logVisit", restaurantId: m.restaurantId || null, visitSeed: m.visitSeed || null, draft: d });
-    }
+    draftPicsSweep();
+    const d0 = loadVisitDraft(); if (!d0) return;
+    visitDraftWithPics(d0).then(d => {
+      const m = d.meta || {};
+      if (m.type === "editVisit"){
+        const v = (liveRef.current.visits || []).find(x => x && x.id === m.visitId);
+        if (!v){ clearVisitDraft(); return; }
+        setOverlay({ type:"editVisit", visit: v, tonight: !!m.tonight, draft: d });
+      } else {
+        setOverlay({ type:"logVisit", restaurantId: m.restaurantId || null, visitSeed: m.visitSeed || null, draft: d });
+      }
+    });
   // eslint-disable-next-line
   }, [ready, needSetup]);
   // 1.633.0 (MC-UX-039, #62): the browser's Back (and Android's Back button, which walks the same history) left the
@@ -18059,7 +18087,9 @@ function App({openShare}){
     const rid = (mt.restaurant_id && restaurants.some(r => r.id === mt.restaurant_id)) ? mt.restaurant_id : undefined;
     const mid = (rid && mt.menu_id && (menus[rid] || []).some(x => x.menu_id === mt.menu_id)) ? mt.menu_id : undefined;
     setScanJobs(list => list.filter(x => x.id !== j.id));
-    setOverlay({ type:"scanMenu", restaurantId: rid, menuId: mid, resumeJob: j.id });
+    // 1.674.0: Add pages comes back as Add pages, with its menu chosen (it came back as "A new menu", with Save off).
+    const add = (rid && !mid && mt.add_to && (menus[rid] || []).some(x => x.menu_id === mt.add_to)) ? mt.add_to : undefined;
+    setOverlay({ type:"scanMenu", restaurantId: rid, menuId: mid, addToMenuId: add, resumeJob: j.id });
   }
   // From the email's button or a push: once the data is loaded, find that job.
   useEffect(()=>{
@@ -22754,12 +22784,13 @@ async function nameHomeDishes(cfg, dataUrls, have){
   return out;
 }
 
-// Text fields only: a photo cannot wait in this phone's small storage, and the form says so when it comes back.
+// The typed fields, and the ids of the photos: the photos themselves wait in the phone's photo store (draftPicId, 1.674.0).
 function readHomeDraft(uid){
   try { const o = JSON.parse(localStorage.getItem(HOME_DRAFT_KEY) || "null"); return o && uid && o.u === uid ? o : null; } catch(e){ return null; }
 }
-function clearHomeDevice(){ LINKS_MINE = null; try { localStorage.removeItem(HOME_CACHE_KEY); localStorage.removeItem(HOME_DRAFT_KEY); localStorage.removeItem(PLAN_CACHE_KEY); } catch(e){} }
-function clearHomeDraft(){ try { localStorage.removeItem(HOME_DRAFT_KEY); } catch(e){} }
+function dropHomePics(){ try { draftPicsDrop(((JSON.parse(localStorage.getItem(HOME_DRAFT_KEY) || "null") || {}).ph || []).map(x => x.id)); } catch(e){} }
+function clearHomeDevice(){ LINKS_MINE = null; dropHomePics(); try { localStorage.removeItem(HOME_CACHE_KEY); localStorage.removeItem(HOME_DRAFT_KEY); localStorage.removeItem(PLAN_CACHE_KEY); } catch(e){} }
+function clearHomeDraft(){ dropHomePics(); try { localStorage.removeItem(HOME_DRAFT_KEY); } catch(e){} }
 
 // Who did a job: type names, or tap them. Each name is on or off by itself, so any number can share one job.
 function HomeNamesField({ label, value, names, placeholder, hint, onChange }){
@@ -22888,13 +22919,30 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
   const now = JSON.stringify([title, date, top, dishes, people, line, slots.map(s => s.path), kit, wash]);
   const dirty = back || now !== first.current;
   const latest = useRef(slots); latest.current = slots;
+  const [lostPics, setLostPics] = useState(draft && !draft.ph ? (draft.pics || 0) : 0);
+  const picsLoading = useRef(!!(draft && (draft.ph || []).length));
+  useEffect(()=>{
+    if (!picsLoading.current) return;
+    let gone = false;
+    const ph = draft.ph;
+    draftPicsRead(ph.map(x => x.id)).then(got => {
+      picsLoading.current = false;
+      if (gone) return;
+      const have = ph.filter(x => got[x.id]), miss = ph.filter(x => !got[x.id]).map(x => x.path);
+      setSlots(l => have.map(x => ({ path: x.path, blob: got[x.id], url: URL.createObjectURL(got[x.id]) })).concat(l));
+      if (miss.length){ setLostPics(miss.length); setDishes(l => l.map(d => miss.indexOf(d.photo) >= 0 ? Object.assign({}, d, { photo:"" }) : d)); }
+    });
+    return ()=>{ gone = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(()=> ()=>{ latest.current.forEach(s => { if (s.url) URL.revokeObjectURL(s.url); }); }, []);
 
   // A phone can close a page that sits in the background: what was typed for a NEW meal is kept until it is saved or left.
   useEffect(()=>{
     if (meal || now === first.current) return;
-    try { localStorage.setItem(HOME_DRAFT_KEY, JSON.stringify({ u: me, pics: slots.length,
-      m: { id: idRef.current, title, date, top, people, line, kit, wash, dishes: dishes.map(d => Object.assign({}, d, { photo:"" })) } })); } catch(e){}
+    if (picsLoading.current) return;   // the photos of the reopened draft are not in hand yet: don't write it without them
+    try { localStorage.setItem(HOME_DRAFT_KEY, JSON.stringify({ u: me, ph: slots.filter(s => s.blob).map(s => ({ path: s.path, id: draftPicId(s.blob) })),
+      m: { id: idRef.current, title, date, top, people, line, kit, wash, dishes } })); } catch(e){}
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now]);
 
@@ -23010,7 +23058,7 @@ function HomeMealForm({ cfg, meal, profileName, roster, onSave, onDelete, onClos
       </div>
       {back ? (
         <div className="vd-back" role="status">
-          <span>Picked up where you left off. This meal isn&rsquo;t saved yet.{draft && draft.pics ? " Photos you'd added weren't kept, so add them again." : ""}</span>
+          <span>Picked up where you left off. This meal isn&rsquo;t saved yet.{lostPics ? draftLostNote(lostPics) : ""}</span>
           <button type="button" className="vd-over" onClick={startOver}>Start over</button>
         </div>
       ) : null}
@@ -26394,7 +26442,7 @@ function RestaurantDetail({plan, onPlan, onOpenPlan, restaurant, menus, visits, 
           {r.location ? "  \u00b7  " + r.location : ""}
         </div>
         ) : null}
-        <PriceLine book={priceBookOfMenus(menuList)} address={r.address || r.location} mine
+        <PriceLine book={priceBookOfMenus(menuList)} address={r.address || r.location} mine home={!menuList.some(menuLooksForeign)}
           books={menuList.map(m => ({ label: m && m.label, book: priceBookOfMenus([m]) }))}
           asOf={menuList.reduce((a, m) => ((m && m.captured_date) || "") > a ? m.captured_date : a, "")}
           taken={menuList.some(m => m && m.taken === "photo") ? "photo"
@@ -36380,11 +36428,61 @@ function PeopleTag({ value, onChange, roster, typed }){
    VISIT FORM (log / edit)
    ============================================================ */
 /* 1.633.0 (MC-UX-041, #66): a half-filled visit survives a reload. The form writes what has been typed to this
-   device as it changes (place, date, notes, people, dishes, rating, location, split, receipt total, the photos
-   already saved), and the app reopens it on the next load within six hours, saying so, with Start over. Any way
-   the form closes (Save, Cancel, Delete, another form) clears it. Photos still on their way can't be kept: the line
-   says so. A fresh draft also wins over a vote or group order held for a refresh, being the newer work. Road not
+   device as it changes (place, date, notes, people, dishes, rating, location, split, receipt total, the photos), and the app reopens it on the next load within six hours, saying so, with Start over. Any way
+   the form closes (Save, Cancel, Delete, another form) clears it. A fresh draft also wins over a vote or group order held for a refresh, being the newer work. Road not
    taken: a "Leave site?" prompt, which iPhones don't show for a Home Screen app and which still loses the work. */
+/* 1.674.0 (Round 7, 1): the new photos too. An iPhone reloads a page by itself when memory runs short, often right after a
+   video is picked. The form came back with its dishes and its video but without the photos on their way, and the line
+   that said so was easy to miss: a tester saved the visit and the photos were gone. So every new photo is put in this
+   phone's photo store as it is picked (DRAFT_PIC + its id, the id its file is named after), the draft lists the ids, and
+   the form opens with them. Dish photos and both receipts were never even counted before; they are kept the same way,
+   and so are a home meal's. RULE: the line about lost photos shows only for photos that really could not be read back.
+   Road not taken: sending each photo to the server as it is picked, which leaves files behind for visits never saved. */
+const DRAFT_PIC = "draft-pic:";
+const _draftPut = new WeakSet();
+function draftPicId(blob){
+  const id = stablePhotoId(blob, "");
+  if (!_draftPut.has(blob)){ _draftPut.add(blob); idbPutBlob(DRAFT_PIC + id, blob); }
+  return id;
+}
+// ids -> { id: blob }. A phone store that never answers must not hold the form back, so it gets four seconds.
+async function draftPicsRead(ids){
+  const out = {};
+  const all = Promise.all((ids || []).filter(Boolean).map(async id => {
+    const b = await idbGetBlob(DRAFT_PIC + id);
+    if (b){ _photoIds.set(b, id); _draftPut.add(b); out[id] = b; }
+  }));
+  await Promise.race([all, new Promise(r => setTimeout(r, 4000))]);
+  return out;
+}
+function draftPicsDrop(ids){ (ids || []).filter(Boolean).forEach(id => { idbDeleteKey(DRAFT_PIC + id); }); }
+// Photos of a form that closed without a word (the app was killed) or that were taken off it: gone after a day.
+async function draftPicsSweep(){
+  const db = await idbOpen(); if (!db) return;
+  try {
+    const st = db.transaction(IDB_STORE, "readwrite").objectStore(IDB_STORE);
+    const rq = st.openCursor(IDBKeyRange.bound(DRAFT_PIC, DRAFT_PIC + "\uffff"));
+    rq.onsuccess = ()=>{ const c = rq.result; if (!c) return; if (Date.now() - (c.value.cachedAt || 0) > 24 * 3600 * 1000) c.delete(); c.continue(); };
+  } catch(e){}
+}
+function visitDraftPicIds(d){
+  const p = (d && d.form && d.form.pics) || null; if (!p) return [];
+  return [].concat(p.visit || [], ...Object.keys(p.dishes || {}).map(k => p.dishes[k]), [p.chk, p.fin]).filter(x => x && x.id).map(x => x.id);
+}
+// A slot -> what the draft keeps of it, and back. null when its photo could not be read back.
+function slotToDraft(sl){ return !sl ? null : sl.kind === "existing" ? { path: sl.path } : { id: draftPicId(sl.blob) }; }
+function slotFromDraft(x, blobs){
+  if (!x) return null;
+  if (x.path) return { kind:"existing", path: x.path };
+  const b = blobs && blobs[x.id];
+  return b ? { kind:"pending", blob: b, previewUrl: URL.createObjectURL(b) } : null;
+}
+// The draft with its photos in hand. `lost` is how many could not be read (or, from an older version, were never kept).
+async function visitDraftWithPics(d){
+  const ids = visitDraftPicIds(d);
+  const blobs = ids.length ? await draftPicsRead(ids) : {};
+  return Object.assign({}, d, { blobs: blobs, lost: d.form && d.form.pics ? ids.filter(id => !blobs[id]).length : (d.photosPending || 0) });
+}
 const VISIT_DRAFT_KEY = "mc_visit_draft";
 const VISIT_DRAFT_MAX_MS = 6 * 3600 * 1000;
 function loadVisitDraft(){
@@ -36416,9 +36514,12 @@ function clearVisitDraft(only){
       const d = JSON.parse(localStorage.getItem(VISIT_DRAFT_KEY) || "null");
       if (d && d.tab && d.tab !== visitDraftTab() && !(only.openedAt && d.at === only.openedAt)) return;
     }
+    let was = null; try { was = JSON.parse(localStorage.getItem(VISIT_DRAFT_KEY) || "null"); } catch(e){}
     localStorage.removeItem(VISIT_DRAFT_KEY);
+    draftPicsDrop(visitDraftPicIds(was));
   } catch(e){}
 }
+function draftLostNote(n){ return n === 1 ? " One photo you'd added wasn't kept, so add it again." : " " + n + " photos you'd added weren't kept, so add them again."; }
 // A draft another tab (or an earlier launch) wrote, rather than this tab before a reload.
 function visitDraftFromElsewhere(d){ return !!(d && d.tab && d.tab !== visitDraftTab()); }
 
@@ -36553,6 +36654,10 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
   const MAX_DISH_PHOTOS = 3;
   const [dishPics, setDishPics] = useState(()=>{
     const out = {};
+    if (D && D.pics){
+      Object.keys(D.pics.dishes || {}).forEach(k => { out[k] = (D.pics.dishes[k] || []).map(x => slotFromDraft(x, draft.blobs)).filter(Boolean); });
+      return out;
+    }
     visitAllDishes(existing).forEach(d => {
       const list = (d && Array.isArray(d.photos) ? d.photos : []).filter(Boolean);
       if (d && d.name && list.length && !out[d.name.trim().toLowerCase()]){   // yours come first in visitAllDishes
@@ -36833,8 +36938,8 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
   // receiptSlot: null | {kind:"existing", path} | {kind:"pending", blob, previewUrl}
   // The receipt is a record, not a memory photo: it is stored separately
   // from photoSlots and revealed on demand, never shown in the photo strip.
-  const [receiptSlot,setReceiptSlot] = useState(
-    existing && existing.receipt && existing.receipt.photo
+  const [receiptSlot,setReceiptSlot] = useState(()=> D && D.pics ? slotFromDraft(D.pics.chk, draft.blobs)
+    : existing && existing.receipt && existing.receipt.photo
       ? { kind:"existing", path: existing.receipt.photo } : null);
   const [receiptTotal,setReceiptTotal] = useState(
     D && D.receiptTotal !== undefined ? D.receiptTotal
@@ -36851,8 +36956,8 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
   const receiptRef = useRef(null);
   // Final/payment receipt (the card slip) - a separate labeled slot from the
   // itemized check; this is the one the expense item attaches.
-  const [finalReceiptSlot,setFinalReceiptSlot] = useState(
-    existing && existing.receipt && existing.receipt.final_photo
+  const [finalReceiptSlot,setFinalReceiptSlot] = useState(()=> D && D.pics ? slotFromDraft(D.pics.fin, draft.blobs)
+    : existing && existing.receipt && existing.receipt.final_photo
       ? { kind:"existing", path: existing.receipt.final_photo } : null);
   const [finalReceiptBusy,setFinalReceiptBusy] = useState(false);
   const [finalReceiptShow,setFinalReceiptShow] = useState(false);
@@ -37073,6 +37178,7 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
   const MAX_PHOTOS = MAX_VISIT_PHOTOS;
   const typedPersonRef = useRef(null);
   const [photoSlots, setPhotoSlots] = useState(()=> {
+    if (D && D.pics) return (D.pics.visit || []).map(x => slotFromDraft(x, draft.blobs)).filter(Boolean).slice(0, MAX_PHOTOS);
     if (D && Array.isArray(D.photos)) return D.photos.slice(0, MAX_PHOTOS).map(p => ({ kind:"existing", path:p }));
     if (existing && Array.isArray(existing.photos)){
       return existing.photos.filter(Boolean).slice(0,MAX_PHOTOS).map(p => ({
@@ -37200,17 +37306,16 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
   const draftForm = { restId: restId, date: date, notes: notes, companions: companions, dishes: dishes, loved: loved,
     ratingParts: ratingParts, branch: branch, splitDraft: splitDraft, receiptTotal: receiptTotal,
     ate: ate, receiptParts: receiptParts,
-    photos: photoSlots.filter(sl => sl.kind === "existing").map(sl => sl.path),
+    pics: { visit: photoSlots.map(slotToDraft), chk: slotToDraft(receiptSlot), fin: slotToDraft(finalReceiptSlot),
+      dishes: Object.keys(dishPics).reduce((o, k) => Object.assign(o, { [k]: dishPics[k].map(slotToDraft) }), {}) },
     vid: existing ? "" : (newVisitIdRef.current || ""), videos: keptClips };
-  const draftPending = photoSlots.filter(sl => sl.kind === "pending").length;
-  const draftJSON = stableJSON(draftForm) + "|" + draftPending;
+  const draftJSON = stableJSON(draftForm);
   const draftOpenedAs = useRef(null);
   useEffect(()=>{
     if (draftOpenedAs.current === null){ draftOpenedAs.current = draftJSON; return; }
     if (saving) return;
     if (draftJSON === draftOpenedAs.current && !D){ clearVisitDraft({ openedAt: null }); return; }
-    const t = setTimeout(()=> saveVisitDraft({ at: Date.now(), meta: draftMeta || null, form: draftForm,
-      photosPending: draftPending }), 300);
+    const t = setTimeout(()=> saveVisitDraft({ at: Date.now(), meta: draftMeta || null, form: draftForm }), 300);
     return ()=> clearTimeout(t);
   // eslint-disable-next-line
   }, [draftJSON, saving]);
@@ -38296,7 +38401,7 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
           <span>{existing
               ? (visitDraftFromElsewhere(draft) ? "Picked up changes you hadn't saved yet." : "Picked up where you left off. Your changes aren't saved yet.")
               : (visitDraftFromElsewhere(draft) ? "Picked up a visit you started earlier. It isn't saved yet." : "Picked up where you left off. This visit isn't saved yet.")}
-            {draft && draft.photosPending ? " Photos you'd added weren't kept, so add them again." : ""}</span>
+            {draft && draft.lost ? draftLostNote(draft.lost) : ""}</span>
           {onStartOver ? <button type="button" className="vd-over" onClick={onStartOver}>Start over</button> : null}
         </div>
       ) : null}
@@ -39814,6 +39919,13 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
     logMsg("SCAN","Selected " + files.length + " photo(s)");
     setProcessing({done:0, total:files.length});
     try {
+      // 1.674.0 (Round 7, 4): a menu saved as a PDF. The server turns its pages into pictures, and from here on they are photos.
+      for (const f of files.filter(isPdfFile)){
+        const pages = await pdfMenuPages(config, f);
+        setDataUrls(d => d.concat(pages)); setPreviews(p => p.concat(pages));
+      }
+      const rest = files.filter(f => !isPdfFile(f)); files.splice(0, files.length, ...rest);
+      if (files.length) setProcessing({done:0, total:files.length});
       // Resize each file serially. After every file, push its thumbnail into
       // state - users see thumbnails populate one by one instead of all at the
       // end. This is the most visible part of the iOS post-conversion delay.
@@ -39831,7 +39943,8 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
     } catch(err){
       setProcessing(null);
       logMsg("ERROR","Photo processing failed: " + err.message);
-      setErrMsg("Could not process a photo: " + err.message);
+      if (fileRef.current) fileRef.current.value = "";
+      setErrMsg(err.pdf ? err.message : /decode/i.test(err.message || "") ? "That file didn\u2019t open as a photo. Choose a photo, a screenshot or a PDF." : "Could not process a photo: " + err.message);
       setStep("error");
     }
   }
@@ -39845,7 +39958,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
     savedScanId.current = id;
     await pendingScanCreate({ id: id, dataUrls: dataUrls, place: (here && here.name) || "",
       extra: { place_name: (here && here.name) || null,
-               meta: { restaurant_id: presetRestaurantId || "", menu_id: presetMenuId || "" } } });
+               meta: { restaurant_id: presetRestaurantId || "", menu_id: presetMenuId || "", add_to: presetMenuId ? "" : (addToMenuId || "") } } });
     sendSaved(id);
   }
   async function sendSaved(id){
@@ -39957,7 +40070,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
       const here = restaurants.find(r => r.id === (restId || presetRestaurantId));
       job = await startLinkJob(config, u, {
         place_name: (here && here.name) || null,
-        meta: { restaurant_id: presetRestaurantId || "", menu_id: presetMenuId || "" },
+        meta: { restaurant_id: presetRestaurantId || "", menu_id: presetMenuId || "", add_to: presetMenuId ? "" : (addToMenuId || "") },
       });
     } catch(err){
       logMsg("ERROR","Web menu failed: " + err.message);
@@ -40563,7 +40676,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
                 </button>
               </div>
             ) : null}
-            <input ref={fileRef} type="file" accept="image/*" multiple
+            <input ref={fileRef} type="file" accept="image/*,application/pdf" multiple
               style={{display:"none"}} onChange={onFiles} />
             {/* When we know the place's website, lead with the lowest-effort path
                 (find the menu for them); scanning always works and comes next. */}
@@ -49451,7 +49564,7 @@ function buildHistoryCsv(visits, restById){
     const city     = placeCityOf(r);
     const cuisine  = (r && r.cuisine) || "";
     const myr      = placeRating(r, (visits || []).filter(x => x && x.restaurant_id === v.restaurant_id));
-    const rating   = myr > 0 ? myr : "";
+    const rating   = myr > 0 ? Math.round(myr * 10) / 10 : "";   // 1.674.0: 3.7, not 3.6999999999999997
     const notes    = v.notes || "";
     const lead = [v.date, restName, city, cuisine, rating];   // shared visit prefix
 
@@ -49830,7 +49943,7 @@ async function updateMyProfile(cfg, username, displayName, venmoHandle){
   const res = await fetch(apiBase(cfg) + "/api/profile/me", {
     method:"PUT",
     headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
-    body: JSON.stringify({ username, display_name: displayName || "",
+    body: JSON.stringify({ username, display_name: String(displayName || "").replace(/<\/?[a-z!][^<>]*>/gi, "").replace(/\s+/g, " ").trim(),
                            venmo_handle: (venmoHandle || "").trim().replace(/^@/, "") }),
   });
   const data = await res.json().catch(()=> ({}));
@@ -50352,11 +50465,18 @@ function SentBeforeNote({ sentBefore, what }){
     </div>
   );
 }
+/* A person's name as we show it (1.674.0, Round 7, 3). A tester called themself "<b>Two</b>" plus one long word: it was only
+   ever shown as text, never run as a page, but the tags showed and the word ran off the row. RULE: no tags, one line, 40
+   characters at most. A name that was only tags is no name, so the @handle shows instead. */
+function plainName(n){
+  const t = String(n || "").replace(/<\/?[a-z!][^<>]*>/gi, "").replace(/\s+/g, " ").trim();
+  return t.length > 40 ? t.slice(0, 39).trim() + "\u2026" : t;
+}
 function connLabel(c){
   // Your own name for them wins over their profile name - this is your address
   // book. Clearing it falls back to their display name, then to the handle.
   const mine = getConnName(c.user_id || c.id);
-  const dn = mine || (c.display_name || "").trim();
+  const dn = mine || plainName(c.display_name);
   const at = c.username ? "@" + c.username : "";
   if (dn) return { primary: dn, secondary: at };
   return { primary: at || "Unknown", secondary: "" };
@@ -51320,7 +51440,7 @@ async function svPatch(cfg, sid, body){
    the greeting - nobody thinks of a friend as "@cjgramlich". */
 function inviteName(inv){
   if (!inv) return "";
-  return (inv.nm || "").trim() || (inv.who ? "@" + inv.who : "someone");
+  return plainName(inv.nm) || (inv.who ? "@" + inv.who : "someone");
 }
 /* First name for the greeting and the button - "Add Chris", not "Add Chris
    Gramlich". The full name still shows where there is room to be formal. */
@@ -51629,7 +51749,7 @@ function replyWhen(iso){
 }
 // Your own name for a friend wins, as it does everywhere else in the app.
 function replyName(t){
-  return getConnName(t && t.with_user_id) || (t && t.with) || "A friend";
+  return getConnName(t && t.with_user_id) || plainName(t && t.with) || "A friend";
 }
 async function fetchReplies(cfg){
   const res = await fetch(apiBase(cfg) + "/api/replies", { headers: await authHeaders(cfg) });

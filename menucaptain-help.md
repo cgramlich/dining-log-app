@@ -279,7 +279,8 @@ find it for me** is read on our server too: once the page is open (a few seconds
 **Seen the menu on Google, Facebook or Yelp?** Those sites don't let apps read
 their listings, so pasting that link won't work, but you can see the menu, so
 screenshot it. Add a menu, choose **I have the menu or a screenshot**, and pick
-the screenshot. It is read exactly like a photo of a paper menu. If you do paste
+the screenshot. It is read exactly like a photo of a paper menu. A menu you saved as a **PDF**
+works the same way: pick the file, and its pages are read like photos. If you do paste
 one of those links, the app says so straight away and gives you the button.
 
 **Renaming a dish on a visit.** In Edit visit, tap a dish's name (the small pencil
@@ -291,7 +292,8 @@ like "medium rare".
 **Interrupted before you saved?** If the page reloads or the app closes while
 you're logging or editing a visit, it comes back the next time you open the app
 (within six hours) with what you'd typed, and a line saying so. Tap **Start
-over** for a blank form. Photos that hadn't finished adding need adding again.
+over** for a blank form. The photos you added are still there too. If one couldn't be kept,
+the line says so.
 In a browser with the app open in two tabs, closing a visit in one tab doesn't throw away
 the other tab's unsaved visit.
 Your phone's **Back** button closes the screen you're on. With a dish open on a menu,
@@ -514,12 +516,12 @@ menu you can paste the address of the restaurant's online menu and the app reads
 it into a clean digital menu for you. If you are not sure of the link, tap **Nothing
 yet, find it for me** and the app looks on the restaurant's website for it. This
 works on regular web menus, on the big online-ordering pages (Toast, Square, and
-similar), and on **PDF menus** that have real text in them, including sites
+similar), and on **PDF menus**, including sites
 (common on Squarespace and Wix) whose menu page just links to a menu PDF: the app
 follows through to the PDF and reads it. If the site has **several menus** (say
-dinner, drinks, and dessert), the app lists them so you can add each one. A menu
-that is just a scanned image has no text to read, so for those it is best to scan
-it with the camera instead.
+dinner, drinks, and dessert), the app lists them so you can add each one. A PDF
+that is a scanned picture, or one that marks dishes with diet symbols, is read from
+pictures of its pages, so keep the app open for a minute while it reads.
 
 **Sharing a place or its menus.** Every way to share lives under one **Share**
 button on the place page. Tap it and pick:
