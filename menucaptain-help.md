@@ -735,6 +735,9 @@ standout you adored, **Again** for something solid you would order again, or
 you remember what is worth getting next time. The most recent verdict always
 wins, so you can change your mind later.
 
+**Say why you skipped it.** After you tap **Skip**, a small **Why?** appears under the dish. Tap it and write a few words,
+like "too salty for me", or leave it. Next time, the menu shows them under **Not again**, and Help me order keeps them in mind.
+
 **Rename a dish.** Tap any dish's name to rename it, handy when a
 free-typed name needs tidying up. The dish keeps its price, verdict, and any
 estimate. This works while logging and later, from any past visit.
@@ -895,6 +898,17 @@ summary, your notes, and your photos. When you have estimated two or more
 dishes on a visit, the entry also shows a calm running total (for example
 "~1,240 cal total across 3 dishes"). It's a number for memory, never a budget.
 
+**Ask about anything you've eaten.** The box at the top of History answers questions about your own meals, out and at
+home. "When did I last have mussels, and where?" "What was my best burger this year?" "What did Lola have last time?"
+Type yours, or tap one of the questions under the box. You get the answer first, then the meals it came from. Tap one
+to open it, and **Back** brings you to the answer again. Ask a follow-up in the box below, or tap **Start over**.
+
+- It answers only from what you've logged. If you never logged it, it says so.
+- It knows what a friend had when you marked who had what. It can't know what they liked, because Loved, Again and Skip
+  are yours.
+- It never tells you a dish is safe for an allergy. Ask the restaurant.
+- Each question uses one AI request.
+
 -----
 
 ## Searching
@@ -902,7 +916,7 @@ dishes on a visit, the entry also shows a calm running total (for example
 As your lists grow you can filter them quickly:
 
 - On **History**, the search box at the top filters your visits by restaurant
-  name, by dish, or by anything in your notes. A **Sort** row lets you order them
+  name, by dish, or by anything in your visit notes. (For a real question, use the **Ask** box above it.) A **Sort** row lets you order them
   by newest, oldest, highest rated, or restaurant, and the sort and search work
   together.
 - On **Places**, the search box filters your restaurants by name, cuisine, or
