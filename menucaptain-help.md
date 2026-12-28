@@ -618,7 +618,7 @@ tap a dish and its card has **I ordered this** and **Maybe**.
 beside it, and a bar along the bottom of the menu says **Thinking about**. Tap the bar for your list. Each
 dish has an empty box. Order aloud, then tick what you ordered. The rest stay under **Still thinking about**.
 Ordered something you hadn't marked? **Ordered something else** searches every menu here and Off the menu, or
-adds the dish if it isn't printed. Maybes are for tonight only.
+adds the dish if it isn't printed. Maybes are for tonight only, unless you have a plan for another day (see **Plan a visit**).
 
 **Your order, step by step.** Your list becomes **Your order tonight** and five small steps run along the top:
 **Choose, Order, Photos, Check, Rate**. A line under them says what comes **Next**. Nothing is required:
@@ -657,6 +657,28 @@ there the same day? **Log another visit** at the top gives you a blank one.
 **Have again** and **Not again** are worth the extra tap. That verdict is what
 "Help me order" and "You usually get" are both built from, so recording it at
 the table is worth far more than trying to remember it later.
+
+-----
+
+## Plan a visit
+
+Going out on Saturday? Open the place and tap **Plan a visit**, under **Going another day?** Pick the day, and a time if you
+know it, and tap who's coming. It doesn't book a table, and nobody is told about it. Only you see it.
+
+**The dishes you might want.** Tap **Save and pick your maybes** and the menu opens. Tap a dish, then **Maybe**, and it is kept
+on your plan. The bar at the bottom of the menu says which day it is for, and a tap on it opens **Your plan**: the day, the people,
+and each dish with what you thought of it last time. Take one off with the X. If the place has no menu yet, you can get it from the same button.
+
+**Before the day.** The plan is a line on **Home**. Tap it to open the plan. **Edit** changes the day, the time or
+the people, and **Remove this plan** is at the bottom. Can't settle on the place? **Not sure? Let the group vote** on the
+form starts a vote with it.
+
+**On the day.** Home shows it as a card. **Open your order** opens the menu with your maybes already there, so you only tick what you
+order. The visit you start that day already has the people from your plan on it. If you happen to eat there before the day, your
+Maybes that evening are for that evening, and the plan keeps its own.
+
+A plan leaves Home when its day is over, and is deleted a week later. It never counts as a visit. With no signal it waits on your phone and
+goes up by itself.
 
 -----
 
@@ -882,6 +904,10 @@ on the menu: the photo, who made what, who helped and did the dishes, who was th
 for a text or a group chat. **Send a link with all the photos** opens the menu in a browser, with no app or account
 needed. You see every photo first and can leave any out. If you delete the meal later, a link you already sent keeps working.
 
+**Turn off the link.** Under **Share this meal** it says when you made a link. Tap **Turn off the link** and anyone who opens it
+sees that you no longer share the meal. It can't take back a picture you sent, a photo someone saved, or the small preview
+already in a message. You can make a new link any time. To stop a link, do it before you delete the meal.
+
 **Where it lives.** Meals at home are in your **History** with your restaurant visits. **See yours** on Home opens them. Once you have one, **All**, **Restaurants** and
 **At home** at the top choose what you see, and the search box finds them by dish, name or who was there. They don't count toward
 your places, cities, badges or Year in Food, and they never go to the community.
@@ -1049,6 +1075,11 @@ for as long as you keep them; delete one and it goes from the shared page too.
 leave it out, then add the rest. The same link shows them, and so does the copy in a friend's Shared with you. Tap
 **Keep private** and they stay yours. Nothing goes out until you say so, and photos you left out before stay out. This
 works for visits you share from now on, not for links you sent before this update.
+
+**Turn off a link.** Changed your mind? Open the visit, tap **Share your visit**, and under **Links you made** tap **Turn off** beside
+the one you want to stop. Anyone who opens it sees that the visit is no longer shared. It can't take back a photo someone
+saved, or the small preview already in a message. What you sent to a friend inside MenuCaptain stays with that friend. You can make a new
+link any time.
 
 **What your friend sees.** A visit link opens without an account. The first photo is at the top, the menu is one line that
 opens with a tap, and the page says no account is needed.
@@ -1747,9 +1778,10 @@ Settings. Payments are handled securely by Stripe; the app never sees your
 card details. If you cancel, Pro keeps working until the end of the period you
 paid for, and the card shows the exact date.
 
-Everything that is not AI (logging visits, rating dishes, places, the map,
-History, Year in Food, the passport, your wine profile and notes, and sharing) is free and unlimited on
-every plan.
+Logging visits, rating dishes, planning a visit, meals at home, places, the map, History, Year in Food, the
+passport, your wine profile and notes, group orders, votes, splitting a check and sharing are free and unlimited on every plan. **Near me** and
+**Find on Google** share a number of free searches, shown on the Plan card. **Pro** raises that too, and adds expense
+reports and short videos on your visits.
 
 -----
 
