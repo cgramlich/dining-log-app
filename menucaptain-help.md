@@ -911,7 +911,7 @@ sees that you no longer share the meal. It can't take back a picture you sent, a
 already in a message. You can make a new link any time. To stop a link, do it before you delete the meal.
 
 **Where it lives.** Meals at home are in your **History** with your restaurant visits. **See yours** on Home opens them. Once you have one, **All**, **Restaurants** and
-**At home** at the top choose what you see, and the search box finds them by dish, name or who was there. They don't count toward
+**At home** under the search box choose what you see, and the search box finds them by dish, name or who was there. They don't count toward
 your places, cities, badges or Year in Food, and they never go to the community.
 With no signal, the meal waits on your phone and goes up by itself. New photos need a connection to save.
 
@@ -925,6 +925,14 @@ with the estimated calories beside each one when you have them), any nutrition
 summary, your notes, and your photos. When you have estimated two or more
 dishes on a visit, the entry also shows a calm running total (for example
 "~1,240 cal total across 3 dishes"). It's a number for memory, never a budget.
+
+**Find a dish you had.** Type it in the search box: "bisque". The dish comes first, with its photo when you took one,
+**♥ Loved** if you marked it, and where and when you had it. The visits it came from are underneath. Tap either one to open
+the visit.
+
+**Everything you loved.** Tap **♥ Loved** under the search box for a list of every dish you marked Loved, newest first, and
+the visits you gave a heart. If you marked a dish Loved and later chose Skip, the newer mark counts. The button shows up
+once you have loved something.
 
 **Ask about anything you've eaten.** The box at the top of History answers questions about your own meals, out and at
 home. "When did I last have mussels, and where?" "What was my best burger this year?" "What did Lola have last time?"
@@ -943,8 +951,8 @@ to open it, and **Back** brings you to the answer again. Ask a follow-up in the 
 
 As your lists grow you can filter them quickly:
 
-- On **History**, the search box at the top filters your visits by restaurant
-  name, by dish, or by anything in your visit notes. (For a real question, use the **Ask** box above it.) A **Sort** row lets you order them
+- On **History**, the search box at the top finds a dish you had, and filters your visits by restaurant
+  name or by anything in your visit notes. (For a real question, use the **Ask** box above it.) A **Sort** row lets you order them
   by newest, oldest, highest rated, or restaurant, and the sort and search work
   together.
 - On **Places**, the search box filters your restaurants by name, cuisine, or
@@ -1773,7 +1781,8 @@ when your allowance resets (the 1st of each month).
 
 **Have a code?** If you were given a friends & family code, enter it on the
 Plan card in Settings ("Have a code?") and your account flips to Pro through
-the date shown, with no payment needed.
+the date shown, with no payment needed. Did it come as a link? Open the link and create your account or sign in. The code turns
+on by itself, and Home says until when.
 
 Upgrading, switching plans, and canceling all happen from the Plan card in
 Settings. Payments are handled securely by Stripe; the app never sees your
