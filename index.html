@@ -17503,14 +17503,22 @@ function App({openShare}){
   }
   function dismissInvite(){ writeInvite(null); setInvite(null); }
 
-  // 1.673.0: a code that came in the link turns itself on, once somebody is signed in.
+  /* 1.673.0: a code that came in the link turns itself on, once somebody is signed in.
+     RULE (Media): never spend a friend's code on an account that has Pro of any kind (paid, a gift, the owner). A tap is
+     not a wish to use it up: the sender taps their own link to try it. So the plan is read FIRST, and if it can't be
+     read, nothing is sent. The server refuses a paid plan by itself, but not a gift that is already running. */
   async function runProCode(){
     const code = readProCode();
     if (!code || proCodeBusy.current) return;
     proCodeBusy.current = true;
-    const r = await redeemProCode(config, code);
+    let r;
+    try {
+      const plan = await fetchBillingStatus(config);
+      r = plan && (plan.tier === "pro" || plan.owner) ? { ok:false, has:true } : await redeemProCode(config, code);
+    } catch(e){ logMsg("COMP","Plan not read, code kept: " + (e && e.message)); r = { ok:false, keep:true }; }
     proCodeBusy.current = false;
-    if (r.ok || !r.keep){ writeProCode(""); setProGift(r); }
+    if (!r.keep) writeProCode("");
+    setProGift(r);
   }
 
   /* Retry the parked join. A 403 just means they have not accepted yet, so we
@@ -19213,9 +19221,11 @@ function App({openShare}){
           <div className="req-banner pro-gift" role="status" style={{cursor:"default"}}>
             <span className="req-banner-ic"><Icon name={proGift.ok ? "sparkle" : "bell"} size={18} color="var(--on-accent)" /></span>
             <div style={{flex:1, minWidth:0}}>
-              <div style={{fontWeight:600}}>{proGift.ok ? "Your free Pro is on" : "Your code didn\u2019t work"}</div>
+              <div style={{fontWeight:600}}>{proGift.ok ? "Your free Pro is on" : proGift.has ? "You have Pro already" : proGift.keep ? "Your free Pro isn\u2019t on yet" : "Your code didn\u2019t work"}</div>
               <div className="tiny" style={{opacity:0.82}}>{proGift.ok
                 ? "Everything is open to you" + (proGift.until ? " until " + proDay(proGift.until) : "") + ". No payment card, and nothing to cancel."
+                : proGift.has ? "The code in that link is still good, so pass it on."
+                : proGift.keep ? "We couldn\u2019t reach our server just now. It turns on by itself the next time you open MenuCaptain."
                 : proGift.msg + " Your account is fine. Ask the friend who sent it for a new one."}</div>
             </div>
             <button className="req-banner-x" aria-label="Dismiss" onClick={()=> setProGift(null)}>
@@ -24006,6 +24016,8 @@ function HistoryView({onAsk, visits, homeMeals, firstKind, onOpenHomeMeal, onSha
   const [filtersOpen, setFiltersOpen] = useState(false); // sort/show/city fold behind one toggle (same as Places)
   const [lightbox, setLightbox] = useState(null);      // {paths, index} | null
   const meals = homeMeals || [];
+  // The Loved button shows only when its list has something: a dish whose NEWEST mark is Loved, or a visit with a heart.
+  const hasLoved = React.useMemo(()=> visits.some(v => v.loved) || histDishRows(visits, ()=> "").some(x => x.verdict === "loved"), [visits]);
   const [kind, setKind] = useState(()=> firstKind ? firstKind() : "all");   // all | out | home | loved; out and home only once there is a meal at home
   if (!visits.length && !meals.length){
     // WHY: visits starts empty before the first data load completes. Show a
@@ -24060,7 +24072,6 @@ function HistoryView({onAsk, visits, homeMeals, firstKind, onOpenHomeMeal, onSha
       (v.notes || "")).toLowerCase() + " " + dateHaystack(v.date);
     return hay.includes(q);
   }) : sorted;
-  const hasLoved = visits.some(v => v.loved || (v.dishes || []).some(d => d && !d.who && d.verdict === "loved"));
   const kindNow = kind === "loved" ? (hasLoved ? "loved" : "all") : meals.length ? kind : "all";
   const lovedOn = kindNow === "loved";
   // Cities present in the visit history (from each visit's place), for the filter.
@@ -51361,8 +51372,8 @@ async function redeemProCode(config, code){
     if (!res.ok){
       const msg = (data && typeof data.detail === "string" && data.detail) || ("Could not redeem (" + res.status + ")");
       logMsg("COMP","Redeem refused: " + msg);
-      // 400, 404, 409 and 410 are the server's answer about this code. Anything else (busy, signed out) may work later.
-      return { ok:false, msg, keep: [400, 404, 409, 410].indexOf(res.status) === -1 };
+      // These are the server's answer about this code. Anything else (busy, too many tries, signed out) may work later.
+      return { ok:false, msg, has: /already have an active Pro/i.test(msg), keep: [400, 403, 404, 409, 410, 422].indexOf(res.status) === -1 };
     }
     logMsg("COMP","Code redeemed - Pro until " + (data.until || "?"));
     try { window.dispatchEvent(new Event("mc-plan-changed")); } catch(e){}   // 1.608.0 (MC-UX-001): Your plan re-reads
@@ -54733,8 +54744,8 @@ function SetupScreen({initial, onSave, onClose, asOverlay}){
         {mode !== "forgot" && readProCode() ? (
           <div className="n2-banner"><div>
             <b>Your free Pro is waiting</b>
-            {mode === "signup" ? "Create your account and it turns on by itself. No payment card, and nothing to cancel."
-              : "Sign in and it turns on by itself. No payment card, and nothing to cancel."}
+            MenuCaptain remembers what you ordered and what you loved, and helps you pick from the menu in front of
+            you. {mode === "signup" ? "Create your account" : "Sign in"} and Pro turns on by itself. No payment card, and nothing to cancel.
           </div></div>
         ) : null}
         {mode === "signin" && !arrivedFor && isStandalone() ? (
@@ -54778,6 +54789,8 @@ function SetupScreen({initial, onSave, onClose, asOverlay}){
           </>
         ) : null}
         <div className={"n2-body" + (mode === "signin" ? "" : " n2-top")}>
+          {/* Create account hides the photo and the name with it. A friend with a code lands here first (1.673.0). */}
+          {mode === "signup" && readProCode() ? <McLine guest /> : null}
           {banners}
           {seg}
           {mode !== "signin" ? (
