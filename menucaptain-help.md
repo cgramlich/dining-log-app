@@ -1701,7 +1701,8 @@ page.
 **Add a wine yourself.** Tap the **+** button and choose **Add a wine**, or use
 **Add a wine** on the Wine profile page. Take a photo of the label and the app
 reads it and fills in the wine, producer, vintage, grape and region for you to
-check (one AI request). Then say how it was and add a note.
+check (one AI request). Then say how it was and add a note. Every wine you save is
+on the Wine profile page, even before you answer the questions about your taste.
 
 Your wine profile is private, syncs to every device you sign in on, and still
 works on this phone with a weak signal. Every wine you rate makes the next picks

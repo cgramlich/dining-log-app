@@ -6357,7 +6357,8 @@ page.
 **Add a wine yourself.** Tap the **+** button and choose **Add a wine**, or use
 **Add a wine** on the Wine profile page. Take a photo of the label and the app
 reads it and fills in the wine, producer, vintage, grape and region for you to
-check (one AI request). Then say how it was and add a note.
+check (one AI request). Then say how it was and add a note. Every wine you save is
+on the Wine profile page, even before you answer the questions about your taste.
 
 Your wine profile is private, syncs to every device you sign in on, and still
 works on this phone with a weak signal. Every wine you rate makes the next picks
@@ -14047,6 +14048,10 @@ function WineProfileView({ book, cfg, onSaveProfile, onOpenWine, onNewWine, onBa
   const has = wineHasProfile(book);
   const tasted = wineTasted(book);
   const toRate = wineToRate(book);
+  /* RULE (Chris's QA, 2026-12-29): a saved wine is always on this page. The page used to be the questions alone until
+     a taste profile was saved, so a wine added first looked lost. With a wine and no profile the page is the list,
+     and the questions are one tap away in the card at the top. */
+  const page = has || tasted.length > 0 || toRate.length > 0;
   const fq = foldText(q.trim());
   const shown = fq ? tasted.filter(w => foldText([w.name, w.producer, w.grape, w.region, w.place, w.note].join(" ")).indexOf(fq) !== -1)
                    : tasted;
@@ -14068,23 +14073,23 @@ function WineProfileView({ book, cfg, onSaveProfile, onOpenWine, onNewWine, onBa
   return (
     <div className="overlay">
       <div className="ovhead">
-        <button className="x" onClick={editing && has ? ()=> setEditing(false) : onBack}>Back</button>
+        <button className="x" onClick={editing && page ? ()=> setEditing(false) : onBack}>Back</button>
         <h2>Wine profile</h2><HomeBtn onHome={onHome} />
       </div>
       <div className="ovbody">
-        {(!has || editing) ? (
+        {(!page || editing) ? (
           <>
             <div className="small muted" style={{margin:"2px 2px 16px", lineHeight:1.55}}>
               {has ? "Change anything, then save." :
                 "A few taps on what you like. Then Wine for me, on any menu with a wine list, picks wines that fit you, and the app keeps notes on every wine you try."}
             </div>
             <WineSetup initial={book && book.profile}
-              onCancel={has ? ()=> setEditing(false) : null}
+              onCancel={page ? ()=> setEditing(false) : null}
               onSave={(prof)=>{ onSaveProfile(prof); setEditing(false); }} />
           </>
         ) : (
           <>
-            <div className="card" style={{padding:"12px 12px 10px", marginBottom:14}}>
+            {has ? <div className="card" style={{padding:"12px 12px 10px", marginBottom:14}}>
               <div className="between" style={{alignItems:"baseline", marginBottom:8}}>
                 <span style={{fontWeight:600}}>Your taste</span>
                 <button type="button" className="tiny" onClick={()=> setEditing(true)}
@@ -14098,7 +14103,13 @@ function WineProfileView({ book, cfg, onSaveProfile, onOpenWine, onNewWine, onBa
               {/* Batch C (Media): "also" needs something above it to follow; with no chips it stands alone as "You like". */}
               {book.profile.likesMore ? <div className="tiny faint" style={{marginTop:8}}>{wineProfileChips(book.profile).length ? "You also like: " : "You like: "}{book.profile.likesMore}</div> : null}
               {book.profile.dislikes ? <div className="tiny faint" style={{marginTop:8}}>Not for you: {book.profile.dislikes}</div> : null}
-            </div>
+            </div> : (
+              <div className="card" style={{padding:"12px 12px 12px", marginBottom:14}}>
+                <div style={{fontWeight:600, marginBottom:4}}>Your taste</div>
+                <div className="tiny faint" style={{lineHeight:1.5, marginBottom:10}}>A few taps on what you like, and Wine for me picks wines that fit you.</div>
+                <button type="button" className="btn ghost" style={{width:"100%"}} onClick={()=> setEditing(true)}>Set up your taste</button>
+              </div>
+            )}
             <button className="btn primary" style={{width:"100%", marginBottom:16}} onClick={onNewWine}>
               <Icon name="camera" size={16} color="var(--on-accent)" />Add a wine</button>
             {toRate.length ? (
@@ -21645,8 +21656,8 @@ function DiscoverView({ restaurants, visits, menus, lists, meta, splits, cfg,
           <span className="yif-entry-ic"><Icon name="wine" size={16} color="var(--accent)" /></span>
           <span className="yif-entry-tx">
             <span className="yif-entry-t">Wine profile</span>
-            <span className="yif-entry-s">{!wineReady ? "Set up what you like, and keep notes on wines you try"
-              : wineCount ? (wineCount + (wineCount === 1 ? " wine" : " wines") + " tried, and what you like")
+            <span className="yif-entry-s">{!wineReady && !wineCount ? "Set up what you like, and keep notes on wines you try"
+              : wineCount ? (wineCount + (wineCount === 1 ? " wine" : " wines") + " tried" + (wineReady ? ", and what you like" : ". Tell us what you like"))
               : "What you like, and every wine you try"}</span>
           </span>
           <span style={{display:"inline-flex",transform:"rotate(180deg)",flex:"none"}}>
@@ -33994,9 +34005,15 @@ const VENUE_MAIN_TYPES = {
   bakery: ["bakery","pastry_shop","donut_shop","bagel_shop","dessert_shop","cake_shop","confectionery",
            "cafe","coffee_shop","food"],
 };
+/* 1.678.0 (#97, 2026-12-29): the same trap under Restaurants: a 7-Eleven in downtown Dallas, main type convenience
+   store. RULE for "All food" and "Restaurants": leave out a place whose MAIN type is a shop you don't sit down and eat
+   in. A list of what to leave out, not of what to keep, so a place Google files as plain "food", a food hall or a
+   hotel restaurant stays. */
+const NOT_A_PLACE_TO_EAT = ["convenience_store","gas_station","grocery_store","supermarket","asian_grocery_store","hypermarket",
+  "discount_store","discount_supermarket","warehouse_store","department_store","general_store","liquor_store","drugstore","pharmacy"];
 function venueMatch(p, venueKey){
   const ok = VENUE_MAIN_TYPES[venueKey];
-  if (!ok) return true;   // "all" and "rest": as before
+  if (!ok) return NOT_A_PLACE_TO_EAT.indexOf((p && p.primary_type) || "") === -1;   // "all" and "rest"
   const pt = p && p.primary_type;
   return !pt || ok.indexOf(pt) !== -1;
 }
