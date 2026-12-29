@@ -1508,9 +1508,12 @@ ballot. Give people 15 minutes up to 24 hours to vote.
 
 **Blind vote.** Turn on **Blind vote** and nobody sees the names until voting
 closes. Each place becomes Mystery A, Mystery B and so on, with a short line about
-it and a few of its dishes. The app writes a first draft from what you have (the
-kind of food, the price, the dishes you loved, and dishes from your saved menu);
-you check and change each one before you send it. If your words name the place,
+it and a few of its dishes. The words come from your saved menus: what kind of food
+it is, what most dishes cost, the dishes you loved there and a few main courses. With
+**Pro**, AI reads the same menus and writes a real line for each place, and picks four
+dishes that show what it is good at. That takes about fifteen seconds. Check the
+words and change what you like before you send it. What you typed yourself stays.
+A place without a saved menu needs a few words from you. If your words name the place,
 the app says so and will not start the vote until you take the name out. If two
 places read the same, the app says so too, so you can add a dish or a detail. Marks
 from the menu, such as the * beside a raw dish, are left off. Only you see the names

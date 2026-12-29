@@ -58,8 +58,10 @@
        the app. A part of one drawing would stand still for those seconds. Its middle is the middle of the box. */
     .mc-opening-wheel{ will-change:transform; animation:mcOpeningTurn 8s linear infinite; }
     .mc-opening p{ position:absolute; left:32px; right:32px; top:calc(50% + 76px); margin:0; text-align:center; font-family:'Outfit',-apple-system,sans-serif;
-      font-size:14px; line-height:1.5; color:var(--mo-dim); opacity:0; animation:mcOpening .4s ease 6s forwards; }
+      font-size:14px; line-height:1.5; color:var(--mo-dim); opacity:0; visibility:hidden; animation:mcOpeningLine .4s ease 6s forwards; }
     @keyframes mcOpening{ to{ opacity:1; } }
+    /* Hidden, not only clear: a screen reader would say "Still opening" in the first second (1.678.0). */
+    @keyframes mcOpeningLine{ to{ opacity:1; visibility:visible; } }
     @keyframes mcOpeningTurn{ to{ transform:rotate(360deg); } }
     @media (prefers-reduced-motion:reduce){ .mc-opening-wheel{ animation:none; } }
   </style>
@@ -2638,6 +2640,8 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     @keyframes vidturn{ from{ transform:translate(-50%,-50%) rotate(0deg); } to{ transform:translate(-50%,-50%) rotate(360deg); } }
     .pro-tag{ position:absolute; top:6px; right:6px; font-size:8.5px; font-weight:700; letter-spacing:0.1em; padding:1px 4px 0;
       border:1px solid var(--n-accent-flat, var(--accent)); color:var(--n-ink, var(--text)); line-height:1.35; }
+    .pro-in{ display:inline-block; font-size:9.5px; font-weight:700; letter-spacing:0.1em; padding:1px 5px 0; margin-right:8px; vertical-align:1px;
+      border:1px solid var(--n-accent-flat, var(--accent)); color:var(--n-ink, var(--text)); line-height:1.35; }
     .lb-video{ max-width:94vw; max-height:76vh; border-radius:10px; background:#000; }
     .lb-vbar{ position:absolute; left:0; right:0; bottom:calc(22px + env(safe-area-inset-bottom)); display:flex; align-items:center;
       gap:6px; padding:0 10px; color:#f0e6d6; z-index:2; }
@@ -3267,7 +3271,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.677.0";
+const APP_VERSION   = "1.678.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -6160,9 +6164,12 @@ ballot. Give people 15 minutes up to 24 hours to vote.
 
 **Blind vote.** Turn on **Blind vote** and nobody sees the names until voting
 closes. Each place becomes Mystery A, Mystery B and so on, with a short line about
-it and a few of its dishes. The app writes a first draft from what you have (the
-kind of food, the price, the dishes you loved, and dishes from your saved menu);
-you check and change each one before you send it. If your words name the place,
+it and a few of its dishes. The words come from your saved menus: what kind of food
+it is, what most dishes cost, the dishes you loved there and a few main courses. With
+**Pro**, AI reads the same menus and writes a real line for each place, and picks four
+dishes that show what it is good at. That takes about fifteen seconds. Check the
+words and change what you like before you send it. What you typed yourself stays.
+A place without a saved menu needs a few words from you. If your words name the place,
 the app says so and will not start the vote until you take the name out. If two
 places read the same, the app says so too, so you can add a dish or a detail. Marks
 from the menu, such as the * beside a raw dish, are left off. Only you see the names
@@ -10721,7 +10728,9 @@ function menuPagesDisagreeOnLanguage(pages){
 // server's fan-out (ONE counted scan - see the server's SCAN PAGES note for
 // why this is not N relay calls). Throws on anything that makes the result
 // untrustworthy; digitizeMenu then falls back to the single request.
-async function digitizeMenuByPage(cfg, dataUrls){
+// 1.678.0: one menu can take several requests (a long web page in pieces, photos read again in one go). Each of them
+// carries the same id, so the server counts one scan (_later_piece in main.py). An older server ignores it.
+async function digitizeMenuByPage(cfg, dataUrls, scanId){
   const prompt = menuScanPrompt(true);
   const pages = dataUrls.map(u => ({ messages:[{ role:"user", content:[
     { type:"image", source:{ type:"base64", media_type:"image/jpeg", data:u.split(",")[1] } },
@@ -10731,7 +10740,7 @@ async function digitizeMenuByPage(cfg, dataUrls){
   const res = await fetch(apiBase(cfg) + "/api/ai/scan-pages", {
     method:"POST",
     headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
-    body:JSON.stringify({ max_tokens:32000, pages:pages, check_prompt:DIET_CHECK_PROMPT }),
+    body:JSON.stringify({ max_tokens:32000, pages:pages, check_prompt:DIET_CHECK_PROMPT, scan_id:scanId }),
   });
   if (!res.ok) throw new Error("server answered " + res.status);
   return scanPagesToMenu(await res.json(), dataUrls.length);
@@ -10889,10 +10898,10 @@ async function digitizeMenu(cfg, dataUrls){
   // Several photos: read the pages at the same time (2026-10-11). The wait is
   // then about the slowest page instead of the sum. If that cannot be trusted
   // for ANY reason, read them the old way below - one request, all photos -
-  // so a scan is never worse than it was. Cost of a fallback: the pages were
-  // already read once, so that scan counts twice against the allowance.
+  // so a scan is never worse than it was.
+  const scanId = uid("scan");
   if (dataUrls.length >= 2 && dataUrls.length <= SCAN_PAGES_MAX){
-    try { return await digitizeMenuByPage(cfg, dataUrls); }
+    try { return await digitizeMenuByPage(cfg, dataUrls, scanId); }
     catch(err){
       logMsg("VISION","Pages not read separately (" + ((err && err.message) || "no reason given") +
              ") - reading all photos in one request");
@@ -10921,6 +10930,7 @@ async function digitizeMenu(cfg, dataUrls){
         max_tokens:32000,
         messages:[{ role:"user", content:content }],
         check_prompt:DIET_CHECK_PROMPT,   // 1.656.0: the symbols are read twice
+        scan_id:scanId,
       }),
     });
   } catch(err){
@@ -11479,12 +11489,12 @@ const MENU_TEXT_ONE_PASS = 20000;
 // Halve the text, digitize both halves, merge. The two calls are independent,
 // so run them together rather than end to end - four sequential chunks is
 // slower than the single call this exists to replace.
-async function _splitDigest(cfg, menuText, depth, why){
+async function _splitDigest(cfg, menuText, depth, why, scanId){
   const mid = _menuSplitPoint(menuText);
   logMsg("SCAN", "Menu split (" + why + "): " + menuText.length + " chars, depth " + (depth + 1));
   const [a, b] = await Promise.all([
-    digitizeMenuFromText(cfg, menuText.slice(0, mid), depth + 1),
-    digitizeMenuFromText(cfg, menuText.slice(mid), depth + 1),
+    digitizeMenuFromText(cfg, menuText.slice(0, mid), depth + 1, scanId),
+    digitizeMenuFromText(cfg, menuText.slice(mid), depth + 1, scanId),
   ]);
   return _mergeMenus(a, b);
 }
@@ -11550,13 +11560,14 @@ function textMenuPromptHead(){
   );
 }
 
-async function digitizeMenuFromText(cfg, menuText, _depth){
+async function digitizeMenuFromText(cfg, menuText, _depth, _scanId){
   // Waiting for the model to hit its own ceiling only finds out that the menu
   // was too big AFTER a long call that may not survive the wait. Size is known
   // up front, so act on it up front.
   const _d = _depth || 0;
+  const scanId = _scanId || uid("scan");
   if (_d < 4 && menuText.length > MENU_TEXT_ONE_PASS){
-    return await _splitDigest(cfg, menuText, _d, "too big for one pass");
+    return await _splitDigest(cfg, menuText, _d, "too big for one pass", scanId);
   }
   const prompt = textMenuPromptHead() + menuText;
 
@@ -11570,6 +11581,7 @@ async function digitizeMenuFromText(cfg, menuText, _depth){
         model:VISION_MODEL,
         max_tokens:16000,       // big menus need room; chunk-and-merge if still capped
         messages:[{ role:"user", content:[{ type:"text", text:prompt }] }],
+        scan_id:scanId,
       }),
     });
   } catch(err){
@@ -11588,7 +11600,7 @@ async function digitizeMenuFromText(cfg, menuText, _depth){
     // Still the backstop: text under the size limit can still be dense enough
     // to run out of room (a page of one-line items with long descriptions).
     if (_d < 4 && menuText.length > 3000){
-      return await _splitDigest(cfg, menuText, _d, "hit the token ceiling");
+      return await _splitDigest(cfg, menuText, _d, "hit the token ceiling", scanId);
     }
     throw new Error("That menu page was too large to read in one pass. Try a link to a single menu section.");
   }
@@ -45376,33 +45388,150 @@ function voteNamesPlace(text, name){
   return joined !== n && joined.length >= 4 && t.indexOf(" " + joined + " ") !== -1;
 }
 function voteLabel(i){ return "Mystery " + String.fromCharCode(65 + i); }
-// A first draft of the words, from what you already have: the place's cuisine and price, the dishes you loved
-// there, then one dish from each food section of your saved menu. Never drinks, never a dish that names the
-// place. The host edits it; nothing is sent that the host has not seen. Road not taken: an AI-written teaser,
-// which would cost a scan and could still slip the name in.
+/* THE WORDS FOR A BLIND VOTE (1.678.0). Chris, 2026-12-29, testing one: "this is what it said for these restaurants. Not
+   helpful." It said "$$" and "Bacon (3 slices)": the line was only cuisine and price, and the dishes were the first of every
+   section of whatever menu came first, breakfast sides included. By card "AI writes it", then "make it a pro function":
+   - the menu version (voteBlindDraft) fills in at once, for everybody, with no AI;
+   - with Pro, the AI then writes a line and picks dishes from the same menus (voteWriteBlind) and replaces what the host has
+     not touched. Free, offline or refused: the menu version stays.
+   The host sees and can change every word before anything is sent. */
+// Words in a name that tell nothing: "burger" may stand in a dish at Kristin's Burger House.
+const VOTE_PLAIN = ("the and grill grille kitchen cafe coffee bar pub restaurant ristorante trattoria osteria cantina taqueria pizzeria bistro diner " +
+  "house club steakhouse steak steaks burger burgers pizza pasta taco tacos sushi ramen pho bbq barbecue seafood fish oyster oysters chicken noodle " +
+  "noodles bakery deli market garden social table tavern room street food fresh").split(" ");
+// Stricter than voteNamesPlace, for words WE write: any telling word of the name ("Shrimp Pr\u00e9go" at Prego Pasta House) or its
+// initials ("RC Burger" at River Crossing Club). What the host types is held to the full name only, as before.
+function voteTellsPlace(text, name, cuisine){
+  if (voteNamesPlace(text, name)) return true;
+  const split = x => foldText(x).split(/[^a-z0-9]+/).filter(Boolean), have = split(text), kind = split(cuisine);
+  if (split(name).some(w => w.length >= 3 && !VOTE_PLAIN.includes(w) && !kind.includes(w) && have.includes(w))) return true;
+  const ini = String(name || "").split(/[\s\-&]+/).map(w => w.charAt(0)).filter(c => /[A-Za-z]/.test(c)).join("").toUpperCase();
+  return ini.length >= 2 && (String(text || "").match(/\b[A-Z]{2,5}\b/g) || []).some(x => x === ini || (ini.length > 2 && x === ini.slice(0, 2)));
+}
+const VOTE_MAINS = /\b(mains?|entrees?|plates|platters|plats|dinners?|especialidades|specialt\w*|specials?|pastas?|pizzas?|beef|steaks?|chops|veal|lamb|pork|chicken|poultry|fish|seafood|shrimp|mariscos|handhelds?|burgers?|sandwich\w*|subs|tacos?|fajitas?|enchiladas?|burritos?|bowls?|curr\w+|noodles?|ramen|pho|sushi|rolls?|nigiri|grill|parrilla|bbq|barbecue|wings)\b/;
+const VOTE_STARTS = /\b(appeti\w*|starters?|small plates|shar\w+|for the table|tapas|antipast\w*|snacks|bites|mezze|raw bar|dim sum|entradas|botanas)\b/;
+const VOTE_LIGHT  = /\b(salads?|ensaladas?|soups?|sopas?|garden|vegetables?|greens)\b/, VOTE_SWEET = /\b(desserts?|sweets?|dolci|postres|pastr\w+)\b/;
+// An item that is a side, a size or an extra says nothing about a kitchen.
+const VOTE_NOT_A_DISH = /\b(sides?|add|extra|cup|half|kids?|substitut\w*|slices?|patties|uncooked|per pound|toast|one egg|refill|of the day|daily|market|catch)\b|\(\s*\d/i;
+const VOTE_DRINK_MENU = /\b(drinks?|wines?|cocktails?|beers?|bar|spirits|sake|beverages?|kids?|children)\b/i;      // by the menu's own name
+const VOTE_MEALS = ["dinner", "main", "lunch", "brunch", "breakfast"];
+// The food sections of a place's menus, best first: [{name, kind, meal, items}]. kind 0 main, 1 starter, 2 can't tell, 3 light, 4 sweet.
+function voteFoodSections(menus){
+  const out = [];
+  (menus || []).forEach(mn => {
+    const meal = menuMeal(mn && mn.label), m = VOTE_MEALS.indexOf(meal);
+    if (VOTE_DRINK_MENU.test((mn && mn.label) || "")) return;
+    ((mn && mn.sections) || []).forEach(sec => {
+      const n = foldText(sec && sec.name);
+      if (!sec || sectionIsDrink(sec.name) || isPriceLeftOutSection(sec.name) || !(sec.items || []).length) return;
+      const kind = VOTE_SWEET.test(n) ? 4 : VOTE_STARTS.test(n) ? 1 : VOTE_LIGHT.test(n) && !/\bplates\b/.test(n) ? 3 : VOTE_MAINS.test(n) ? 0 : 2;
+      out.push({ name: String(sec.name || ""), kind: kind, meal: m < 0 ? VOTE_MEALS.length : m, items: (sec.items || []).filter(x => x && String(x.name || "").trim()) });
+    });
+  });
+  return out.map((s, i) => [s, i]).sort((a, b) => (a[0].meal > 2) - (b[0].meal > 2) || a[0].kind - b[0].kind || a[0].meal - b[0].meal || a[1] - b[1]).map(x => x[0]);
+}
+function voteJoin(a){ return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
+// The menu version: no AI, nothing guessed. Never a drink, a side, or a dish that tells the place.
 function voteBlindDraft(cand, restaurants, menus, visits){
-  const r = (restaurants || []).find(x => x && (x.id === cand.id || (cand.place_id && x.google_place_id === cand.place_id)));
-  const cuisine = (r && r.cuisine) || cand.cuisine || "";
-  const price = r ? (priceLevelToDollars(r.g_price_level) || "") : "";
-  const teaser = [cuisine, price].filter(Boolean).join(", ");
-  const dishes = [];
+  const r = votePlaceOf(cand, restaurants), ms = r ? ((menus || {})[r.id] || []) : [];
+  const cuisine = String((r && r.cuisine) || cand.cuisine || "").trim(), dishes = [];
   const add = nm => {
     const d = voteDishClean(nm);
-    if (!d || dishes.length >= 4 || voteNamesPlace(d, cand.name)) return;
-    if (dishes.some(x => x.toLowerCase() === d.toLowerCase())) return;
-    dishes.push(d);
+    if (!d || d.indexOf(",") !== -1 || dishes.length >= 4 || voteTellsPlace(d, cand.name, cuisine)) return false;
+    if (dishes.some(x => x.toLowerCase() === d.toLowerCase())) return false;
+    dishes.push(d); return true;
   };
-  const ms = r ? ((menus || {})[r.id] || []) : [];
   if (r) (visits || []).filter(v => v && v.restaurant_id === r.id).forEach(v => (v.dishes || []).forEach(d => {
     if (d && d.verdict === "loved" && !dishIsDrink(d, ms)) add(d.name);
   }));
-  ms.forEach(mn => ((mn && mn.sections) || []).forEach(sec => {
-    if (!sec || sectionIsDrink(sec.name)) return;
-    const it = (sec.items || []).find(x => x && String(x.name || "").trim() && !voteNamesPlace(x.name, cand.name));
-    if (it) add(it.name);
-  }));
-  return { teaser: teaser, dishes: dishes.join(", ") };
+  const secs = voteFoodSections(ms);
+  const costs = []; secs.forEach(s => { if (s.kind === 0) s.items.forEach(it => { const v = dishPriceValue(it.price); if (v) costs.push(v); }); });
+  costs.sort((a, b) => a - b);
+  const low = costs.length ? 0.6 * costs[Math.floor(costs.length / 2)] : 0;      // garlic bread under "Chef's specials" is no main
+  const plain = /^(the )?(mains?|main (courses?|dishes|plates)|entrees?|composed plates|plates|platters|plats( principaux)?|platos( principales| fuertes)?|principales|secondi|primi|hauptgerichte|(chef'?s |house )?(specials?|specialt\w*)|dinners?|dinner entrees?|menu|food)$/;
+  // One dish a section: what they call their own first, then the one that costs most.
+  const best = s => s.items.map((it, i) => ({ name: it.name, i: i, v: dishPriceValue(it.price) || 0 }))
+    .filter(x => !VOTE_NOT_A_DISH.test(x.name) && !(s.kind === 0 && x.v && x.v < low))
+    .map(x => Object.assign(x, { s: (/\b(famous|signature|homemade|house[- ]?made)\b/i.test(x.name) ? 1e6 : 0) + (/\s/.test(x.name.split(" - ")[0].trim()) ? 1e5 : 0) + x.v }))
+    .sort((a, b) => b.s - a.s || a.i - b.i);
+  // A section called "Main courses" speaks for the kitchen more than "Handhelds", so it goes first; a section gives a second
+  // dish only when every other one has given its first.
+  const used = [], first = s => plain.test(foldText(s.name.trim())) ? 0 : 1;
+  const take = (kind, n) => { let got = 0; secs.filter(s => s.kind === kind).sort((a, b) => (a.meal > 2) - (b.meal > 2) || used.includes(a) - used.includes(b) || first(a) - first(b))
+    .forEach(s => { if (got < n && best(s).slice(0, 4).some(x => add(x.name))){ got++; used.push(s); } }); };
+  take(0, 2); take(1, 1); take(0, 4); take(2, 4); take(3, 1); take(4, 1); take(1, 4);
+  // The line: the kind of food, what the menu is made of, and what most dishes cost. Words, never "$$".
+  const kinds = []; secs.filter(s => s.kind === 0).forEach(s => {
+    const n = s.name.trim().replace(/\s+/g, " ").toLowerCase();
+    if (n.length <= 22 && !plain.test(foldText(n)) && kinds.length < 4 && !kinds.includes(n) && !voteTellsPlace(n, cand.name, cuisine)) kinds.push(n);
+  });
+  if (kinds.length && !secs.some(s => s.kind === 0 && s.meal < 4)) kinds.length = 0;
+  const morning = ms.some(m => /^(breakfast|brunch)$/.test(menuMeal(m && m.label)));
+  let cost = r ? priceSummary(ms.map(m => ({ label: m && m.label, book: priceBookOfMenus([m]) })), r.address || r.location, true).headline : "";
+  if (!cost && r) cost = { PRICE_LEVEL_INEXPENSIVE: "Low prices", PRICE_LEVEL_MODERATE: "Mid-priced", PRICE_LEVEL_EXPENSIVE: "Higher prices", PRICE_LEVEL_VERY_EXPENSIVE: "A splurge" }[r.g_price_level] || "";
+  // A drinks list of forty or more is something a place is known for.
+  const pours = {}; ms.forEach(m => ((m && m.sections) || []).forEach(sec => { const w = (foldText(sec && sec.name).match(/bourbon|whiske?y|scotch|tequila|mezcal|wine|beer|sake/) || [])[0]; if (w) pours[w] = (pours[w] || 0) + (sec.items || []).length; }));
+  const long = Object.keys(pours).filter(w => pours[w] >= 40).sort((a, b) => pours[b] - pours[a])[0];
+  const what = cuisine ? cuisine + (kinds.length ? ": " + voteJoin(kinds) : "") : voteJoin(kinds);
+  const line = [what && what.charAt(0).toUpperCase() + what.slice(1), long ? "A long " + long + " list" : "", morning ? "Breakfast too" : "", cost].filter(Boolean).map(x => x + ".").join(" ");
+  return { teaser: line, dishes: dishes.join(", ") };
 }
+function votePlaceOf(cand, restaurants){
+  return (restaurants || []).find(x => x && (x.id === cand.id || (cand.place_id && x.google_place_id === cand.place_id)));
+}
+/* The Pro version. One request for every place on the ballot. The app gives the menus, so the AI has facts and no reason to
+   remember or guess. RULES checked here, not only asked for: a dish must be on the saved menu, word for word; a line that
+   tells the place, or says anything about diets or allergies, is dropped and the menu version stays. Returns { [cand.id]:
+   {teaser, dishes} } for the places it could write. Throws with .status 402 when the plan does not have it. */
+function voteMenuDigest(ms){
+  const secs = voteFoodSections(ms), lines = [];
+  secs.forEach(s => lines.push(s.name + ": " + s.items.slice(0, 14).map(it => String(it.name).trim() + (it.price ? " " + String(it.price).slice(0, 20) : "") +
+    (it.description ? " (" + String(it.description).slice(0, 70) + ")" : "")).join("; ")));
+  const drinks = []; (ms || []).forEach(m => ((m && m.sections) || []).forEach(sec => { if (sec && (sectionIsDrink(sec.name) || VOTE_DRINK_MENU.test(m.label || "")) && (sec.items || []).length) drinks.push(sec.name + " (" + sec.items.length + ")"); }));
+  return lines.join("\n").slice(0, 4500) + (drinks.length ? "\nDrink lists, with how many are on each: " + drinks.join(", ").slice(0, 500) : "");
+}
+async function voteWriteBlind(cfg, cands, restaurants, menus, visits){
+  const list = cands.map((c, i) => { const r = votePlaceOf(c, restaurants), ms = r ? ((menus || {})[r.id] || []) : []; return { key: "P" + (i + 1), c: c, r: r, ms: ms, draft: voteBlindDraft(c, restaurants, menus, visits), secs: voteFoodSections(ms) }; })
+    .filter(x => x.secs.length);
+  if (!list.length) return {};
+  const prompt =
+    "Friends are voting on where to eat, and they must not know the names of the places. For each place below, write what they read instead.\n\n" +
+    "For each place give:\n" +
+    "- line: one or two short sentences, at most 150 characters, that help somebody choose: the kind of food, what stands out on this menu, and what a main costs. Warm and plain, like a friend talking.\n" +
+    "- dishes: exactly 4 dishes that show what the kitchen is about. Mostly mains, at most one starter and one dessert. Copy each name exactly as the menu has it.\n\n" +
+    "Rules:\n" +
+    "- Use ONLY the facts given here. Do not use anything you know about these places. Do not describe the room, the patio, the service or the crowd: the menu does not show them.\n" +
+    "- Never write the name of a place, a telling word of its name, its initials, its owner or its town. An ordinary food word that is also in the name (pasta, burger, grill) is fine.\n" +
+    "- Never pick a side, an add-on, a drink, or a dish that has the name of the place in it.\n" +
+    "- Nothing about diets, allergies or health.\n" +
+    "- Each line must make the place sound different from the others.\n" +
+    "- No semicolons, no exclamation marks, no price signs like $$. Copy the money sign from the prices given.\n\n" +
+    list.map(x => "PLACE " + x.key + "\nName (secret, never write it): " + x.c.name + "\nKind of food on file: " + ((x.r && x.r.cuisine) || x.c.cuisine || "not known") +
+      "\nPrices: " + (((x.draft.teaser.match(/Most dishes[^.]*|[A-Z][a-z]+: most dishes[^.]*/) || [])[0]) || "see the menu") + "\nMenu:\n" + voteMenuDigest(x.ms)).join("\n\n") +
+    '\n\nReturn ONLY valid JSON, no other text: {"places":[{"key":"P1","line":string,"dishes":[string,string,string,string]}]}';
+  logMsg("VOTE", "Writing the words for " + list.length + " places");
+  const res = await fetch(apiBase(cfg) + "/api/ai/relay", {
+    method:"POST", headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
+    body:JSON.stringify({ task:"describe_places", model:ASK_MODEL, max_tokens:6000, messages:[{ role:"user", content:[{ type:"text", text:prompt }] }] }),
+  });
+  if (!res.ok){ const e = new Error("not written (" + res.status + ")"); e.status = res.status; throw e; }
+  const got = (parseJsonLoose(aiAnswerText(await res.json())) || {}).places || [], out = {};
+  list.forEach(x => {
+    const g = got.find(p => p && p.key === x.key); if (!g) return;
+    const cuisine = (x.r && x.r.cuisine) || x.c.cuisine || "", have = {};
+    x.secs.forEach(s => s.items.forEach(it => { have[offMenuKey(it.name)] = voteDishClean(it.name); }));
+    let line = String(g.line || "").replace(/\s+/g, " ").replace(/\s*;\s*/g, ", ").trim();
+    if (line.length > 220 || !line || voteTellsPlace(line, x.c.name, cuisine) ||
+        /vegan|vegetarian|gluten|allerg|halal|kosher|dairy|nut[- ]free|keto|healthy/i.test(line)) line = x.draft.teaser;
+    const dishes = [];
+    (Array.isArray(g.dishes) ? g.dishes : []).map(d => have[offMenuKey(d)]).concat(voteDishList(x.draft.dishes)).forEach(d => {
+      if (d && d.indexOf(",") === -1 && dishes.length < 4 && !voteTellsPlace(d, x.c.name, cuisine) && !dishes.some(y => y.toLowerCase() === d.toLowerCase())) dishes.push(d);
+    });
+    out[x.c.id] = { teaser: line, dishes: dishes.join(", ") };
+  });
+  return out;
+}
+const _voteWritten = {};   // {cand.id: words}: written once while the app is open, so turning the switch off and on asks nothing again
 /* 1.661.0 (Chris, 2026-12-22: "certain people were allowed to vote more than once"): the host's list of who voted.
    A shared link cannot prove who holds it, so the server flags votes that may be one person (the same first name, or
    a phone the host saved under the other name) and the host decides. RULES: a flag is a question, never a verdict,
@@ -45510,7 +45639,37 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
       return changed ? next : w;
     });
   }, [blind, chosen]);   // eslint-disable-line
-  function setWord(id, key, val){ setErr(""); setWords(w => Object.assign({}, w, { [id]: Object.assign({ teaser:"", dishes:"" }, w[id], { [key]: val }) })); }
+  // The Pro part: "" not asked, "busy", "done", "pro" (the plan does not have it), "menu" (no answer: the menu version stays).
+  const [aiState,setAiState] = useState("");
+  const touched = useRef({});      // "id|teaser": the host typed there, so nothing of ours goes over it
+  const asked = useRef({});
+  const putWords = got => setWords(w => {
+    const next = Object.assign({}, w);
+    Object.keys(got).forEach(id => { const now = Object.assign({ teaser:"", dishes:"" }, next[id]);
+      ["teaser", "dishes"].forEach(k => { if (!touched.current[id + "|" + k] && got[id][k]) now[k] = got[id][k]; }); next[id] = now; });
+    return next;
+  });
+  async function writeWords(list){
+    list.forEach(c => { asked.current[c.id] = 1; });
+    setAiState("busy");
+    try {
+      const got = await voteWriteBlind(cfg, list, restaurants, menus, visits);
+      Object.assign(_voteWritten, got); putWords(got);
+      setAiState(Object.keys(got).length ? "done" : "menu");
+    } catch(e){ logMsg("VOTE", String((e && e.message) || e)); setAiState(e && e.status === 402 ? "pro" : "menu"); }
+  }
+  const rowsFor = v => Math.max(2, Math.min(6, Math.ceil(String(v || "").length / 33)));      // all of it can be read, no scrolling inside
+  const hasMenu = c => { const r = votePlaceOf(c, restaurants); return !!(r && voteFoodSections((menus || {})[r.id]).length); };
+  useEffect(()=>{
+    if (!blind || !cfg) return;
+    const known = {}; chosen.forEach(c => { if (_voteWritten[c.id] && !asked.current[c.id]){ known[c.id] = _voteWritten[c.id]; asked.current[c.id] = 1; } });
+    if (Object.keys(known).length){ putWords(known); setAiState(s => s || "done"); }
+    const todo = chosen.filter(c => !asked.current[c.id] && hasMenu(c));
+    if (!todo.length || aiState === "busy" || aiState === "pro") return;
+    const id = setTimeout(()=> writeWords(todo), 1200);      // places are picked one after another: wait for the last tap
+    return () => clearTimeout(id);
+  }, [blind, chosen, aiState]);   // eslint-disable-line
+  function setWord(id, key, val){ touched.current[id + "|" + key] = 1; setErr(""); setWords(w => Object.assign({}, w, { [id]: Object.assign({ teaser:"", dishes:"" }, w[id], { [key]: val }) })); }
   const [busy,setBusy]     = useState(false);
   const [err,setErr]       = useState("");
   // #90 item 1: a place you have not saved can go on the ballot straight from a Google search.
@@ -45681,9 +45840,13 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
             </div>
             {blind && chosen.length ? (
               <div style={{marginTop:12}}>
-                <div className="tiny faint" style={{marginBottom:10}}>
-                  Up to four dishes for each place, with commas between them. Use dishes from their menu.
+                <div className="small vote-writer" role="status" style={{marginBottom:10}}>
+                  {aiState === "busy" ? <><span className="spin" style={{marginRight:8}} />Writing a line for each place from its menu...</>
+                    : aiState === "done" ? "AI wrote these from your saved menus. Check the words, and change what you like."
+                    : aiState === "pro" ? <><span className="pro-in">PRO</span>These come from your saved menus. With Pro, the app writes a line about each place.</>
+                    : "These come from your saved menus. Change what you like."}
                 </div>
+                <div className="tiny faint" style={{marginBottom:10}}>Up to four dishes for each place, with commas between them.</div>
                 {(()=>{ const same = voteSameWords(chosen, words); return chosen.map((c, i) => {
                   const w = words[c.id] || { teaser:"", dishes:"" };
                   const named = voteNamesPlace([w.teaser, w.dishes].join(" "), c.name);
@@ -45692,14 +45855,20 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
                          borderTop: i ? "1px solid var(--line-soft)" : "none"}}>
                       <div className="small" style={{fontWeight:600}}>{voteLabel(i)}</div>
                       <div className="tiny faint">{c.name + " (only you see the name)"}</div>
-                      <textarea className="input" value={w.teaser} maxLength={300}
+                      <textarea className="input" value={w.teaser} maxLength={300} rows={rowsFor(w.teaser)}
                         style={{minHeight:48, lineHeight:1.45, marginTop:6}}
                         aria-label={"What " + voteLabel(i) + " is like"}
                         onChange={e=> setWord(c.id, "teaser", e.target.value)}
                         placeholder="What is it like? e.g. a cozy cantina with a big patio" />
-                      <ClearInput value={w.dishes} onChange={e=> setWord(c.id, "dishes", e.target.value)}
+                      {/* A box, not one line: four dishes never fitted, and the host could not read what goes out (1.678.0). */}
+                      <textarea className="input" value={w.dishes} maxLength={330} rows={rowsFor(w.dishes)}
+                        style={{minHeight:48, lineHeight:1.45, marginTop:6}}
                         aria-label={"Dishes for " + voteLabel(i)}
+                        onChange={e=> setWord(c.id, "dishes", e.target.value)}
                         placeholder="A few dishes, e.g. brisket tacos, queso" />
+                      {!hasMenu(c) && !w.dishes.trim() ? (
+                        <div className="tiny faint" style={{marginTop:4}}>No menu saved for this place. Add a few words yourself.</div>
+                      ) : null}
                       {named ? (
                         <div className="tiny" style={{color:"var(--danger)", marginTop:4}}>This names the place. Take the name out to keep it blind.</div>
                       ) : (i in same) ? (
@@ -47753,7 +47922,8 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
 
       {!closed && (menu && Array.isArray(menu.sections)) ? (
         <>
-          <div className="card ask" style={{marginBottom:12}}>
+          {/* 1.678.0: helper false = this order's host has no Pro (server PRO RULES). An older server says nothing. */}
+          <div className="card ask" style={{marginBottom:12, display:(data && data.helper === false) ? "none" : undefined}}>
             <div className="ask-head" style={{cursor:"pointer", display:"flex", alignItems:"center", gap:8}}
               onClick={()=> setHelpOpen(o=>!o)}>
               <Icon name="sparkle" size={15} color="var(--accent)" />
