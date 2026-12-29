@@ -45423,8 +45423,10 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
   const [midBusy,setMidBusy] = useState(false);
   const [mid,setMid]       = useState(null);       // midpoint response
   const [midErr,setMidErr] = useState("");
-  const [gCap,setGCap]     = useState(false);      // that search was refused at the plan's limit (each keeps its own)
-  const [midCap,setMidCap] = useState(false);
+  // That search was refused at a limit: "free" (Pro lifts it), "month" (Pro's own, nothing to buy) or "". Each keeps its own.
+  const [gCap,setGCap]     = useState("");
+  const [midCap,setMidCap] = useState("");
+  const capOf = e => !(e && e.status === 402) ? "" : (_usageTier === "pro" || /this month/i.test(e.detail || "")) ? "month" : "free";
   const [midOpen,setMidOpen] = useState(false);
   const [q,setQ]           = useState("");
   const [mins,setMins]     = useState(30);
@@ -45451,7 +45453,7 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
   const [gErr,setGErr]     = useState("");
   async function searchGoogle(){
     const term = q.trim(); if (!term || gBusy) return;
-    setGBusy(true); setGErr(""); setGCap(false);
+    setGBusy(true); setGErr(""); setGCap("");
     try {
       const body = { query: term, max_results: 8 };
       let loc = null; try { loc = await nativePosition(); } catch(_e){}
@@ -45461,15 +45463,14 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
       setGRes(list); setGFor(term);
       if (!list.length) setGErr("Nothing on Google matches that. Add the city or street and try again.");
     } catch(e){
-      setGRes([]); setGFor(term); setGCap(!!(e && e.status === 402));
+      setGRes([]); setGFor(term); setGCap(capOf(e));
       setGErr(e && e.status === 402 ? limit402Message(e.detail, "places")
         : ((e && (e.detail || e.message)) || "Couldn't reach Google. Try again."));
     }
     setGBusy(false);
   }
   const gShown = gFor && gFor === q.trim();
-  // Only for a Free account: a Pro member at the monthly limit has nothing to buy.
-  const seePro = cap => cap && onUpgrade && !noBuy() && _usageTier !== "pro"
+  const seePro = cap => cap === "free" && onUpgrade && !noBuy()
     ? <button type="button" className="btn primary sm" style={{marginTop:8, width:"100%"}} onClick={onUpgrade}>See Pro</button> : null;
 
   // Favourites first, then the rest by name - the same ordering the spinner
@@ -45501,7 +45502,7 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
 
   async function findMiddle(){
     const list = (zips || "").split(/[^0-9]+/).filter(z => z.length === 5);
-    setMidCap(false);
+    setMidCap("");
     if (list.length < 2){ setMidErr("Give at least two zip codes: one per person or per household."); return; }
     setMidBusy(true); setMidErr(""); setMid(null);
     try {
@@ -45511,7 +45512,7 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
     } catch(e){
       // #113: at the cap, the same words and the same See Pro as Near me and Spin, not the server's "near me" line.
       setMidErr(e && e.status === 402 ? limit402Message(e.detail, "places") : ((e && e.message) || "Could not find a middle ground."));
-      setMidCap(!!(e && e.status === 402));
+      setMidCap(capOf(e));
     }
     setMidBusy(false);
   }
