@@ -1542,7 +1542,7 @@ about the place is shown.
 
 **Getting back to your vote.** You don't need to keep the link. While a vote you
 started is running, it shows on the brass banner at the top of **Home** with how
-many have voted and when it closes; tap **Open the vote**. And **Eating with
+many have answered and when it closes; tap **Open the vote**. And **Eating with
 people?** lists **Your votes** from the last two weeks, running or closed, with
 the winner or the tie, so you can open any of them again.
 

@@ -3213,7 +3213,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.675.0";
+const APP_VERSION   = "1.676.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -4381,7 +4381,11 @@ async function placesMidpoint(cfg, zips, opts){
                            included_types: (opts && opts.types) || null }),
   });
   const data = await res.json().catch(()=> ({}));
-  if (!res.ok) throw new Error(data.detail || "Could not find a middle ground.");
+  if (!res.ok){
+    const err = new Error(data.detail || "Could not find a middle ground.");
+    err.status = res.status; err.detail = data.detail || "";
+    throw err;
+  }
   return data;
 }
 
@@ -6136,7 +6140,7 @@ about the place is shown.
 
 **Getting back to your vote.** You don't need to keep the link. While a vote you
 started is running, it shows on the brass banner at the top of **Home** with how
-many have voted and when it closes; tap **Open the vote**. And **Eating with
+many have answered and when it closes; tap **Open the vote**. And **Eating with
 people?** lists **Your votes** from the last two weeks, running or closed, with
 the winner or the tie, so you can open any of them again.
 
@@ -7793,13 +7797,13 @@ async function myShareIdentity(cfg){
    the friend request, which is looked up by username. */
 function sharerName(data){
   if (!data) return "";
-  return (data.byn || "").trim() || (data.by ? "@" + data.by : "");
+  return plainName(data.byn) || (data.by ? "@" + data.by : "");
 }
 /* The warm, short form for greetings and buttons. Falls back to the handle when
    somebody has not set a display name. */
 function sharerFirst(data){
   if (!data) return "";
-  const f = firstNameOf(data.byn);
+  const f = firstNameOf(plainName(data.byn));
   return f || (data.by ? "@" + data.by : "");
 }
 // 1.638.0 (#97.8): the sender of a shared page named the way the rest of the app names a friend: your own name
@@ -7821,7 +7825,7 @@ function sharedByOf(data, senderId){
 // under, then their handle.
 function sharedByLabel(sb){
   if (!sb) return "";
-  return (sb.id && getConnName(sb.id)) || firstNameOf(sb.n) || (sb.u ? "@" + sb.u : "") || "a friend";
+  return (sb.id && getConnName(sb.id)) || firstNameOf(plainName(sb.n)) || (sb.u ? "@" + sb.u : "") || "a friend";
 }
 // "Oct 15" this year, "Oct 15, 2025" otherwise.
 function fmtDayShort(iso){
@@ -9915,19 +9919,71 @@ function priceRangeOfBook(book){
   const at = f => vals[Math.round(f * (vals.length - 1))];
   return { lo: Math.round(at(0.25)), hi: Math.round(at(0.75)), n: vals.length };
 }
-// `home`: your own menu, not in another language (1.674.0, Round 7, 8). A place saved from a scan often has no address, and a
-// menu that prints "14" names no money, so the line said "Most dishes 11 to 17". Then it is taken to be your phone's money.
+// `home`: your own menu, not in another language (1.674.0, Round 7, 8), so a menu that prints "14" with no sign can be taken
+// to be in your phone's money. moneyFromAddress says when.
 function priceRangeText(book, address, home){
   const r = priceRangeOfBook(book);
   if (!r) return "";
   let code = menuCurrency({ sections: (book || []).map(row => ({ items: ((row && row[1]) || []).map(pr => ({ price: pr })) })) }, address);
   // A US street address ("Miami Beach, FL 33139") names no country, and a bare
   // "$" could be several currencies, so menuCurrency says nothing for either.
-  if (!code && /,\s*[A-Z]{2}\s+\d{5}(-\d{4})?(\s*,\s*(USA|United States))?\s*$/.test(String(address || ""))) code = "USD";
+  if (!code) code = moneyFromAddress(address, false);
   const sign = !code && (book || []).some(row => ((row && row[1]) || []).some(pr => /\$/.test(pr))) ? "$" : "";
-  if (!code && !sign && home && !String(address || "").trim()) code = fxHomeDefault();
+  if (!code && !sign && home) code = moneyFromAddress(address, true);
   const f = v => code ? fxMoney(v, code, 0) : sign + v;
   return r.lo === r.hi ? "Most dishes about " + f(r.lo) : "Most dishes " + f(r.lo) + " to " + f(r.hi);
+}
+/* The money of a menu that prints no sign, from the address (1.676.0, #112 again). 1.674.0 gave the phone's money only when
+   there was no address at all, so "2934 Main St, Dallas, Deep Ellum", read off a menu photo, still said "7 to 10".
+   RULE: a US state with a ZIP is dollars for everyone. On your own menus, a state with no ZIP, or a plain street and town
+   with nothing foreign in it, is your phone's money. Any sign of another country says nothing: a wrong sign is worse. */
+const US_STATES = ("AL,Alabama,AK,Alaska,AZ,Arizona,AR,Arkansas,CA,California,CO,Colorado,CT,Connecticut,DE,Delaware,DC,District of Columbia," +
+  "FL,Florida,GA,Georgia,HI,Hawaii,ID,Idaho,IL,Illinois,IN,Indiana,IA,Iowa,KS,Kansas,KY,Kentucky,LA,Louisiana,ME,Maine,MD,Maryland," +
+  "MA,Massachusetts,MI,Michigan,MN,Minnesota,MS,Mississippi,MO,Missouri,MT,Montana,NE,Nebraska,NV,Nevada,NH,New Hampshire,NJ,New Jersey," +
+  "NM,New Mexico,NY,New York,NC,North Carolina,ND,North Dakota,OH,Ohio,OK,Oklahoma,OR,Oregon,PA,Pennsylvania,PR,Puerto Rico," +
+  "RI,Rhode Island,SC,South Carolina,SD,South Dakota,TN,Tennessee,TX,Texas,UT,Utah,VT,Vermont,VA,Virginia,WA,Washington," +
+  "WV,West Virginia,WI,Wisconsin,WY,Wyoming").split(",");
+// Cities people write with no country. Only used to stay silent, never to pick a currency.
+const CITY_ABROAD = { GB:"london,edinburgh,glasgow,manchester,liverpool,leeds,bristol,oxford,cambridge,brighton,belfast,cardiff,bath,york",
+  IE:"dublin,cork,galway", CA:"toronto,vancouver,montreal,calgary,ottawa,edmonton,winnipeg,victoria,halifax,quebec",
+  AU:"sydney,melbourne,brisbane,perth,adelaide", NZ:"auckland,wellington,queenstown,christchurch", SG:"singapore", HK:"hong kong",
+  IN:"mumbai,delhi,new delhi,bangalore,bengaluru,goa,chennai,jaipur", ZA:"cape town,johannesburg", DE:"berlin,munich,hamburg,frankfurt,cologne",
+  CO:"bogota,medellin,cartagena", IL:"tel aviv,jerusalem,haifa", AR:"buenos aires,mendoza", JM:"kingston,montego bay,negril", BS:"nassau" };
+function cityAbroad(name){
+  const n = foldText(String(name || "")).trim();
+  return Object.keys(CITY_ABROAD).find(cc => CITY_ABROAD[cc].split(",").includes(n)) || "";
+}
+let _countryNames = null;       // every country's English name, asked of the browser once
+function namesCountry(part){
+  const n = foldText(String(part || "")).trim();
+  if (!n) return false;
+  if (COUNTRY_CODES[n]) return true;
+  if (!_countryNames){
+    _countryNames = {};
+    try {
+      const dn = new Intl.DisplayNames(["en"], { type:"region" }), A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+      for (const a of A) for (const b of A){ const t = dn.of(a + b); if (t && t !== a + b) _countryNames[foldText(t).trim()] = 1; }
+    } catch(e){}
+  }
+  return !!_countryNames[n];
+}
+function moneyFromAddress(address, home){
+  const parts = String(address || "").split(",").map(x => x.trim()).filter(Boolean);
+  if (parts.length > 1 && /^(usa|u\.s\.a\.|united states)$/i.test(parts[parts.length - 1])) parts.pop();
+  const mine = home ? fxHomeDefault() : "";
+  if (!parts.length) return mine;
+  const last = parts[parts.length - 1], st = last.replace(/\s*\b\d{5}(-\d{4})?$/, "").trim(), zip = st !== last;
+  const i = US_STATES.findIndex((x, k) => k % 2 ? x.toLowerCase() === st.toLowerCase() : x === st);
+  if (i >= 0 && parts.length > 1){
+    if (zip) return "USD";
+    // No ZIP: "Berlin, DE" and "Tbilisi, Georgia" are not Delaware and the state, and "Toronto, ON, CA" is not California.
+    const code = US_STATES[i - i % 2], prev = parts[parts.length - 2];
+    return mine === "USD" && st !== "Georgia" && cityAbroad(prev) !== code && !(code === "CA" && /^[A-Z]{2}$/.test(prev)) ? "USD" : "";
+  }
+  const street = /^\d+[a-z]?\s+\S/i.test(parts[0]) && /\b(st|street|ave|avenue|blvd|boulevard|rd|road|dr|drive|ln|lane|pkwy|parkway|hwy|highway|pl|place|plaza|sq|square|ct|court|way|broadway)\b/i.test(parts[0]);
+  const post = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b|\b[A-Z]\d[A-Z]\s?\d[A-Z]\d\b/i.test(address);      // a British or a Canadian postcode
+  const far = x => { const cc = cityAbroad(x); return !!cc && (FX_EURO.includes(cc) ? "EUR" : FX_BY_COUNTRY[cc]) !== mine; };
+  return street && !post && !namesCountry(last) && !parts.some(far) ? mine : "";
 }
 function shortPriceDate(iso){
   const d = new Date(String(iso || "").slice(0, 10) + "T12:00:00");
@@ -19698,6 +19754,7 @@ function App({openShare}){
           restaurants={restaurants} menus={menus} visits={visits} seed={overlay.seed}
           onStarted={(code, shareUrl)=> setOverlay({ type:"voteHost", code:code, shareUrl:shareUrl })}
           onOpenVote={(code)=> setOverlay({ type:"voteHost", code:code })}
+          onUpgrade={noBuy() ? null : ()=>{ setOverlay(null); setTab("settings"); }}
           onClose={()=> setOverlay(null)} />
       )}
       {overlay && overlay.type === "voteHost" && (
@@ -42181,14 +42238,14 @@ async function voteMine(cfg){
   const d = await res.json().catch(()=> ({}));
   return Array.isArray(d.votes) ? d.votes : [];     // [{code, title, status, closes_at, created_at, places, voted, winner, tied}]
 }
-// One line under each of Your votes: "Voting open · 2 voted · closes in 12m"; "Winner: Pho Demo · 3 voted";
+// One line under each of Your votes: "Voting open · 2 answered · closes in 12m"; "Winner: Pho Demo · 3 voted";
 // "Tie: A, B · 4 voted"; "Closed · nobody voted".
 function voteMineLine(v){
   const n = Math.max(0, (v.voted || 0) - (v.not_voting || 0)), voted = n + " voted";   // not_voting: closed votes only
-  if (v.status === "open"){
+  if (v.status === "open"){     // "answered": one of them may have said "I'm not voting", and that is theirs until it closes
     const ms = new Date(v.closes_at).getTime() - Date.now();
     const m = isNaN(ms) ? 0 : Math.max(1, Math.round(ms / 60000));
-    return ["Voting open", voted, m ? "closes in " + (m < 60 ? m + "m" : Math.round(m / 60) + "h") : ""].filter(Boolean).join(" \u00b7 ");
+    return ["Voting open", n + " answered", m ? "closes in " + (m < 60 ? m + "m" : Math.round(m / 60) + "h") : ""].filter(Boolean).join(" \u00b7 ");
   }
   if (v.winner) return "Winner: " + v.winner + " \u00b7 " + voted;
   if (v.tied && v.tied.length) return "Tie: " + v.tied.join(", ") + " \u00b7 " + voted;
@@ -42311,10 +42368,10 @@ function GuestIdentityPrompt({cfg, unknown, onDone, voteCode}){
       <div className="lbl" style={{marginBottom:6}}>Who voted?</div>
       <div className="small" style={{marginBottom:10}}>
         {cur.was
-          ? <span>Someone voted as <strong>{cur.seen_as || "no name"}</strong> from a
-              phone you had saved as <strong>{cur.was}</strong>. If it is a shared
+          ? <span>Someone voted as <strong>{plainName(cur.seen_as) || "no name"}</strong> from a
+              phone you had saved as <strong>{plainName(cur.was)}</strong>. If it is a shared
               phone, say who this one is.</span>
-          : <span>Someone voted as <strong>{cur.seen_as || "no name"}</strong> and you
+          : <span>Someone voted as <strong>{plainName(cur.seen_as) || "no name"}</strong> and you
               have not said who that is yet. Naming them lets MenuCaptain remember
               what they order.</span>}
       </div>
@@ -43694,8 +43751,8 @@ function useLiveGroupOrders(){
 }
 function liveGoIsVote(o){ return !!(o && o.kind === "vote"); }
 function liveGoName(o){ return o.title || o.restaurant_name || (liveGoIsVote(o) ? "Where shall we eat?" : "Group order"); }
-// "3 ordered" for an order, "3 voted" for a vote.
-function liveGoCount(o){ return (o.ordered_count || 0) + (liveGoIsVote(o) ? " voted" : " ordered"); }
+// "3 ordered" for an order, "3 answered" for a vote (an answer can be "I'm not voting").
+function liveGoCount(o){ return (o.ordered_count || 0) + (liveGoIsVote(o) ? " answered" : " ordered"); }
 // "Ends in 22h", "Ends in 3d"; in the last hour "Ending soon · 45m" (Media's words by time).
 function liveGoWhen(o){
   const ms = new Date(o.expires_at).getTime() - Date.now();
@@ -43734,7 +43791,7 @@ function liveGoTime(o){ return o.placed ? "Placed" : liveGoWhen(o).text; }
 function liveGoWords(o){
   const n = o.ordered_count || 0;
   // A vote (host only): who has voted is fair to show; what they chose stays hidden until it closes.
-  if (liveGoIsVote(o)) return { line: n ? (n === 1 ? "1 person has voted" : n + " people have voted") : "No votes yet", btn:"Open the vote", solid:false };
+  if (liveGoIsVote(o)) return { line: n ? (n === 1 ? "1 person has answered" : n + " people have answered") : "No votes yet", btn:"Open the vote", solid:false };
   // In, alone: your own order is the one in, so never "No orders yet" (Media's check).
   const count = o.role === "in" && n <= 1 ? "Just you so far" : n > 0 ? n + " ordered" : "No orders yet";
   const place = o.title && o.restaurant_name ? o.restaurant_name : "";
@@ -44890,7 +44947,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                 <div style={{marginTop: roster.length ? 10 : 0}}>
                   <div className="row" style={{gap:8}}>
                     <ClearInput id="go-roster-add"
-                      placeholder="Add who you're expecting (optional)"
+                      placeholder="Add a name (optional)"
                       value={rosterInput}
                       onChange={e=> setRosterInput(e.target.value)}
                       onFocus={()=> setRosterFocus(true)}
@@ -45302,14 +45359,14 @@ function VoteRoll({cfg, code, rows, one, onChanged}){
         <div className="small" style={{marginBottom:6}}>Some of these may be the same person. If one is a repeat, remove it before voting closes.</div>
       ) : null}
       {rows.map(r => {
-        const nm = r.name || "No name";
+        const nm = plainName(r.name) || "No name";
         return (
           <div key={r.ref} className="vote-roll-row">
             <div style={{flex:1, minWidth:0}}>
               <div style={{fontWeight:600}}>{nm}{r.is_you ? <span className="tiny faint">{" (you)"}</span> : null}</div>
-              {r.known_as ? <div className="tiny faint">{"You saved this phone as " + r.known_as}</div> : null}
+              {r.known_as ? <div className="tiny faint">{"You saved this phone as " + plainName(r.known_as)}</div> : null}
               {(r.may_match || []).length
-                ? <div className="tiny vote-same">{"May be the same person as " + r.may_match.map(x => x || "No name").join(", ")}</div> : null}
+                ? <div className="tiny vote-same">{"May be the same person as " + r.may_match.map(x => plainName(x) || "No name").join(", ")}</div> : null}
               {ask === r.ref ? (
                 <div style={{marginTop:8}}>
                   <div className="small" style={{marginBottom:8}}>{"Remove " + nm + "'s vote? They can vote again if you remove the wrong one."}</div>
@@ -45352,7 +45409,7 @@ function voteSameWords(chosen, words){
   return out;   // index -> index of the earlier place it matches
 }
 
-function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onStarted, onOpenVote}){
+function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onStarted, onOpenVote, onUpgrade}){
   const MAX = 5;
   // 1.628.0 (#86): your votes from the last two weeks, so a running vote (and a recent result) can be reopened
   // without the link. Account-backed, so it follows you to any phone. Hidden when empty or on an older server.
@@ -45366,6 +45423,8 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
   const [midBusy,setMidBusy] = useState(false);
   const [mid,setMid]       = useState(null);       // midpoint response
   const [midErr,setMidErr] = useState("");
+  const [gCap,setGCap]     = useState(false);      // that search was refused at the plan's limit (each keeps its own)
+  const [midCap,setMidCap] = useState(false);
   const [midOpen,setMidOpen] = useState(false);
   const [q,setQ]           = useState("");
   const [mins,setMins]     = useState(30);
@@ -45392,7 +45451,7 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
   const [gErr,setGErr]     = useState("");
   async function searchGoogle(){
     const term = q.trim(); if (!term || gBusy) return;
-    setGBusy(true); setGErr("");
+    setGBusy(true); setGErr(""); setGCap(false);
     try {
       const body = { query: term, max_results: 8 };
       let loc = null; try { loc = await nativePosition(); } catch(_e){}
@@ -45402,13 +45461,16 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
       setGRes(list); setGFor(term);
       if (!list.length) setGErr("Nothing on Google matches that. Add the city or street and try again.");
     } catch(e){
-      setGRes([]); setGFor(term);
+      setGRes([]); setGFor(term); setGCap(!!(e && e.status === 402));
       setGErr(e && e.status === 402 ? limit402Message(e.detail, "places")
         : ((e && (e.detail || e.message)) || "Couldn't reach Google. Try again."));
     }
     setGBusy(false);
   }
   const gShown = gFor && gFor === q.trim();
+  // Only for a Free account: a Pro member at the monthly limit has nothing to buy.
+  const seePro = cap => cap && onUpgrade && !noBuy() && _usageTier !== "pro"
+    ? <button type="button" className="btn primary sm" style={{marginTop:8, width:"100%"}} onClick={onUpgrade}>See Pro</button> : null;
 
   // Favourites first, then the rest by name - the same ordering the spinner
   // and the places list use, so the shortlist feels like the same app.
@@ -45439,13 +45501,18 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
 
   async function findMiddle(){
     const list = (zips || "").split(/[^0-9]+/).filter(z => z.length === 5);
+    setMidCap(false);
     if (list.length < 2){ setMidErr("Give at least two zip codes: one per person or per household."); return; }
     setMidBusy(true); setMidErr(""); setMid(null);
     try {
       const d = await placesMidpoint(cfg, list, {});
       setMid(d);
       if (!(d.places || []).length) setMidErr("Nothing came back between those. Try a wider spread of zips.");
-    } catch(e){ setMidErr(e.message || "Could not find a middle ground."); }
+    } catch(e){
+      // #113: at the cap, the same words and the same See Pro as Near me and Spin, not the server's "near me" line.
+      setMidErr(e && e.status === 402 ? limit402Message(e.detail, "places") : ((e && e.message) || "Could not find a middle ground."));
+      setMidCap(!!(e && e.status === 402));
+    }
     setMidBusy(false);
   }
 
@@ -45623,7 +45690,7 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
                 {gBusy ? <span className="spin" /> : null}
               </div>
             ) : null}
-            {gShown && gErr ? <div className="tiny faint" style={{padding:"10px 14px"}}>{gErr}</div> : null}
+            {gShown && gErr ? <div className="tiny faint" style={{padding:"10px 14px"}}>{gErr}{seePro(gCap)}</div> : null}
             {gShown && gRes.length ? (
               <div className="tiny faint" style={{padding:"10px 12px 2px"}}>From Google</div>
             ) : null}
@@ -45675,7 +45742,7 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
                 <button className="btn" style={{width:"100%"}} disabled={midBusy} onClick={findMiddle}>
                   {midBusy ? <span className="spin" /> : "Find somewhere fair"}
                 </button>
-                {midErr ? <div className="small" style={{color:"var(--danger)", marginTop:8}}>{midErr}</div> : null}
+                {midErr ? <div className={"small" + (midCap ? " muted" : "")} style={{color: midCap ? undefined : "var(--danger)", marginTop:8}}>{midErr}{seePro(midCap)}</div> : null}
 
                 {mid && (mid.unknown_zips || []).length ? (
                   <div className="tiny faint" style={{marginTop:8}}>
@@ -45837,6 +45904,9 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
   const one = !!(data && data.one_vote);
   const [busy,setBusy]   = useState(false);
   const [sent,setSent]   = useState(false);
+  // 1.676.0: the pick the server holds. After a change, "Vote saved" still showed under a pick that nobody had sent.
+  const [savedPick,setSavedPick] = useState(null);
+  const pickKey = a => (a || []).slice().sort().join("|");
   const [closing,setClosing] = useState(false);
   const [tick,setTick]   = useState(0);
   const [idDone,setIdDone] = useState(false);   // guest-identity prompt answered or skipped
@@ -45885,6 +45955,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
       // (before 1.626.1 that never matched, so a member's ticks vanished on reload). Older servers: `ballots`.
       const mine = d.mine || (d.ballots || []).find(b => b.guest_token === token);
       if (mine && !editingRef.current){ setApproved(mine.approved || []); setSit(!!d.one_vote && !(mine.approved || []).length); setSent(true); }
+      if (mine) setSavedPick(pickKey(mine.approved));
       // No ballot in the reply means "removed" only when the server could read the ballots, and read them for the same
       // voter as before: a refresh that went out without the sign-in finds nothing too, and the vote still counts.
       const who = d.signed_in ? "member" : "guest";
@@ -45936,7 +46007,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
     setApproved(a => a.indexOf(id) !== -1 ? a.filter(x => x !== id) : a.concat([id]));
   }
   async function send(){
-    const nm = (name || "").trim();
+    const nm = nameText(name).slice(0, 60).trim();      // no tags and one line, as names are shown (#107)
     if (!nm){ setErr("Add your name so the host knows who voted."); return; }
     if (one && !approved.length && !sit){ setErr("Pick one place, or I'm not voting."); return; }
     if (!one && !approved.length){ setErr("Pick at least one place that works for you."); return; }   // #90 item 6
@@ -45945,7 +46016,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
       try { localStorage.setItem(cfg ? "dininglog_vote_name_" + (cfg.userId || "") : "dininglog_guest_name", nm); } catch(e){}
       await voteBallot(cfg, code, nm, token, approved, baseRef.current, one && sit);
       editingRef.current = false;          // sent: the server's copy is the truth again
-      setSent(true);
+      setSent(true); setSavedPick(pickKey(approved));
       await load();
     } catch(e){
       // #89: changed on another screen. Show what is saved now (load first: it clears the error line), then say why.
@@ -46119,7 +46190,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
             : (data.voted + (one ? (data.voted === 1 ? " person has answered" : " people have answered")
                                  : (data.voted === 1 ? " person has voted" : " people have voted")) +
                ((data.voters || []).length
-                 ? ": " + (data.voters || []).map(v => v.guest_name).filter(Boolean).join(", ")
+                 ? ": " + (data.voters || []).map(v => plainName(v.guest_name)).filter(Boolean).join(", ")
                  : "") + ".")}
           {!isShut ? " Nobody sees the tally until it closes." : ""}
         </div>
@@ -46150,7 +46221,10 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
             {sent ? (
               <div className="tiny faint" style={{marginTop:8, textAlign:"center"}}>
                 {/* Media: "Vote saved" under a red "Tick at least one place" read as two answers. */}
-                {err ? "Your last vote still counts." : ((sit ? "Saved. " : "Vote saved. ") + "Change it any time before it closes.")}
+                {err ? "Your last vote still counts."
+                  : savedPick !== null && savedPick !== pickKey(approved)
+                    ? "Your change isn\u2019t sent yet. Tap Update my " + (sit ? "answer" : "vote") + " to send it."
+                  : ((sit ? "Saved. " : "Vote saved. ") + "Change it any time before it closes.")}
               </div>
             ) : null}
           </div>
@@ -47085,7 +47159,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
     setSent(false);
   }
   async function submit(){
-    const nm = name.trim();
+    const nm = nameText(name);      // no tags, one line (#107)
     // 1.640.0 (a group order guest, via Chris, 2026-12-06): with nothing picked the button used to be disabled, so a
     // tap did nothing and people thought their order was in. RULE: the button always answers; these lines say
     // exactly what is missing ("You haven't picked anything yet"), not just that it wasn't added.
@@ -47196,7 +47270,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
     ? menu.sections.reduce((n, sec)=> n + matchItems(sec).length, 0) : 0;
 
   async function doPass(){
-    const nm = name.trim();
+    const nm = nameText(name);
     if (!nm){ setErr("Add your name first so the host knows who's passing."); return; }
     setErr(""); setPassing(true);
     try {
@@ -50567,12 +50641,14 @@ function SentBeforeNote({ sentBefore, what }){
     </div>
   );
 }
-/* A person's name as we show it (1.674.0, Round 7, 3). A tester called themself "<b>Two</b>" plus one long word: it was only
+/* A person's name as we show it (1.674.0, Round 7, 3; 1.676.0, #107 again: YOUR name for a friend, and a name typed on a vote
+   link, went round it). A tester called themself "<b>Two</b>" plus one long word: it was only
    ever shown as text, never run as a page, but the tags showed and the word ran off the row. RULE: no tags, one line, 40
    characters at most. A name that was only tags is no name, so the @handle shows instead. */
+function nameText(n){ return String(n || "").replace(/<\/?[a-z!][^<>]*>/gi, "").replace(/\s+/g, " ").trim(); }   // what we SEND and save
 function plainName(n){
-  const t = String(n || "").replace(/<\/?[a-z!][^<>]*>/gi, "").replace(/\s+/g, " ").trim();
-  return t.length > 40 ? t.slice(0, 39).trim() + "\u2026" : t;
+  const t = nameText(n), a = Array.from(t);        // Array.from: a cut never lands inside an emoji
+  return a.length > 40 ? a.slice(0, 39).join("").trim() + "\u2026" : t;
 }
 function connLabel(c){
   // Your own name for them wins over their profile name - this is your address
@@ -50618,12 +50694,12 @@ function hydrateConnNames(fromMeta){
 function registerConnNamesPersist(fn){ _persistConnNames = fn; }
 function getConnName(userId){
   const k = (userId || "").trim();
-  return k ? (loadConnNames()[k] || "") : "";
+  return k ? plainName(loadConnNames()[k]) : "";      // cleaned here too: names saved before 1.676.0 keep what was typed
 }
 function saveConnName(userId, name){
   const k = (userId || "").trim();
   if (!k) return;
-  const nm = (name || "").trim().slice(0, 60);
+  const nm = Array.from(nameText(name)).slice(0, 40).join("").trim();
   const m = Object.assign({}, loadConnNames());
   if (nm) m[k] = nm; else delete m[k];
   _connNameCache = m;
@@ -50780,7 +50856,7 @@ function SharedWith({ svId }){
 
 function personDisplay(p){
   if (!p) return "";
-  return getConnName(p.user_id) || (p.name || "") || (p.username ? "@" + p.username : "");
+  return getConnName(p.user_id) || nameText(p.name) || (p.username ? "@" + p.username : "");
 }
 
 // Swipe-to-delete wrapper (touch + mouse via pointer events). Swipe a row LEFT;
@@ -50866,9 +50942,9 @@ function ConnRow({c, primaryBtn, onPrimary, secondaryBtn, onSecondary, busy, sub
   const [nDraft, setNDraft] = useState("");
   function openNick(){ setNDraft(nick || ""); setNEdit(true); }
   function saveNick(){
-    const v = (nDraft || "").trim();
     const oldLabel = connLabel(c).primary;          // what they were called before
-    saveConnName(uid, v);
+    saveConnName(uid, nDraft);
+    const v = getConnName(uid);                     // as saved: no tags, 40 characters at most
     const newLabel = connLabel(c).primary;          // what they are called now
     // Venmo handles are keyed by the DISPLAYED name, so a rename would orphan
     // one. Carry it across instead of silently losing it.
@@ -51655,7 +51731,7 @@ function sharedVisitOthers(id){
   const sv = sharedVisit(id);
   if (!sv) return [];
   return (sv.members || []).filter(m => m && !m.is_me)
-    .map(m => getConnName(m.user_id) || m.name || (m.username ? "@" + m.username : ""))
+    .map(m => getConnName(m.user_id) || plainName(m.name) || (m.username ? "@" + m.username : ""))
     .filter(Boolean);
 }
 
@@ -51838,7 +51914,7 @@ function replyDoorsForPlace(doors, restaurant){
   return (doors || []).filter(d => d && d.uid && d.key && d.place === nm && (!d.city || !city || d.city === city));
 }
 function replyDoorName(d){
-  return getConnName(d && d.uid) || (d && d.name) || "A friend";
+  return getConnName(d && d.uid) || plainName(d && d.name) || "A friend";
 }
 function replyWhen(iso){
   const t = Date.parse(iso || "");
@@ -53208,7 +53284,7 @@ function SentList({cfg, collectionIds}){
 // for the same account. The server now sends the full name for shares, as it already did for replies and Sent.
 // Greetings about YOU ("Hi, Chris") keep the first word, as before.
 function shareFromName(s, fallback){
-  return getConnName(s && s.from_user_id) || String((s && s.from) || "").trim() || fallback || "A friend";
+  return getConnName(s && s.from_user_id) || plainName(s && s.from) || fallback || "A friend";
 }
 // "Shared with you" inbox overlay: received places/lists; tap to view (reuses
 // the public viewers, which include "Save to my places"), or dismiss.
