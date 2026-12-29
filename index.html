@@ -9920,70 +9920,57 @@ function priceRangeOfBook(book){
   return { lo: Math.round(at(0.25)), hi: Math.round(at(0.75)), n: vals.length };
 }
 // `home`: your own menu, not in another language (1.674.0, Round 7, 8), so a menu that prints "14" with no sign can be taken
-// to be in your phone's money. moneyFromAddress says when.
+// to be in dollars. dollarsByAddress says when.
 function priceRangeText(book, address, home){
   const r = priceRangeOfBook(book);
   if (!r) return "";
   let code = menuCurrency({ sections: (book || []).map(row => ({ items: ((row && row[1]) || []).map(pr => ({ price: pr })) })) }, address);
   // A US street address ("Miami Beach, FL 33139") names no country, and a bare
   // "$" could be several currencies, so menuCurrency says nothing for either.
-  if (!code) code = moneyFromAddress(address, false);
+  if (!code && dollarsByAddress(address, false)) code = "USD";
   const sign = !code && (book || []).some(row => ((row && row[1]) || []).some(pr => /\$/.test(pr))) ? "$" : "";
-  if (!code && !sign && home) code = moneyFromAddress(address, true);
+  // No address at all: your phone's money, whatever it is. With one, only dollars can be told from it.
+  if (!code && !sign && home) code = !String(address || "").trim() ? fxHomeDefault() : dollarsByAddress(address, true) ? "USD" : "";
   const f = v => code ? fxMoney(v, code, 0) : sign + v;
   return r.lo === r.hi ? "Most dishes about " + f(r.lo) : "Most dishes " + f(r.lo) + " to " + f(r.hi);
 }
-/* The money of a menu that prints no sign, from the address (1.676.0, #112 again). 1.674.0 gave the phone's money only when
-   there was no address at all, so "2934 Main St, Dallas, Deep Ellum", read off a menu photo, still said "7 to 10".
-   RULE: a US state with a ZIP is dollars for everyone. On your own menus, a state with no ZIP, or a plain street and town
-   with nothing foreign in it, is your phone's money. Any sign of another country says nothing: a wrong sign is worse. */
+/* Is a menu that prints no money sign priced in dollars? Asked of the address (1.676.0, #112 again). 1.674.0 said yes only
+   with no address at all, so "2934 Main St, Dallas, Deep Ellum", read off a menu photo, still said "7 to 10".
+   RULE: a wrong sign is worse than none, so something must SAY United States. A state with a ZIP that belongs to it says so
+   for everyone. On your own menus, on a phone set to dollars, so does a state no other country could mean, or a big city.
+   Road not taken: the phone's money for any street and town, less a list of cities abroad. Such a list never ends (Media:
+   "12 Sukhumvit Rd, Bangkok" came out in dollars). */
 const US_STATES = ("AL,Alabama,AK,Alaska,AZ,Arizona,AR,Arkansas,CA,California,CO,Colorado,CT,Connecticut,DE,Delaware,DC,District of Columbia," +
   "FL,Florida,GA,Georgia,HI,Hawaii,ID,Idaho,IL,Illinois,IN,Indiana,IA,Iowa,KS,Kansas,KY,Kentucky,LA,Louisiana,ME,Maine,MD,Maryland," +
   "MA,Massachusetts,MI,Michigan,MN,Minnesota,MS,Mississippi,MO,Missouri,MT,Montana,NE,Nebraska,NV,Nevada,NH,New Hampshire,NJ,New Jersey," +
   "NM,New Mexico,NY,New York,NC,North Carolina,ND,North Dakota,OH,Ohio,OK,Oklahoma,OR,Oregon,PA,Pennsylvania,PR,Puerto Rico," +
   "RI,Rhode Island,SC,South Carolina,SD,South Dakota,TN,Tennessee,TX,Texas,UT,Utah,VT,Vermont,VA,Virginia,WA,Washington," +
   "WV,West Virginia,WI,Wisconsin,WY,Wyoming").split(",");
-// Cities people write with no country. Only used to stay silent, never to pick a currency.
-const CITY_ABROAD = { GB:"london,edinburgh,glasgow,manchester,liverpool,leeds,bristol,oxford,cambridge,brighton,belfast,cardiff,bath,york",
-  IE:"dublin,cork,galway", CA:"toronto,vancouver,montreal,calgary,ottawa,edmonton,winnipeg,victoria,halifax,quebec",
-  AU:"sydney,melbourne,brisbane,perth,adelaide", NZ:"auckland,wellington,queenstown,christchurch", SG:"singapore", HK:"hong kong",
-  IN:"mumbai,delhi,new delhi,bangalore,bengaluru,goa,chennai,jaipur", ZA:"cape town,johannesburg", DE:"berlin,munich,hamburg,frankfurt,cologne",
-  CO:"bogota,medellin,cartagena", IL:"tel aviv,jerusalem,haifa", AR:"buenos aires,mendoza", JM:"kingston,montego bay,negril", BS:"nassau" };
-function cityAbroad(name){
-  const n = foldText(String(name || "")).trim();
-  return Object.keys(CITY_ABROAD).find(cc => CITY_ABROAD[cc].split(",").includes(n)) || "";
-}
-let _countryNames = null;       // every country's English name, asked of the browser once
-function namesCountry(part){
-  const n = foldText(String(part || "")).trim();
-  if (!n) return false;
-  if (COUNTRY_CODES[n]) return true;
-  if (!_countryNames){
-    _countryNames = {};
-    try {
-      const dn = new Intl.DisplayNames(["en"], { type:"region" }), A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-      for (const a of A) for (const b of A){ const t = dn.of(a + b); if (t && t !== a + b) _countryNames[foldText(t).trim()] = 1; }
-    } catch(e){}
-  }
-  return !!_countryNames[n];
-}
-function moneyFromAddress(address, home){
+// The states whose ZIPs start with 0, 1, 2 ... 9. "Catania, CT 95124" is Sicily: Connecticut's start with 0.
+const US_ZIP = ["CT MA ME NH NJ RI VT PR", "DE NY PA", "DC MD NC SC VA WV", "AL FL GA MS TN", "IN KY MI OH", "IA MN MT ND SD WI",
+  "IL KS MO NE", "AR LA OK TX", "AZ CO ID NM NV UT WY TX", "AK CA HI OR WA"];
+// State letters that mean nothing else after a town. The others are also a country, an Italian province or an Australian state.
+const US_ONLY = "TX FL NY NJ NV NM OH OK KS IA WI WV WY VT HI ND DC".split(" ");
+// Big cities with no well-known namesake abroad. Left out on purpose: Birmingham, San Jose, Portland, Richmond, Columbus.
+const US_CITIES = ("new york,new york city,manhattan,brooklyn,los angeles,chicago,houston,phoenix,philadelphia,san antonio,san diego,dallas," +
+  "fort worth,austin,san francisco,oakland,seattle,denver,nashville,oklahoma city,las vegas,detroit,memphis,louisville,baltimore," +
+  "milwaukee,albuquerque,tucson,sacramento,kansas city,atlanta,omaha,colorado springs,raleigh,miami,miami beach,minneapolis,tulsa,tampa," +
+  "new orleans,cleveland,honolulu,cincinnati,pittsburgh,st. louis,saint louis,orlando,buffalo,salt lake city,scottsdale,boston").split(",");
+// Italy writes "Trento, TN 38122", and Memphis has the same ZIP: the kind of street settles it.
+const ROMANCE_STREET = /^(via|viale|piazza|piazzale|corso|largo|vicolo|strada|localit|rue|avenue de|boulevard|place|quai|calle|carrer|passeig|plaza|pla[c\u00e7]a|rua|avenida)\b/i;
+function dollarsByAddress(address, home){
   const parts = String(address || "").split(",").map(x => x.trim()).filter(Boolean);
   if (parts.length > 1 && /^(usa|u\.s\.a\.|united states)$/i.test(parts[parts.length - 1])) parts.pop();
-  const mine = home ? fxHomeDefault() : "";
-  if (!parts.length) return mine;
-  const last = parts[parts.length - 1], st = last.replace(/\s*\b\d{5}(-\d{4})?$/, "").trim(), zip = st !== last;
-  const i = US_STATES.findIndex((x, k) => k % 2 ? x.toLowerCase() === st.toLowerCase() : x === st);
-  if (i >= 0 && parts.length > 1){
-    if (zip) return "USD";
-    // No ZIP: "Berlin, DE" and "Tbilisi, Georgia" are not Delaware and the state, and "Toronto, ON, CA" is not California.
-    const code = US_STATES[i - i % 2], prev = parts[parts.length - 2];
-    return mine === "USD" && st !== "Georgia" && cityAbroad(prev) !== code && !(code === "CA" && /^[A-Z]{2}$/.test(prev)) ? "USD" : "";
-  }
-  const street = /^\d+[a-z]?\s+\S/i.test(parts[0]) && /\b(st|street|ave|avenue|blvd|boulevard|rd|road|dr|drive|ln|lane|pkwy|parkway|hwy|highway|pl|place|plaza|sq|square|ct|court|way|broadway)\b/i.test(parts[0]);
-  const post = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b|\b[A-Z]\d[A-Z]\s?\d[A-Z]\d\b/i.test(address);      // a British or a Canadian postcode
-  const far = x => { const cc = cityAbroad(x); return !!cc && (FX_EURO.includes(cc) ? "EUR" : FX_BY_COUNTRY[cc]) !== mine; };
-  return street && !post && !namesCountry(last) && !parts.some(far) ? mine : "";
+  const mine = !!home && fxHomeDefault() === "USD";
+  if (!parts.length) return false;
+  const last = parts[parts.length - 1], z = (last.match(/\s(\d{5})(-\d{4})?$/) || [])[1] || "", st = last.replace(/\s+\d{5}(-\d{4})?$/, "").trim();
+  const i = parts.length > 1 ? US_STATES.findIndex((x, k) => k % 2 ? x.toLowerCase() === st.toLowerCase() : x === st) : -1;
+  const code = i < 0 ? "" : US_STATES[i - i % 2], abroad = ROMANCE_STREET.test(parts[0]);
+  if (code && z) return US_ZIP[+z[0]].split(" ").includes(code) && !(code === "VA" && z.startsWith("21")) && !(code === "TN" && abroad);
+  if (!mine || abroad) return false;
+  if (code && (i % 2 ? code !== "GA" : US_ONLY.includes(code))) return true;      // a state in full, but Georgia is a country too
+  // Where the town can stand: before the state ("Denver, CO"), else after the street, so a building called Phoenix is not one.
+  return (code ? parts.slice(0, -1) : parts.length > 1 ? parts.slice(1) : parts).some(x => US_CITIES.includes(foldText(x).trim()));
 }
 function shortPriceDate(iso){
   const d = new Date(String(iso || "").slice(0, 10) + "T12:00:00");
@@ -25631,7 +25618,7 @@ function offMenuRows(restaurant, visits, menusHere){
     const vd = String(sv.visit_date || "").slice(0, 10);
     (sv.members || []).forEach(m => {
       if (!m || m.is_me) return;
-      const who = firstNameOf(getConnName(m.user_id) || m.name) || (m.username ? "@" + m.username : "");
+      const who = firstNameOf(getConnName(m.user_id) || plainName(m.name)) || (m.username ? "@" + m.username : "");
       (m.off_menu || []).forEach(x => {
         if (!x || !x.n) return;
         const k = offMenuKey(x.n);
@@ -45128,7 +45115,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                           return (
                             <div className="tiny" style={{marginTop:5}}>
                               <span className="faint">Is this </span>
-                              <strong>{twin.guest_name}</strong>
+                              <strong>{plainName(twin.guest_name)}</strong>
                               <span className="faint">, who already ordered? </span>
                               <a href="#" style={{color:"var(--accent)"}}
                                  onClick={(e)=>{ e.preventDefault(); mergeRosterName(r.name, twin); }}>
@@ -45158,7 +45145,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                         onClick={nl && g.guest_token ? ()=> openEdit(g) : undefined}>
                         <div style={{display:"flex",alignItems:"flex-start",gap:8}}>
                           <div style={{flex:1,minWidth:0}}>
-                            <div className="go-guest-name">{g.guest_name || "Guest"}</div>
+                            <div className="go-guest-name">{plainName(g.guest_name) || "Guest"}</div>
                             <div className="tiny muted">{picksLine(g.picks, orderMenu)}</div>
                           </div>
                           {nl ? (g.guest_token ? rowChev : null) : cardCtls(g)}
@@ -45188,7 +45175,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                     <div className="tiny faint go-sub" style={{padding:"10px 10px 2px"}}>Not ordering</div>
                     {passedExtras.map((g,i)=>(
                       <div key={"p"+i} className="go-guest">
-                        <div className="go-guest-name">{g.guest_name || "Guest"} <span className="go-wait">passed</span></div>
+                        <div className="go-guest-name">{plainName(g.guest_name) || "Guest"} <span className="go-wait">passed</span></div>
                       </div>
                     ))}
                   </>
@@ -45205,7 +45192,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                     onClick={nl && g.guest_token ? ()=> openEdit(g) : undefined}>
                     <div style={{display:"flex",alignItems:"flex-start",gap:8}}>
                       <div style={{flex:1,minWidth:0}}>
-                        <div className="go-guest-name">{g.guest_name || "Guest"}</div>
+                        <div className="go-guest-name">{plainName(g.guest_name) || "Guest"}</div>
                         <div className="tiny muted">{picksLine(g.picks, orderMenu)}</div>
                       </div>
                       {nl ? (g.guest_token ? rowChev : null) : cardCtls(g)}
@@ -45217,7 +45204,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                     <div className="tiny faint go-sub" style={{padding:"10px 10px 2px"}}>Not ordering</div>
                     {passedGuests.map((g,i)=>(
                       <div key={"p"+i} className="go-guest">
-                        <div className="go-guest-name">{g.guest_name || "Guest"} <span className="go-wait">passed</span></div>
+                        <div className="go-guest-name">{plainName(g.guest_name) || "Guest"} <span className="go-wait">passed</span></div>
                       </div>
                     ))}
                   </>
@@ -50646,7 +50633,11 @@ function SentBeforeNote({ sentBefore, what }){
    link, went round it). A tester called themself "<b>Two</b>" plus one long word: it was only
    ever shown as text, never run as a page, but the tags showed and the word ran off the row. RULE: no tags, one line, 40
    characters at most. A name that was only tags is no name, so the @handle shows instead. */
-function nameText(n){ return String(n || "").replace(/<\/?[a-z!][^<>]*>/gi, "").replace(/\s+/g, " ").trim(); }   // what we SEND and save
+function nameText(n){       // what we SEND and save
+  let t = String(n || ""), was;
+  do { was = t; t = t.replace(/<\/?[a-z!][^<>]*>/gi, ""); } while (t !== was);      // again: "<<b>b>Two" leaves a tag the first time
+  return t.replace(/\s+/g, " ").trim();
+}
 function plainName(n){
   const t = nameText(n), a = Array.from(t);        // Array.from: a cut never lands inside an emoji
   return a.length > 40 ? a.slice(0, 39).join("").trim() + "\u2026" : t;
