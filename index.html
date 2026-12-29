@@ -35299,8 +35299,10 @@ const BOTTLE_WAIT_MS = 8000;
 let bottleLoad = null;
 function loadBottle(){
   if (bottleLoad) return bottleLoad;
-  const one = n => new Promise((ok, no)=>{ const im = new Image(); im.onload = ()=> { if (im.decode) im.decode().then(()=> ok(im), ()=> ok(im)); else ok(im); }; im.onerror = no; im.src = "/bottle/" + n + ".webp"; });
-  bottleLoad = Promise.all(BOTTLE_PICS.map(one)).then(all => (loadBottle.kept = all, true), ()=> { bottleLoad = null; return false; });
+  // A picture lost on a weak signal gets two more tries, or one lost file would cost the whole bottle for that opening.
+  const one = (n, more) => new Promise((ok, no)=>{ const im = new Image(); im.onload = ()=> { if (im.decode) im.decode().then(()=> ok(im), ()=> ok(im)); else ok(im); };
+    im.onerror = ()=> more ? setTimeout(()=> one(n, more - 1).then(ok, no), 700) : no(); im.src = "/bottle/" + n + ".webp"; });
+  bottleLoad = Promise.all(BOTTLE_PICS.map(n => one(n, 2))).then(all => (loadBottle.kept = all, true), ()=> { bottleLoad = null; return false; });
   return bottleLoad;
 }
 // A name for the ring: one line, or two when it is long.
@@ -35425,7 +35427,13 @@ function BottleSpin({ list, buttons, onBack }){
   const less = useRef(false);
   useEffect(()=>{
     let live = true; const late = setTimeout(()=> live && setPics(p => p || "none"), BOTTLE_WAIT_MS);
-    loadBottle().then(ok => live && setPics(p => p || (ok ? "ok" : "none")));
+    // The loader's second try does not mend a picture on the page that failed at the same moment: a browser never asks again by itself.
+    const whole = i => i.complete && i.naturalWidth > 0;
+    loadBottle().then(async ok => {
+      const all = ok && root.current ? [...root.current.querySelectorAll("img")] : [];
+      await Promise.all(all.filter(i => !whole(i)).map(i => { i.src = i.getAttribute("src"); return i.decode ? i.decode().catch(()=> {}) : null; }));
+      if (live) setPics(p => p || (ok && all.every(whole) ? "ok" : "none"));
+    });
     return ()=> { live = false; clearTimeout(late); };
   }, []);
   useEffect(()=>{
@@ -35443,22 +35451,24 @@ function BottleSpin({ list, buttons, onBack }){
       <div className="mb-cap">{pics === "none" ? "The note says where to eat." : "Spin the bottle. The note says where to eat."}</div>
       <div className={"mb-stage" + (pics ? "" : " wait") + (pics === "none" ? " mb-plain" : "") + (mode === "open" ? " open" : "") + (mode === "idle" ? "" : " mb-busy")} ref={root}
         onClick={()=> ctl.current && ctl.current.skip()}>
-        <div className="mb-l mb-sea"><img src="/bottle/sea.webp" alt="" draggable={false} /></div>
-        <img className="mb-wheel" src="/bottle/wheel.webp" alt="" draggable={false} />
+        {/* decoding="sync" on every picture: Safari reads a picture only when it is first shown, so the roll was gone for a few frames
+            when the small note became the big one. */}
+        <div className="mb-l mb-sea"><img src="/bottle/sea.webp" alt="" draggable={false} decoding="sync" /></div>
+        <img className="mb-wheel" src="/bottle/wheel.webp" alt="" draggable={false} decoding="sync" />
         <svg className="mb-names" viewBox="0 0 360 360" aria-hidden="true" />
         <div className="mb-l mb-glow" />
         <div className="mb-turn"><div className="mb-float">
-          <img className="mb-shade" src="/bottle/shade.webp" alt="" draggable={false} /><img className="mb-inner" src="/bottle/note.webp" alt="" draggable={false} />
-          <img className="mb-cork" src="/bottle/cork.webp" alt="" draggable={false} /><img className="mb-glass" src="/bottle/glass.webp" alt="" draggable={false} />
+          <img className="mb-shade" src="/bottle/shade.webp" alt="" draggable={false} decoding="sync" /><img className="mb-inner" src="/bottle/note.webp" alt="" draggable={false} decoding="sync" />
+          <img className="mb-cork" src="/bottle/cork.webp" alt="" draggable={false} decoding="sync" /><img className="mb-glass" src="/bottle/glass.webp" alt="" draggable={false} decoding="sync" />
         </div></div>
         {Array.from({length:14}, (_, i)=> <i key={i} className="mb-l mb-bit" />)}
         <div className="mb-note" aria-hidden="true">
-          <div className="mb-l mb-paper" /><img className="mb-top" src="/bottle/rolltop.webp" alt="" draggable={false} />
-          <div className="mb-l mb-sheet"><img src="/bottle/sheet.webp" alt="" draggable={false} />
+          <div className="mb-l mb-paper" /><img className="mb-top" src="/bottle/rolltop.webp" alt="" draggable={false} decoding="sync" />
+          <div className="mb-l mb-sheet"><img src="/bottle/sheet.webp" alt="" draggable={false} decoding="sync" />
             {/* bottleStage writes the name and the line under it, once, when the bottle stops. */}
             <div className="mb-in"><small>Tonight it&rsquo;s</small><b /><small className="mb-more" /></div></div>
-          <img className="mb-end" src="/bottle/rollend.webp" alt="" draggable={false} /><img className="mb-roll" src="/bottle/roll.webp" alt="" draggable={false} />
-          <img className="mb-seal a" src="/bottle/seal.webp" alt="" draggable={false} /><img className="mb-seal b" src="/bottle/seal.webp" alt="" draggable={false} />
+          <img className="mb-end" src="/bottle/rollend.webp" alt="" draggable={false} decoding="sync" /><img className="mb-roll" src="/bottle/roll.webp" alt="" draggable={false} decoding="sync" />
+          <img className="mb-seal a" src="/bottle/seal.webp" alt="" draggable={false} decoding="sync" /><img className="mb-seal b" src="/bottle/seal.webp" alt="" draggable={false} decoding="sync" />
         </div>
       </div>
       {/* For a screen reader: the drawn note is hidden from it, because a part that only becomes visible is often not read out. */}
