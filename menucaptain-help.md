@@ -1870,6 +1870,10 @@ email when it arrives. Or email **support@menucaptain.com**.
   the first time you view them, so the very first view can be slow; it is
   quick after that. If one refuses to load, it may not have finished
   uploading. Try again on a good connection.
+- **MenuCaptain opens slowly.** The gold wheel turns while it opens. On a slow
+  connection it opens the copy saved on your phone after a few seconds, and the newest
+  version loads behind it. If that one is newer, the "Update available" banner shows. Tap
+  it when it suits you. The very first time, there is no saved copy yet, so it has to wait.
 - **Your data looks out of date on this device.** Open Settings and tap
   "Sync now." If something still looks wrong, sign out and back in. Your
   data lives in your account, so nothing is lost.

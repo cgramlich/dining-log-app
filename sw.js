@@ -7,14 +7,17 @@
    The one rule that matters most: never trap a tester on a stale build.
    - The app document (index.html) is NETWORK-FIRST: online users always get
      the freshest file, so the in-app version checker keeps working untouched;
-     the cached copy is only served when the network truly fails.
+     the saved copy is served when the network fails, answers with an error, or
+     has not delivered the WHOLE page after SLOW_MS (1.677.0). The new page keeps
+     loading behind it and is there at the next opening, and the version checker
+     still offers the update.
    - Cache names are tied to VERSION, and `activate` deletes every cache that
      does not match, so each deploy cleanly rolls the cache.
    - VERSION is bumped together with APP_VERSION in index.html, which changes
      this file's bytes and makes the browser install the new worker.
 
    Scope by request type:
-   - app document          -> network-first, fall back to cached shell
+   - app document          -> network-first for SLOW_MS, then the saved copy
    - version check (?vcheck=) -> NOT intercepted (always real network)
    - GET /api/collection/* -> network-first, fall back to cached data (PHASE 2:
                               makes saved lists/meta/splits + any collection
@@ -26,7 +29,7 @@
    - everything else (other API, list pages) -> default network
 */
 
-const VERSION = "1.676.0";                 // keep in lockstep with APP_VERSION
+const VERSION = "1.677.0";                 // keep in lockstep with APP_VERSION
 const SHELL_CACHE = "mc-shell-" + VERSION;
 const ASSET_CACHE = "mc-assets-" + VERSION;
 const DATA_CACHE  = "mc-data-v1";           // user collections; UN-versioned so it
@@ -79,7 +82,7 @@ self.addEventListener("install", (event) => {
     try {
       const shell = await caches.open(SHELL_CACHE);
       const r = await fetch(SHELL_URL, { cache: "no-store" });
-      if (r && r.ok) await shell.put(SHELL_URL, r.clone());
+      if (r && r.ok) await keepPage(shell, r);
     } catch (e) { /* offline at install time - fine, fill on first online load */ }
     await self.skipWaiting();
   })());
@@ -88,6 +91,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
+    await carryOver(keys);
     await Promise.all(
       keys.filter((k) => k !== SHELL_CACHE && k !== ASSET_CACHE &&
                          k !== DATA_CACHE && k !== TILE_CACHE)
@@ -96,6 +100,30 @@ self.addEventListener("activate", (event) => {
     await self.clients.claim();
   })());
 });
+
+// A new worker that could not fetch everything while installing takes the last release's copy over before that is
+// deleted (1.677.0). Without this a weak connection on release day left nothing saved. Only the page, the versioned
+// libraries and the fonts: our own pictures can change under the same name.
+async function carryOver(keys) {
+  try {
+    const shell = await caches.open(SHELL_CACHE), assets = await caches.open(ASSET_CACHE);
+    for (const k of keys) {
+      if (k === SHELL_CACHE || k === ASSET_CACHE) continue;
+      const old = await caches.open(k);
+      if (k.indexOf("mc-shell-") === 0 && !(await shell.match(SHELL_URL))) {
+        const page = await old.match(SHELL_URL);
+        if (page) await shell.put(SHELL_URL, page);
+      }
+      if (k.indexOf("mc-assets-") === 0) {
+        for (const req of await old.keys()) {
+          const u = new URL(req.url);
+          if (u.hostname !== "cdnjs.cloudflare.com" && u.pathname.indexOf("/fonts/") !== 0) continue;
+          if (!(await assets.match(req))) await assets.put(req, await old.match(req));
+        }
+      }
+    }
+  } catch (e) { /* the old copies are a bonus: never stop the new worker for them */ }
+}
 
 // Lets the app force a full cache wipe (e.g. on a manual "Check for updates").
 self.addEventListener("message", (event) => {
@@ -119,16 +147,66 @@ function isImmutableAsset(url) {
   return false;
 }
 
-async function shellNetworkFirst(req) {
+// The app's page. 1.677.0: on 2026-12-29 GitHub's servers answered at once and then took 25 to 70 seconds to send
+// the page, and the app was black all that time, on phones that had a good copy saved. So the clock runs until the
+// LAST byte, not the first, and half a page never counts.
+// Road not taken: saved copy first, network behind it. Faster, but then everybody runs one release behind.
+const SLOW_MS = 3000;
+const htmlPage = (body) => new Response(body, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+// The page ends in </html>. A cut-off download, or some other page in its place, is never saved over a good copy.
+const isWholePage = (body) => /<\/html>\s*$/i.test(new TextDecoder().decode(body.slice(-64)));
+// Everything before this line in index.html is the opening screen (the logo with the turning wheel). latin1: one
+// letter is one byte, so the length of the text is the place in the file.
+const REST_MARK = "<!-- mc: the rest of the page -->";
+function openingOf(body) {
+  const t = new TextDecoder("latin1").decode(body.slice(0, 65536)), i = t.indexOf(REST_MARK);
+  return i < 0 ? "" : t.slice(0, i);
+}
+
+async function appPage(event) {
   const cache = await caches.open(SHELL_CACHE);
-  try {
-    const fresh = await fetch(req);
-    if (fresh && fresh.ok) cache.put(SHELL_URL, fresh.clone());       // store under canonical key (no ?query pollution)
-    return fresh;
-  } catch (e) {
-    const cached = await cache.match(SHELL_URL);
-    return cached || Response.error();
+  const hit = await cache.match(SHELL_URL);
+  if (!hit) {                                                          // nothing to fall back on: let it stream in
+    try {
+      const fresh = await fetch(event.request);
+      if (fresh && fresh.ok) event.waitUntil(keepPage(cache, fresh.clone()));
+      return fresh;
+    } catch (e) { return Response.error(); }
   }
+  const live = fetch(event.request).then(async (r) => {
+    if (!r.ok) throw new Error("http " + r.status);
+    const body = await r.arrayBuffer();
+    if (!isWholePage(body)) throw new Error("not the whole page");
+    event.waitUntil(cache.put(SHELL_URL, htmlPage(body.slice(0))));    // under one key, so no ?query copies pile up
+    return body;
+  });
+  event.waitUntil(live.catch(() => {}));                               // a late page still replaces the saved one
+  const saved = await hit.arrayBuffer();
+  const slow = new Promise((resolve) => setTimeout(() => resolve(saved), SLOW_MS));
+  const page = Promise.race([live, slow]).catch(() => saved);
+  const opening = openingOf(saved);
+  if (!opening) return htmlPage(await page);
+  // The opening screen goes out at once, from the saved copy, and the rest follows from whichever page won. Without this
+  // Safari showed plain white for up to three seconds. RULE: the two halves always belong together. When a release has
+  // changed the opening screen, the saved page is finished with its own second half; the new one is saved by then, and
+  // the version checker offers it.
+  return htmlPage(new ReadableStream({
+    async start(out) {
+      try {
+        out.enqueue(new Uint8Array(saved, 0, opening.length));
+        const body = await page;
+        out.enqueue(new Uint8Array(openingOf(body) === opening ? body : saved, opening.length));
+        out.close();
+      } catch (e) { /* the person went somewhere else meanwhile */ }
+    },
+  }));
+}
+
+async function keepPage(cache, res) {
+  try {
+    const body = await res.arrayBuffer();
+    if (isWholePage(body)) await cache.put(SHELL_URL, htmlPage(body));
+  } catch (e) { /* cut off half way: keep nothing */ }
 }
 
 // Network-first for user collections, with a short timeout so a flaky
@@ -210,7 +288,7 @@ self.addEventListener("fetch", (event) => {
   // (query-less) GET of the doc counts too. The version check (?vcheck=) is a
   // query'd, non-navigation fetch, so it is excluded here and hits the network.
   if (isAppDoc && (req.mode === "navigate" || !url.search)) {
-    event.respondWith(shellNetworkFirst(req));
+    event.respondWith(appPage(event).catch(() => fetch(req)));         // storage full or broken: just the network
     return;
   }
 
