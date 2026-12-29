@@ -237,8 +237,8 @@ distance and says so. Want to steer it? Tap a **vibe** (Something light, Quick
 bite, Date night, Cheap eats, Treat myself, or Try something new) and it picks
 with that in mind. Not feeling the pick? Tap **Pick again**. (This is the
 nearby-spots version of the "Can't decide?" spinner further down. That spinner
-can build its wheel from your SAVED places or, with "Discover nearby" on,
-from spots around you, which uses the same Google searches as Near me.)
+picks from your SAVED places or, with "Discover nearby" on, from spots around
+you, which uses the same Google searches as Near me.)
 
 Near me is the one place in the app that reaches out to find somewhere new.
 Everything else stays your own private record.
@@ -1350,13 +1350,14 @@ it can open that menu page.
 
 Stuck on where to eat? From Home, tap **Looking for somewhere to eat?** and
 choose **Can't decide?** Pick
-up to eight places for the wheel. Your loved places are ticked to start, and you
-can search to add or remove any others. Then tap **Spin**. The wheel is a
-ship's helm: tap **Spin** to set it turning, then tap **Stop** whenever you're
-ready and it coasts to rest on one of your places, dimming the rest. You get its
-name with quick buttons to open the place, get directions, spin again, or put the
-wheel's places to a vote. Pick fewer than eight and some spokes become "Spin
-again": land on one and just spin once more. Nothing is saved. It's just a fun
+up to eight places. Your loved places are already picked, and you can search to
+add or remove any others. Then tap **Spin** and **Spin the bottle**: a glass
+bottle turns inside a captain's wheel with your places around it. Tap **Stop**
+whenever you're ready. When the bottle rests, the cork pops and the note inside
+unrolls with the name of the place. In a hurry? Tap the bottle and the note opens
+at once. Every place has the same chance: your tap decides when it stops, never
+where. From there you can open the place, get directions, spin again, or put your
+places to a vote. Nothing is saved. It's just a fun
 way to settle the "I don't care, you pick" stalemate.
 
 -----
@@ -1523,7 +1524,7 @@ until its time is up or you tap **Close voting now**.
 
 You can also start a vote from somewhere you're already looking. In **Near me**,
 open a place and tap **Put it to a vote**. After a spin on **Can't decide?**, tap
-**Put these to a vote** to send the wheel's places to the group instead.
+**Put these to a vote** to send those places to the group instead.
 
 **One vote each.** Everyone picks the one place they want most, or taps **I'm not
 voting** and goes with what the group picks. You can change your answer until voting
