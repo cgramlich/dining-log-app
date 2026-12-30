@@ -25,6 +25,11 @@ and the app emails you a reset link (so it's worth getting your email right at
 sign-up). Signing in on a new phone or computer is just your email and password.
 Your data follows your account.
 
+**Get started.** New here? Home shows four small steps: photograph a menu, ask what to order, save your first meal, and, if you like,
+add a friend. Each one gets a gold check when it is done. The list goes away after your first meal with a menu and a question
+behind it, or when you tap the X. **All videos and features** opens a page with seven short videos, about half a minute each, and
+the way to this guide. The videos have no sound: the words are on the screen. The page stays in **Settings**, under **More**.
+
 -----
 
 ## Getting around
@@ -1075,7 +1080,9 @@ Settings, under Your profile). Open **Friends** (at the top of the
 **You** tab, or from the **+** button) to find friends by their handle
 and send or accept requests. **Remove** on a friend asks first. They aren't told, you both leave each other's
 friends, and either of you can send a new request to connect again. Once connected you can send a place, a menu, or a
-visit straight to a friend from any Share sheet, and anything they send you
+visit straight to a friend from any Share sheet. A friend sees your name, what you share with them, and
+your totals on the **Leaderboard** (you can turn that off there). They never see your visits on their own. Did you join with a friend's link? They are offered at the top of **Friends** as your first one,
+and nothing is sent until you tap **Add**. Anything a friend sends you
 appears in **Sharing**, under **Shared with you**, with a banner on Home so you
 never miss it. **Sharing** is on the **You** tab and under the **+** button; it
 also holds your **Replies** and everything you have **Sent**. Something you have opened
