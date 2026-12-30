@@ -28,7 +28,7 @@ Your data follows your account.
 **Get started.** New here? Home shows four small steps: photograph a menu, ask what to order, save your first meal, and, if you like,
 add a friend. Each one gets a gold check when it is done. The list goes away after your first meal with a menu and a question
 behind it, or when you tap the X. **All videos and features** opens a page with seven short videos, about half a minute each, and
-the way to this guide. The videos have no sound: the words are on the screen. The page stays in **Settings**, under **More**.
+the way to this guide. The videos start without sound, and the words are on the screen. Tap the speaker for the music. The page stays in **Settings**, under **More**.
 
 -----
 
