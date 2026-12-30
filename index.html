@@ -6300,9 +6300,9 @@ places that split the travel, rather than the ones nearest whoever happened to
 be organising.
 
 **No second votes.** A guest cannot send a second vote under a name that has already
-voted. If two people share a name, the second adds a last initial, or the whole last name. Someone who votes
-from the link and then signs in on the same browser keeps one vote, not two. A second
-person who signs in on that phone gets a fresh ballot of their own. A shared
+voted. If two people share a name, the second adds a last initial, or the whole last name. When someone voted
+from the link and a person then signs in on that phone, the app asks **Was that you?** Tap **Yes, that was
+me** and it stays one vote. Tap **No, someone else**, or don't answer, and both votes count. A shared
 link cannot prove who is holding it, so while voting is open you also see everyone who
 has voted, and a note beside any votes that may be the same person. Tap **Remove**
 to take a repeat off. You never see what a vote chose, and the person can vote again
@@ -33456,7 +33456,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
                     onClick={()=> setMode("item")}>By item</button>
                 </div>
                 <div className="sp-segsay">{mode === "even" ? "Everyone pays the same share of the whole check."
-                  : "Tap who had each item. An item nobody is tapped on is shared by everyone."}</div>
+                  : "Tap who had each item. Any you leave are shared by the whole table."}</div>
               </div>
             ) : null}
 
@@ -36110,7 +36110,7 @@ function SpinPicker({restaurants, cfg, onStartVote, onOpenRestaurant, onAddPlace
               {dBusy ? "Finding places…" : SPIN_WORDS.nearGo}
             </button>
             <div className="tiny faint" style={{margin:"8px 2px 0", textAlign:"center"}}>
-              {noBuy() ? "Uses your location." : "Uses your location. Free to try; Pro for plenty more."}
+              {noBuy() ? "Uses your location." : "Uses your location. Free to try, with plenty more on Pro."}
             </div>
             </React.Fragment>
             )}
@@ -37479,7 +37479,7 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
       setDishes(ds => ds.map(d => { if (!d || d.who !== TABLE_WHO) return d; const y = Object.assign({}, d); delete y.who; delete y.also; return y; }));
   }, [whoNames.length, dishes]);
   const ateSub = ate === "shared" ? "Every dish belongs to the whole table."
-    : ate === "own" ? (ateSeeded.current ? "Filled in from your group order. Tap a name to change it." : dishes.some(d => d && d.ours) ? "Tap who had each dish. Any you leave stay with the table." : "Each dish starts as yours. Tap a name to change it.")
+    : ate === "own" ? (ateSeeded.current ? "Filled in from your group order. Tap a name to change it." : dishes.some(d => d && d.ours) ? "Tap who had each dish. Any you leave are shared by the whole table." : "Each dish starts as yours. Tap a name to change it.")
     : "Skip this and every dish counts as yours.";
   const [dishInput,setDishInput] = useState("");
   // Collections chosen on this form: {collectionId: true|false}, only the ones
@@ -38604,7 +38604,7 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
             ) : null}
             {whoNames.length ? (
               <HowAte ate={ck.ate} onPick={m => setCk(c => Object.assign({}, c, { ate:m }))}
-                sub={ck.ate === "own" ? "Tap who had each one. Any you leave stay with the table."
+                sub={ck.ate === "own" ? "Tap who had each one. Any you leave are shared by the whole table."
                   : "Every dish belongs to the whole table."} />
             ) : (
               <div className="tiny faint" style={{marginBottom:10}}>
@@ -41301,7 +41301,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
             {!showUrl && !previews.length && (
               <div className="tiny faint" style={{marginTop:6, padding:"0 2px"}}>
                 Photograph it, or pick photos, screenshots or a PDF you already have. The most
-                reliable way in. Several pages are fine; they merge.
+                reliable way in. Several pages are fine. They become one menu.
               </div>
             )}
             {!showUrl && (
@@ -42740,6 +42740,17 @@ async function voteBallot(cfg, code, name, token, approved, base, sit){
   const data = await res.json().catch(()=> ({}));
   if (!res.ok){ const e = new Error(data.detail || "Could not save your vote."); e.status = res.status; throw e; }
   return data;
+}
+/* 1.681.0 (#81, server 0.206.0): "Yes, that was me". The vote sent from this phone before signing in becomes this
+   member's, or goes if they already have one. Only ever sent from that tap. */
+async function voteClaim(cfg, code, token){
+  const res = await fetch(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + "/ballot/claim", {
+    method:"POST", headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
+    body: JSON.stringify({ guest_token: token }),
+  });
+  const data = await res.json().catch(()=> ({}));
+  if (!res.ok){ const e = new Error(data.detail || "Could not do that. Try again."); e.status = res.status; throw e; }
+  return data;                                        // { approved, updated_at, had_own }
 }
 /* 1.661.0 (server 0.198.0): the host takes one vote off while voting is open. `ref` comes from data.voter_rows and
    only means something inside this vote; the app never holds another person's device id. */
@@ -46527,6 +46538,11 @@ function VoteHost({code, shareUrl, cfg, profile, restaurants, onClose, onOpenRes
 function voteRadio(on, pick){
   return { role:"radio", "aria-checked": !!on, tabIndex:0, onKeyDown:(e)=>{ if (e.key === " " || e.key === "Enter"){ e.preventDefault(); pick(); } } };
 }
+// What the person is holding, in one word.
+function thisDevice(){
+  try { return window.matchMedia("(pointer: fine)").matches ? "computer" : Math.min(screen.width, screen.height) >= 600 ? "tablet" : "phone"; }
+  catch(e){ return "phone"; }
+}
 function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
   const [data,setData]   = useState(null);
   const [err,setErr]     = useState("");
@@ -46566,6 +46582,17 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
   const [confirmClose,setConfirmClose] = useState(false);
   // 1.628.1 (Media): news, not an error. A ballot changed on another screen is shown in ink, not danger red.
   const [notice,setNotice] = useState("");
+  /* 1.681.0 WAS THAT YOU? (#81; Chris by card, 2026-12-30). Someone voted from this phone without signing in, and now a
+     member is looking at the same vote. Two people called Sam share a phone, and one person votes first and signs in
+     after: a name can't tell those apart, so the app asks. The ballot stays empty and both votes count until they answer.
+     Yes moves that vote to them. No is kept for this vote, this account and that name, so nobody is asked twice.
+     Roads not taken: going by the first name (it lost a vote and said nothing), and always keeping both (one person
+     then counts twice). */
+  const notMineKey = "mc_vote_other_" + code + "_" + ((cfg && cfg.userId) || "");
+  const [notMine,setNotMine] = useState(()=> { try { return localStorage.getItem(notMineKey) || ""; } catch(e){ return ""; } });
+  const [phoneSay,setPhoneSay] = useState("");        // the line that stands where the question was, once answered
+  const [phoneErr,setPhoneErr] = useState("");
+  const [claiming,setClaiming] = useState(false);
 
   async function load(){
     let gone = false;      // true when this load found the voter's own ballot removed
@@ -46672,6 +46699,27 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
     }
     setBusy(false);
   }
+  async function phoneVoteYes(){
+    setClaiming(true); setPhoneErr("");
+    try {
+      const r = await voteClaim(cfg, code, token);
+      // A pick they made before answering stays on, and the line under the button says it isn't sent yet.
+      if (!approved.length && !sit) editingRef.current = false;
+      baseRef.current = r.updated_at || undefined;
+      setSent(true); setSavedPick(pickKey(r.approved));
+      setPhoneSay(r.had_own ? "Done. Your own vote is the one that counts." : "Done. That vote is now yours.");
+      await load();
+    } catch(e){
+      if (e.status === 409 || e.status === 404) await load();     // closed, removed or changed meanwhile: show what is there now
+      setPhoneErr(e.message || "Could not do that. Try again.");
+    }
+    setClaiming(false);
+  }
+  function phoneVoteNo(nm){
+    try { localStorage.setItem(notMineKey, nm || "?"); } catch(e){}
+    setNotMine(nm || "?"); setPhoneErr("");
+    setPhoneSay("OK. " + (plainName(nm) || "That person") + "\u2019s vote stays, and you have your own.");
+  }
   async function closeNow(){
     // #82: closing with one vote or none is usually a slip, so it takes a second tap that says so.
     if ((data && data.voted <= 1) && !confirmClose){ setConfirmClose(true); return; }
@@ -46708,6 +46756,8 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
   );
   if (!data) return <div className="ovbody"><Loader /></div>;
 
+  // Signed in only, and never once voting has closed: the server leaves `phone_vote` out then.
+  const askPhone = !!(cfg && !isShut && data.phone_vote && (data.phone_vote.name || "?") !== notMine);
   const cands = data.candidates || [];
   const most  = (data.results && data.results.length) ? data.results[0].approvals : 0;
   const sat   = data.not_voting || 0, cast = Math.max(0, (data.voted || 0) - sat);   // only told once it has closed
@@ -46741,6 +46791,21 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
         ) : (
           <div className="tiny faint" style={{marginTop:10}}>Voting has closed.</div>
         )}
+
+        {askPhone ? (
+          <div className="card vote-phone" role="group" aria-label="Was that you?" style={{marginTop:14, marginBottom:0}}>
+            <div style={{fontWeight:600}}>{(plainName(data.phone_vote.name) || "Someone") + " voted on this " + thisDevice() + ". "}<span style={{whiteSpace:"nowrap"}}>Was that you?</span></div>
+            <div className="small muted" style={{margin:"4px 0 12px"}}>If it was you, your vote counts once. If not, both votes count.</div>
+            <div className="who-two">
+              <button type="button" className="btn ghost" disabled={claiming} onClick={phoneVoteYes}>
+                {claiming ? <span className="spin" /> : "Yes, that was me"}</button>
+              <button type="button" className="btn ghost" disabled={claiming} onClick={()=> phoneVoteNo(data.phone_vote.name)}>No, someone else</button>
+            </div>
+            {phoneErr ? <div className="small" role="alert" style={{color:"var(--danger)", marginTop:8}}>{phoneErr}</div> : null}
+          </div>
+        ) : (phoneErr || phoneSay) && !isShut ? (
+          <div className="small vote-phone-say" role="status" style={{marginTop:14, color: phoneErr ? "var(--danger)" : undefined}}>{phoneErr || phoneSay}</div>
+        ) : null}
 
         {/* ---- the ballot / the result ---- */}
         <div style={{marginTop:14}} role={(one && !isShut) ? "radiogroup" : undefined} aria-label={(one && !isShut) ? "Your vote" : undefined}>
@@ -46843,7 +46908,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
             under the voter list because that is where an unfamiliar name is
             read, and the question is about a name you just saw. Dismissed for
             this view once answered or skipped, so it never nags. */}
-        {!isShut && !idDone && data.guest_identity && (data.guest_identity.unknown || []).length ? (
+        {!isShut && !idDone && !askPhone && data.guest_identity && (data.guest_identity.unknown || []).length ? (
           <GuestIdentityPrompt cfg={cfg} voteCode={data.code}
             unknown={data.guest_identity.unknown}
             onDone={()=> setIdDone(true)} />
@@ -54930,7 +54995,7 @@ function SettingsView({onGetStarted, homeMeals, config, profile, onProfileChange
         <div className="card-h" style={{fontWeight:600,marginBottom:6}}>Export your history</div>
         <div className="small muted" style={{lineHeight:1.7,marginBottom:12}}>
           Take your dining log with you. The spreadsheet has every visit and
-          dish in full detail; the printable is a clean page you can save as a
+          dish in full detail. The printable is a clean page you can save as a
           PDF. Photos are not included.
         </div>
         <div className="exp-acts">

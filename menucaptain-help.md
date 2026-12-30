@@ -1563,9 +1563,9 @@ places that split the travel, rather than the ones nearest whoever happened to
 be organising.
 
 **No second votes.** A guest cannot send a second vote under a name that has already
-voted. If two people share a name, the second adds a last initial, or the whole last name. Someone who votes
-from the link and then signs in on the same browser keeps one vote, not two. A second
-person who signs in on that phone gets a fresh ballot of their own. A shared
+voted. If two people share a name, the second adds a last initial, or the whole last name. When someone voted
+from the link and a person then signs in on that phone, the app asks **Was that you?** Tap **Yes, that was
+me** and it stays one vote. Tap **No, someone else**, or don't answer, and both votes count. A shared
 link cannot prove who is holding it, so while voting is open you also see everyone who
 has voted, and a note beside any votes that may be the same person. Tap **Remove**
 to take a repeat off. You never see what a vote chose, and the person can vote again
