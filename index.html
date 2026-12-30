@@ -4604,7 +4604,7 @@ function signOutHard(){
   // clears what the app keeps on the device, and 1.527.0 added this one.
   try { localStorage.removeItem("dininglog_collections"); localStorage.removeItem("dininglog_collections_dirty"); localStorage.removeItem("dininglog_wines"); localStorage.removeItem("dininglog_wines_dirty"); } catch(e){}
   clearHomeDevice();      // 1.665.0: meals at home, and one half typed
-  try { Object.keys(localStorage).forEach(k => { if (k.indexOf("dininglog_vote_name_") === 0) localStorage.removeItem(k); }); } catch(e){}   // 1.671.0
+  try { Object.keys(localStorage).forEach(k => { if (k.indexOf("dininglog_vote_name_") === 0 || k.indexOf("mc_vote_other_") === 0) localStorage.removeItem(k); }); } catch(e){}   // 1.671.0, 1.681.0
   clearGroupIdentity();   // 1.611.0 (MC-SEC-004)
   try {
     if (navigator.serviceWorker && navigator.serviceWorker.controller){
@@ -42728,7 +42728,9 @@ function voteMineLine(v){
 }
 async function voteBallot(cfg, code, name, token, approved, base, sit){
   const headers = { "Content-Type":"application/json" };
-  if (cfg) { try { Object.assign(headers, await authHeaders(cfg)); } catch(e){} }
+  // 1.681.0 (Media): this used to send without the sign-in when a fresh one could not be had. The server then took the
+  // vote as this phone's guest's, and on a shared phone that wrote over another person's. Not sent beats sent as someone else.
+  if (cfg) { try { Object.assign(headers, await authHeaders(cfg)); } catch(e){ throw new Error("Your vote was not sent. Check your connection and try again."); } }
   // `base` (1.627.0, #89): the ballot this screen last saw ("none" if none). The server refuses with 409 when the
   // stored ballot has moved on, e.g. sent from another tab, instead of silently replacing it.
   const body = { guest_name:name, guest_token:token, approved:approved || [] };
@@ -42744,10 +42746,13 @@ async function voteBallot(cfg, code, name, token, approved, base, sit){
 /* 1.681.0 (#81, server 0.206.0): "Yes, that was me". The vote sent from this phone before signing in becomes this
    member's, or goes if they already have one. Only ever sent from that tap. */
 async function voteClaim(cfg, code, token){
-  const res = await fetch(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + "/ballot/claim", {
-    method:"POST", headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
-    body: JSON.stringify({ guest_token: token }),
-  });
+  let res;
+  try {
+    res = await fetch(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + "/ballot/claim", {
+      method:"POST", headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
+      body: JSON.stringify({ guest_token: token }),
+    });
+  } catch(e){ throw new Error("Your answer was not sent. Check your connection and try again."); }
   const data = await res.json().catch(()=> ({}));
   if (!res.ok){ const e = new Error(data.detail || "Could not do that. Try again."); e.status = res.status; throw e; }
   return data;                                        // { approved, updated_at, had_own }
@@ -46578,6 +46583,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
   // against a server too old to say). Sent with the next save so a ballot changed in another tab is not overwritten.
   const baseRef = useRef(undefined);
   const hadVoteRef = useRef(false);     // 1.661.0: "guest" or "member" once this screen has seen its own vote, so "gone" means removed
+  const sendErrRef = useRef(false);     // 1.681.0: the red line is about a vote that did not go out; a refresh must not wipe it
   const [drawing,setDrawing] = useState(false);
   const [confirmClose,setConfirmClose] = useState(false);
   // 1.628.1 (Media): news, not an error. A ballot changed on another screen is shown in ink, not danger red.
@@ -46619,7 +46625,11 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
         setErr("No vote found for this link. Check the whole link was copied, or ask whoever sent it to send it again.");
         return;
       }
-      setData(d);
+      // 1.681.0 (Media): a member's refresh that went out without the sign-in comes back as the phone's guest, with that
+      // person's pick. It is not this member's: drop it, and keep the question on the screen until a refresh that counts.
+      const lost = !!(cfg && d.signed_in === false);
+      if (lost){ d.mine = null; d.ballots = []; }
+      setData(prev => (lost && prev && prev.phone_vote && d.status !== "closed") ? Object.assign({}, d, { phone_vote: prev.phone_vote }) : d);
       if (d.diag) logMsg("VOTE", "loaded with a problem: " + d.diag);
       // `mine` also restores a signed-in voter's ballot, whose server id is their account, not this device's id
       // (before 1.626.1 that never matched, so a member's ticks vanished on reload). Older servers: `ballots`.
@@ -46629,7 +46639,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
       // No ballot in the reply means "removed" only when the server could read the ballots, and read them for the same
       // voter as before: a refresh that went out without the sign-in finds nothing too, and the vote still counts.
       const who = d.signed_in ? "member" : "guest";
-      const unsure = !mine && ("mine" in d) && (!!d.diag || (hadVoteRef.current === "member" && who === "guest"));
+      const unsure = !mine && ("mine" in d) && (lost || !!d.diag || (hadVoteRef.current === "member" && who === "guest"));
       if (!editingRef.current && ("mine" in d) && !unsure) baseRef.current = d.mine ? (d.mine.updated_at || undefined) : "none";
       // 1.661.0: the host can take a vote off (server 0.198.0). Say so once, keep the ticks, and let them send again.
       if (mine) hadVoteRef.current = who;
@@ -46638,11 +46648,12 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
         setNotice("Your vote was taken off this ballot. If that was a mistake, send it again.");
         gone = true;
       }
-      setErr("");
+      if (d.status === "closed") sendErrRef.current = false;
+      if (!sendErrRef.current) setErr("");
     } catch(e){
       const why = (e && e.message) || "unknown";
       logMsg("ERROR", "Vote load failed (" + code + "): " + why);
-      setErr("Could not load the vote: " + why);
+      if (!sendErrRef.current) setErr("Could not load the vote: " + why);
     }
     return gone;
   }
@@ -46672,12 +46683,13 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
 
   function toggle(id){
     if (isShut) return;
-    editingRef.current = true; setNotice("");
+    editingRef.current = true; setNotice(""); sendErrRef.current = false;
     if (one){ setSit(!id); setApproved(id ? [id] : []); setErr(""); return; }
     setApproved(a => a.indexOf(id) !== -1 ? a.filter(x => x !== id) : a.concat([id]));
   }
   async function send(){
     const nm = nameText(name).slice(0, 60).trim();      // no tags and one line, as names are shown (#107)
+    sendErrRef.current = false;
     if (!nm){ setErr("Add your name so the host knows who voted."); return; }
     if (one && !approved.length && !sit){ setErr("Pick one place, or I'm not voting."); return; }
     if (!one && !approved.length){ setErr("Pick at least one place that works for you."); return; }   // #90 item 6
@@ -46686,7 +46698,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
       try { localStorage.setItem(cfg ? "dininglog_vote_name_" + (cfg.userId || "") : "dininglog_guest_name", nm); } catch(e){}
       await voteBallot(cfg, code, nm, token, approved, baseRef.current, one && sit);
       editingRef.current = false;          // sent: the server's copy is the truth again
-      setSent(true); setSavedPick(pickKey(approved));
+      setSent(true); setSavedPick(pickKey(approved)); setPhoneSay("");
       await load();
     } catch(e){
       // #89: changed on another screen. Show what is saved now (load first: it clears the error line), then say why.
@@ -46695,19 +46707,21 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
         editingRef.current = false;
         const gone = await load();
         if (!gone) setNotice("Your vote was changed on another screen. Here it is now: check it, then update it.");
-      } else setErr(e.message || "Could not save your vote.");
+      } else { sendErrRef.current = true; setErr(e.message || "Could not save your vote."); }
     }
     setBusy(false);
   }
   async function phoneVoteYes(){
     setClaiming(true); setPhoneErr("");
+    // A pick they made before answering, or while the answer is on its way, stays on, and the line under the button says
+    // it isn't sent yet. Decided before the wait: after it, `approved` here is still what it was at the tap.
+    if (!approved.length && !sit) editingRef.current = false;
     try {
       const r = await voteClaim(cfg, code, token);
-      // A pick they made before answering stays on, and the line under the button says it isn't sent yet.
-      if (!approved.length && !sit) editingRef.current = false;
       baseRef.current = r.updated_at || undefined;
+      if (!editingRef.current){ setApproved(r.approved || []); setSit(one && !(r.approved || []).length); }
       setSent(true); setSavedPick(pickKey(r.approved));
-      setPhoneSay(r.had_own ? "Done. Your own vote is the one that counts." : "Done. That vote is now yours.");
+      setPhoneSay(r.had_own ? "Done. The vote below is the one that counts." : "Done. That vote is now yours.");
       await load();
     } catch(e){
       if (e.status === 409 || e.status === 404) await load();     // closed, removed or changed meanwhile: show what is there now
@@ -46718,7 +46732,7 @@ function GroupVoteView({code, cfg, profile, onClose, onWinner, hostTop}){
   function phoneVoteNo(nm){
     try { localStorage.setItem(notMineKey, nm || "?"); } catch(e){}
     setNotMine(nm || "?"); setPhoneErr("");
-    setPhoneSay("OK. " + (plainName(nm) || "That person") + "\u2019s vote stays, and you have your own.");
+    setPhoneSay(sent ? "OK. Both votes count." : "OK. " + (plainName(nm) || "That person") + "\u2019s vote stays. Pick yours below.");
   }
   async function closeNow(){
     // #82: closing with one vote or none is usually a slip, so it takes a second tap that says so.
