@@ -1216,7 +1216,7 @@ try** still saves it as a recommendation instead.
 your phone first and go up one at a time. If the signal gives out, the scan says it is
 **Waiting for signal**, a bar at the top says the same, and it finishes by itself the
 next time MenuCaptain has signal (leave it open, or just open it again later). A photo
-that already got through is never sent twice, and the menu counts as one scan.
+that already got through is never sent twice.
 
 **Notifications.** Turn on Settings, **Notifications**, and MenuCaptain tells you the
 moment a friend shares something with you, joins your visit or replies, when anything

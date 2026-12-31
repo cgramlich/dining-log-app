@@ -6018,7 +6018,7 @@ try** still saves it as a recommendation instead.
 your phone first and go up one at a time. If the signal gives out, the scan says it is
 **Waiting for signal**, a bar at the top says the same, and it finishes by itself the
 next time MenuCaptain has signal (leave it open, or just open it again later). A photo
-that already got through is never sent twice, and the menu counts as one scan.
+that already got through is never sent twice.
 
 **Notifications.** Turn on Settings, **Notifications**, and MenuCaptain tells you the
 moment a friend shares something with you, joins your visit or replies, when anything
@@ -9921,7 +9921,22 @@ async function ghPutFile(cfg, path, dataObj, sha){
     throw new Error("Backend PUT failed (" + res.status + ")");
   }
   logMsg("API","Saved " + name);
+  keepSavedCopy(url, dataObj);
   return null; // no sha in Track B
+}
+/* The service worker keeps the last answer of every collection and hands it out as a normal answer when there is no signal, or after 5
+   seconds on a slow line (sw.js, dataNetworkFirst). A save never touched that copy, so it was from BEFORE the last save: with no signal
+   the newest meal was missing, and the next save sent the old list whole and deleted that meal on the server (found 2026-12-31).
+   RULE: what this phone saved is what its copy holds. "mc-data-v1" is DATA_CACHE in sw.js. Not in the store app: it has no service worker. */
+let _copyChain = Promise.resolve();
+function keepSavedCopy(url, dataObj){
+  if (IS_NATIVE || typeof caches === "undefined") return;
+  let body; try { body = JSON.stringify(dataObj); } catch(e){ return; }
+  _copyChain = _copyChain.then(async ()=>{
+    const c = await caches.open("mc-data-v1");
+    await c.delete(url, { ignoreVary:true });
+    await c.put(url, new Response(body, { headers:{ "Content-Type":"application/json" } }));
+  }).catch(()=>{});
 }
 
 /* 1.632.0 (MC-TECH-012, #63): two tabs or two devices saving the same list. A save replaces the whole list on the
@@ -11256,6 +11271,9 @@ const _scanSending = {};                     // id -> the send in progress (one 
 // id -> how it ended, { job } or { err } (1.683.0, #119). The app sends a waiting scan by itself when the signal is back. The
 // scan screen did not hear of it: it kept saying "Waiting for signal", and Try now then read the same menu a second time.
 const _scanEnd = {};
+// id -> true: the person stopped it. RULE: a send that is on its way looks here after every step. Before, a photo that was going up
+// when Stop was tapped saved the scan again, the rest followed, and the menu was read all the same (1.683.0).
+const _scanStop = {};
 function pendingScansList(){
   try { const l = JSON.parse(localStorage.getItem(PENDING_SCANS_KEY) || "[]"); return Array.isArray(l) ? l : []; }
   catch(e){ return []; }
@@ -11298,7 +11316,9 @@ async function pendingScanGet(id){
 }
 // Forget a saved scan. deleteStaged: also remove the copies already sent ahead
 // (a job that started has the server delete them; one that never will, we do).
+// stop: the person said so, so a send that is on its way ends too.
 async function pendingScanDrop(cfg, id, opts){
+  if (opts && opts.stop) _scanStop[id] = true;
   const rec = _pendingMem[id] || await pendingScanGet(id);
   delete _pendingMem[id];
   await idbDeleteKey("pending-scan:" + id);
@@ -11355,24 +11375,29 @@ function sendPendingScan(cfg, id, onProgress){
     }
     rec.staged = rec.staged || [];
     const n = rec.dataUrls.length;
+    const halt = async ()=>{ _pendingMem[id] = rec; await pendingScanDrop(cfg, id, { deleteStaged:true }); return { stopped:true }; };
     for (let i = 0; i < n; i++){
       if (rec.staged[i]) continue;
       const path = "photos/scan-staging/" + id + "/" + i + ".jpg";
       try { await uploadScanPhoto(cfg, path, rec.dataUrls[i]); }
       catch(e){
+        if (_scanStop[id]) return halt();
         if (!scanRetryable(e)){ _scanEnd[id] = { err: e }; await pendingScanDrop(cfg, id, { deleteStaged:true }); throw e; }
         logMsg("SCAN", "Photo " + (i + 1) + " of " + n + " not sent yet (" + ((e && (e.status || e.message)) || "no signal") + ")");
         return { waiting:true, sent: rec.staged.filter(Boolean).length, of:n };
       }
       rec.staged[i] = path;
+      if (_scanStop[id]) return halt();
       await pendingScanSaveRec(rec);
       const sent = rec.staged.filter(Boolean).length;
       pendingScanTouch(id, { sent: sent });
       if (onProgress) onProgress(sent, n);
     }
+    if (_scanStop[id]) return halt();
     let job;
     try { job = await startScanJob(cfg, rec.dataUrls, rec.extra, rec.staged); }
     catch(e){
+      if (_scanStop[id]) return halt();
       if (e && e.status === 409){            // a copy went missing: send them all again
         rec.staged = []; await pendingScanSaveRec(rec); pendingScanTouch(id, { sent:0 });
         return { waiting:true, sent:0, of:n };
@@ -11382,6 +11407,7 @@ function sendPendingScan(cfg, id, onProgress){
       await pendingScanDrop(cfg, id, { deleteStaged:true });
       throw e;
     }
+    if (_scanStop[id]){ if (job && job.id) collectScanJob(cfg, job.id); return halt(); }    // too late to stop the reading: let its result go
     if (job && job.id){ _scanEnd[id] = { job: job }; await scanPagesPut(job.id, rec.dataUrls); }
     await pendingScanDrop(cfg, id, { deleteStaged: !job });
     return { job: job };
@@ -18158,8 +18184,9 @@ function App({openShare}){
   // after six other files, and asked again when an answer is lost. Throws when it could not be read.
   async function loadMeta(cfg){
         const mr = await ghGetFile(cfg, "data/meta.json");
-        // A save made meanwhile has read the record itself (see saveMeta) and is newer than this answer.
-        const m = metaOkRef.current ? (metaRef.current || {}) : (mr.data && typeof mr.data === "object" && !Array.isArray(mr.data)) ? mr.data : {};
+        // A save made meanwhile has read the record itself (see saveMeta) and is newer than this answer. Before that, metaRef holds only
+        // what was changed on this screen since the start, and it lies over the answer: a colour picked in these seconds went back.
+        const m = metaOkRef.current ? (metaRef.current || {}) : Object.assign({}, (mr.data && typeof mr.data === "object" && !Array.isArray(mr.data)) ? mr.data : {}, metaRef.current);
         setMeta(m); setMetaOk(true);
         // Venmo @handles sync via meta - seed the module cache from the saved map.
         try { hydrateVenmoHandles(m.venmo_handles || {}); } catch(_e){}
@@ -18435,7 +18462,9 @@ function App({openShare}){
     setPendingScans(pendingScansList());
   }
   useEffect(()=>{
-    const onChange = ()=> setPendingScans(pendingScansList());
+    // One went, by whoever sent it: ask for its job, so the bar follows it also after Done for now (1.683.0).
+    let n = pendingScansList().length;
+    const onChange = ()=>{ const l = pendingScansList(); setPendingScans(l); if (l.length < n) refreshScanJobs(); n = l.length; };
     window.addEventListener("mc-pending-scans", onChange);
     return ()=> window.removeEventListener("mc-pending-scans", onChange);
   }, []);
@@ -18458,7 +18487,7 @@ function App({openShare}){
   async function stopPendingScan(p){
     if (!(await ask({ title: "Stop sending this menu?", why: "Its photos will be removed from MenuCaptain.",
                       yes: "Stop sending", no: "Keep sending", danger: true }))) return;
-    pendingScanDrop(config, p.id, { deleteStaged:true });
+    pendingScanDrop(config, p.id, { deleteStaged:true, stop:true });
   }
   const scanJobRunning = scanJobs.some(j => j.status === "running");
   useEffect(()=>{
@@ -25551,9 +25580,9 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
           {/* #120 (1.683.0): "Add a place" was only here for somebody with no places at all. Google can be off, used up, or not
               know the place, so its name alone is enough, as on a visit (1.682.0). */}
           {q && !hidden && onCreateRestaurant ? (
-            <button type="button" className="btn ghost sm" style={{marginTop:12, maxWidth:"100%", overflowWrap:"anywhere"}}
+            <button type="button" className="btn ghost sm" style={{margin:"12px auto 0", maxWidth:"100%", overflowWrap:"anywhere"}}
               onClick={()=>{ const p = placeByName(query, restaurants); if (!p) return; if (p.had) onOpen(p.rec); else { setQuery(""); onCreateRestaurant(p.rec); } }}>
-              <Icon name="plus" size={15} color="var(--accent)" />Just add "{query.trim()}"</button>
+              <Icon name="plus" size={15} color="var(--accent)" />{"Just add \u201c" + query.trim() + "\u201d"}</button>
           ) : null}
           {hidden ? (
             <button type="button" className="btn ghost sm" style={{marginTop:12}}
@@ -40546,7 +40575,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
     onClose();
   }
   function stopWaiting(){
-    pendingScanDrop(config, savedScanId.current, { deleteStaged:true });
+    pendingScanDrop(config, savedScanId.current, { deleteStaged:true, stop:true });
     logMsg("SCAN","Saved scan stopped by the user before it was sent");
     onClose();
   }
@@ -40699,7 +40728,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
       return;
     }
     setTrying(false);
-    if (savedScanId.current !== id) return;          // stopped, or another scan started, while this try was on its way
+    if (savedScanId.current !== id || (r && r.stopped)) return;          // stopped, or another scan started, while this try was on its way
     if (r && r.gone){
       logMsg("SCAN", "A saved scan is no longer on this phone");
       setPhase(""); setErrMsg("This scan is no longer waiting on this phone. If its menu isn't in your places, scan it again."); setStep("error");
