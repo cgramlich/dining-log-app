@@ -32311,7 +32311,8 @@ function computeManualSplit(lines, people, assign, tip, receiptTotal, discount){
 // parts = [{ cents, ... }], a discount below zero. Returns one row of cents per person, in the order of parts.
 // RULES, in whole cents: a column adds up to the check's own figure, and a row to what that person pays beyond the items.
 // Each column is shared by what people had, the odd cents to the largest remainders. Where a row is then a cent off, one
-// cent moves between two people inside the largest column, so both sums hold. Before, the lines were worked out of each
+// cent moves between two people inside the column where that is closest to the exact share, so both sums hold and two people
+// with the same dishes see the same tip. Before, the lines were worked out of each
 // person's total by one tax-to-tip ratio, so a $5 coupon showed as $0.82 of tax and $41.03 had $2.65 of tax for $2.64.
 function splitColumns(people, parts){
   const ps = people || [], base = ps.reduce((a, p) => a + p.lineCents, 0);
@@ -32324,12 +32325,18 @@ function splitColumns(people, parts){
     return c;
   });
   const err = ps.map((p, i) => p.totalCents - p.lineCents - parts.reduce((a, _, j) => a + sign[j] * cols[j][i], 0));
-  const big = parts.map((_, j) => j).sort((a, b) => Math.abs(parts[b].cents) - Math.abs(parts[a].cents));
+  const exact = (i, j) => Math.abs(parts[j].cents) * w[i];
   for (let k = 0; k < 5000; k++){
     const up = err.findIndex(x => x > 0), down = err.findIndex(x => x < 0);
     if (up < 0 || down < 0) break;
-    const j = big.find(x => cols[x][sign[x] > 0 ? down : up] > 0);
-    if (j === undefined) break;
+    let j = -1, best = -Infinity;
+    parts.forEach((p, x) => {
+      const f = sign[x] > 0 ? down : up, t = sign[x] > 0 ? up : down;
+      if (cols[x][f] <= 0) return;
+      const gain = (cols[x][f] - exact(f, x)) + (exact(t, x) - cols[x][t]);
+      if (gain > best + 1e-9){ best = gain; j = x; }
+    });
+    if (j < 0) break;
     const from = sign[j] > 0 ? down : up, to = sign[j] > 0 ? up : down;
     cols[j][from] -= 1; cols[j][to] += 1; err[up] -= 1; err[down] += 1;
   }
