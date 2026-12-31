@@ -32279,7 +32279,16 @@ function computeManualSplit(lines, people, assign, tip, receiptTotal, discount){
       const drift = overageCents - assigned;
       if (drift !== 0){
         const big = names.slice().sort((a, b) => lineCents[b] - lineCents[a])[0];
-        shareCents[big] += drift;
+        // 1.684.0: with only a few cents to share among many, that could leave the largest person with less than their own
+        // dishes, although there was a tip. Then the cents go back one by one to whoever's rounding was furthest off.
+        if ((shareCents[big] + drift) * overageCents >= 0 && lineCents[big] + shareCents[big] + drift >= 0) shareCents[big] += drift;
+        else {
+          const step = drift > 0 ? 1 : -1, off = n => (shareCents[n] - overageCents * lineCents[n] / lineSubtotalCents) * step;
+          for (let k = 0; k !== drift; k += step){
+            const at = names.reduce((a, n) => off(n) < off(a) - 1e-9 ? n : a, names[0]);
+            shareCents[at] += step;
+          }
+        }
       }
     } else {
       const base = Math.floor(overageCents / names.length);
