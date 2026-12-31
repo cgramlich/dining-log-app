@@ -534,10 +534,15 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     /* ---- 1.595.0, Stage 1 release 3: the top bar (kit t01b, t03, t17) ---- */
     .nl-topbar-bar{ position:sticky; top:0; z-index:30; background:var(--n-bg); padding:calc(6px + env(safe-area-inset-top)) 20px 0; }
     .nl-home-bar{ padding:0 0 4px; }
-    .nl-bar{ display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:46px; }
+    .nl-bar{ display:flex; align-items:center; justify-content:space-between; gap:4px; min-height:46px; }
     .nl-word{ display:flex; align-items:center; gap:8px; font-family:'Outfit',sans-serif; font-size:11px; font-weight:500;
       letter-spacing:0.42em; text-transform:uppercase; color:var(--n-ink); }
-    .nl-bar-r{ display:flex; gap:18px; align-items:center; }
+    .nl-bar-r{ display:flex; gap:18px; align-items:center; flex:none; }
+    /* #118 (1.683.0): somebody who zooms to 150% on a phone has a screen 260 wide. The name pushed Settings off the screen.
+       RULE: the icons keep their place and the name gives way: when it does not fit beside the wheel it drops to a second line,
+       which the bar does not show. No screen width is named here, because a page can be made larger without a narrower screen. */
+    .nl-bar .nl-word{ flex:1 1 0; min-width:36px; height:22px; flex-wrap:wrap; align-content:flex-start; overflow:hidden; }
+    .nl-word-t{ line-height:22px; white-space:nowrap; }
     .nl-ib{ position:relative; background:none; border:0; padding:4px; margin:-4px; line-height:0; color:var(--n-ink); cursor:pointer; }
     .nl-badge{ position:absolute; top:-3px; right:-5px; width:17px; height:17px; padding:1px; background:var(--n-accent); }
     .nl-badge > i, .nl-count > i{ display:grid; place-items:center; width:100%; height:100%; font-family:'Outfit',sans-serif;
@@ -3412,7 +3417,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.682.1";
+const APP_VERSION   = "1.683.0";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -4889,7 +4894,8 @@ The one you are on is highlighted.
   and hours come along automatically.
 - **Places**: your list of restaurants. Its search box looks through your places;
   type a name you don't have and **Find on Google** appears, with the same
-  optional **City** box, so you can find and add a place in another city.
+  optional **City** box, so you can find and add a place in another city. Google
+  doesn't know it? Tap **Just add** to keep the name you typed.
 - **The plus (+) button**: quick actions, not a page. **Already at the
   restaurant** comes first, the same two-step as the card on Home. **Find places
   near me** discovers spots around you, and **Find a place** searches your places or anywhere on
@@ -6012,7 +6018,7 @@ try** still saves it as a recommendation instead.
 your phone first and go up one at a time. If the signal gives out, the scan says it is
 **Waiting for signal**, a bar at the top says the same, and it finishes by itself the
 next time MenuCaptain has signal (leave it open, or just open it again later). A photo
-that already got through is never sent twice.
+that already got through is never sent twice, and the menu counts as one scan.
 
 **Notifications.** Turn on Settings, **Notifications**, and MenuCaptain tells you the
 moment a friend shares something with you, joins your visit or replies, when anything
@@ -6312,7 +6318,7 @@ The other half of eating together: deciding. Open **Find a place** (from the
 people?**. Pick two to five places, and send the link to whoever is
 coming. They don't have to be places you've saved: type a name in **Search your
 places or Google** and tap **Search Google for** it to put any restaurant on the
-ballot. Give people 15 minutes up to 24 hours to vote.
+ballot, or **Just add** to put the name on it as you typed it. Give people 15 minutes up to 24 hours to vote.
 
 **Blind vote.** Turn on **Blind vote** and nobody sees the names until voting
 closes. Each place becomes Mystery A, Mystery B and so on, with a short line about
@@ -6825,6 +6831,21 @@ function nameSortKey(name){
 }
 
 function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+// A small question to the server that must not stay unanswered because one answer was lost (1.683.0, #121). A plain "no" (400, 403,
+// 404...) is an answer. Offline: it waits for the connection first.
+const ASK_AGAIN_MS = [1500, 4000, 10000, 30000];
+async function askAgain(fn, alive){
+  for (let i = 0; ; i++){
+    try { return await fn(); }
+    catch(e){
+      const st = e && e.status;
+      if (i >= ASK_AGAIN_MS.length || (alive && !alive()) || (st && st < 500 && [401, 408, 429].indexOf(st) === -1)) throw e;
+      await sleep(ASK_AGAIN_MS[i]);
+      await waitForOnline(600000);
+      if (alive && !alive()) throw e;
+    }
+  }
+}
 
 // ---- Geocoding (OpenStreetMap Nominatim) -------------------------------
 // One request per call. Plain GET with NO custom headers so it stays a CORS
@@ -11232,6 +11253,9 @@ async function startScanJob(cfg, dataUrls, extra, staged){
 const PENDING_SCANS_KEY = "mc_pending_scans";
 const _pendingMem = {};                      // id -> record, also when IndexedDB is unavailable
 const _scanSending = {};                     // id -> the send in progress (one at a time)
+// id -> how it ended, { job } or { err } (1.683.0, #119). The app sends a waiting scan by itself when the signal is back. The
+// scan screen did not hear of it: it kept saying "Waiting for signal", and Try now then read the same menu a second time.
+const _scanEnd = {};
 function pendingScansList(){
   try { const l = JSON.parse(localStorage.getItem(PENDING_SCANS_KEY) || "[]"); return Array.isArray(l) ? l : []; }
   catch(e){ return []; }
@@ -11324,7 +11348,11 @@ function sendPendingScan(cfg, id, onProgress){
   if (_scanSending[id]) return _scanSending[id];
   _scanSending[id] = (async ()=>{
     const rec = await pendingScanGet(id);
-    if (!rec) return { gone:true };
+    if (!rec){
+      const end = _scanEnd[id];
+      if (end && end.err) throw end.err;
+      return end ? { job: end.job } : { gone:true };
+    }
     rec.staged = rec.staged || [];
     const n = rec.dataUrls.length;
     for (let i = 0; i < n; i++){
@@ -11332,7 +11360,7 @@ function sendPendingScan(cfg, id, onProgress){
       const path = "photos/scan-staging/" + id + "/" + i + ".jpg";
       try { await uploadScanPhoto(cfg, path, rec.dataUrls[i]); }
       catch(e){
-        if (!scanRetryable(e)){ await pendingScanDrop(cfg, id, { deleteStaged:true }); throw e; }
+        if (!scanRetryable(e)){ _scanEnd[id] = { err: e }; await pendingScanDrop(cfg, id, { deleteStaged:true }); throw e; }
         logMsg("SCAN", "Photo " + (i + 1) + " of " + n + " not sent yet (" + ((e && (e.status || e.message)) || "no signal") + ")");
         return { waiting:true, sent: rec.staged.filter(Boolean).length, of:n };
       }
@@ -11350,10 +11378,11 @@ function sendPendingScan(cfg, id, onProgress){
         return { waiting:true, sent:0, of:n };
       }
       if (e && (e.retry || scanRetryable(e))) return { waiting:true, sent:n, of:n };
+      _scanEnd[id] = { err: e };
       await pendingScanDrop(cfg, id, { deleteStaged:true });
       throw e;
     }
-    if (job && job.id) await scanPagesPut(job.id, rec.dataUrls);
+    if (job && job.id){ _scanEnd[id] = { job: job }; await scanPagesPut(job.id, rec.dataUrls); }
     await pendingScanDrop(cfg, id, { deleteStaged: !job });
     return { job: job };
   })().finally(()=> { delete _scanSending[id]; });
@@ -15526,8 +15555,9 @@ function PlaceRatingFields({place, onChange, size}){
   return (
     <div>
       {RATING_PARTS.map(part => (
+        // wrap: on a very narrow screen (150% zoom, #118) the stars go under their word, all five on the screen
         <div key={part.key} className="row between"
-             style={{alignItems:"center", gap:10, marginBottom:4}}>
+             style={{alignItems:"center", gap:10, rowGap:0, flexWrap:"wrap", marginBottom:4}}>
           <span className="small" style={{flex:"none", minWidth:86}}>{part.label}</span>
           <StarRater size={size || 30} value={place ? place[part.key] : 0}
             onChange={(v)=> onChange(part.key, v)} />
@@ -17353,6 +17383,8 @@ function App({openShare}){
   const [update, setUpdate]   = useState(null);            // {version} when a newer build is live
   const [updMsg, setUpdMsg]   = useState("");              // transient text for manual check
   const [offline, setOffline] = useState(()=> typeof navigator !== "undefined" && navigator.onLine === false);
+  // This account was made a moment ago, on this device (set by sign-up, read before the welcome notice lets it go).
+  const [freshAcct] = useState(()=>{ try { return localStorage.getItem("mc_welcome_new") === "1"; } catch(e){ return false; } });
   const [usernameNudge, setUsernameNudge] = useState(false);  // first-run "pick a username" prompt
   const [profile, setProfile] = useState(null);               // {username, display_name} for greetings/identity
   const [pendingReqs, setPendingReqs] = useState(0);          // incoming connection requests awaiting accept
@@ -17589,17 +17621,20 @@ function App({openShare}){
   // hasn't skipped before, offer to pick one. Covers new AND existing users
   // (anyone logged in without a username). Silent if the profiles table isn't
   // set up yet or we're offline.
+  // 1.683.0 (#121): an account made a moment ago has no username, so it is asked at once. Before, the page came seconds later, on
+  // top of whatever they had started, and one lost answer hid it until a reload.
   useEffect(()=>{
     if (!ready || needSetup || !configComplete(config)) return;
     let alive = true;
+    const dismissed = ()=>{ try { return localStorage.getItem(usernameNudgeKey(config)) != null; } catch(e){ return false; } };
+    if (freshAcct && !dismissed()) setUsernameNudge(true);
     (async ()=>{
       try {
-        const p = await getMyProfile(config);
+        const p = await askAgain(()=> getMyProfile(config), ()=> alive);
         if (!alive) return;
-        setProfile(p);                                    // power greetings / identity app-wide
-        let dismissed = false;
-        try { dismissed = localStorage.getItem(usernameNudgeKey(config)) != null; } catch(e){}
-        if (!dismissed && p && !p.username) setUsernameNudge(true);
+        setProfile(was => was && was.username ? was : p);     // power greetings / identity app-wide; never over a name claimed meanwhile
+        if (p && p.username) setUsernameNudge(false);
+        else if (p && !dismissed()) setUsernameNudge(true);
       } catch(e){ /* table missing / offline -> skip */ }
     })();
     return ()=>{ alive = false; };
@@ -17653,7 +17688,8 @@ function App({openShare}){
   useEffect(()=> { offCtxRef.current = { menus, restaurants }; }, [menus, restaurants]);
   // Get started (1.681.0). Known = this account's own data has been read once on this device, so a member who signs in on a new
   // phone never sees the first steps while their places are still on the way.
-  const [gsKnown, setGsKnown] = useState(()=> !!((loadCache() || {}).lastSync));
+  // A new account has nothing on the way, so it need not wait for the first sync (1.683.0, #121).
+  const [gsKnown, setGsKnown] = useState(()=> freshAcct || !!((loadCache() || {}).lastSync));
   const [friendN, setFriendN] = useState(0);
   const gsMeta = (meta && meta.get_started) || {};
   // RULE: nothing is shown or saved before data/meta.json was really read (metaOk). It is one record, so a save made from an
@@ -18066,6 +18102,10 @@ function App({openShare}){
     // (their own light state) and back the saved-list records, the First List
     // and Share the Love badges, and the share counter. auxLoaded gates badge
     // evaluation so we never seed/toast before this data has arrived.
+    const metaP = loadMeta(cfg).catch(e => {
+      logMsg("WARN","meta load failed, asking again: " + e.message);
+      sleep(ASK_AGAIN_MS[0]).then(()=> askAgain(()=> loadMeta(cfg))).catch(e2 => logMsg("WARN","meta load failed: " + e2.message));
+    });
     (async ()=>{
       try {
         const lr = await ghGetFile(cfg, "data/lists.json");
@@ -18105,9 +18145,21 @@ function App({openShare}){
       } catch(e){ logMsg("WARN","wines load failed: " + e.message); }
       await loadHomeMeals(cfg);
       await loadPlans(cfg);
+      await metaP;
       try {
+        const sr = await ghGetFile(cfg, "data/splits.json");
+        setSplits(Array.isArray(sr.data) ? sr.data : []);
+      } catch(e){ logMsg("WARN","splits load failed: " + e.message); }
+      setAuxLoaded(true);
+    })();
+    // eslint-disable-next-line
+  },[]);
+  // data/meta.json: the colour, friends' names, the Home photo, Get started. 1.683.0 (#121): asked for at once, beside the lists, not
+  // after six other files, and asked again when an answer is lost. Throws when it could not be read.
+  async function loadMeta(cfg){
         const mr = await ghGetFile(cfg, "data/meta.json");
-        const m = (mr.data && typeof mr.data === "object" && !Array.isArray(mr.data)) ? mr.data : {};
+        // A save made meanwhile has read the record itself (see saveMeta) and is newer than this answer.
+        const m = metaOkRef.current ? (metaRef.current || {}) : (mr.data && typeof mr.data === "object" && !Array.isArray(mr.data)) ? mr.data : {};
         setMeta(m); setMetaOk(true);
         // Venmo @handles sync via meta - seed the module cache from the saved map.
         try { hydrateVenmoHandles(m.venmo_handles || {}); } catch(_e){}
@@ -18126,15 +18178,7 @@ function App({openShare}){
             ghPutFile(cfg, "data/meta.json", seeded, null).catch(()=>{});
           }
         } catch(_e){}
-      } catch(e){ logMsg("WARN","meta load failed: " + e.message); }
-      try {
-        const sr = await ghGetFile(cfg, "data/splits.json");
-        setSplits(Array.isArray(sr.data) ? sr.data : []);
-      } catch(e){ logMsg("WARN","splits load failed: " + e.message); }
-      setAuxLoaded(true);
-    })();
-    // eslint-disable-next-line
-  },[]);
+  }
 
   /* ---- 1.641.0 (Batch E, feature 4): guest orders carried into the log ---------------------------------------
      A phone that ordered through group order links without an account and is now signed in: its rows come back
@@ -21450,7 +21494,7 @@ function McLine({guest}){ return <div className={"mc-line" + (guest ? " guest" :
 function NewLookBar({onShare, onChat, chatDot, onOpenSettings, pendingReqs}){
   return (
     <div className="nl-bar">
-      <div className="nl-word"><McMark h={22} />MenuCaptain</div>
+      <div className="nl-word"><McMark h={22} /><span className="nl-word-t">MenuCaptain</span></div>
       <div className="nl-bar-r">
         {onShare ? (
           <button type="button" className="nl-ib" aria-label="Share MenuCaptain" title="Share MenuCaptain" onClick={onShare}>
@@ -25498,12 +25542,19 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
             ? (hidden
                 ? (hidden === 1 ? "One of your places matches, but the filters above hide it."
                                 : hidden + " of your places match, but the filters above hide them.")
-                : "Not in your places yet. Use “Find on Google” above to add it.")
+                : "Not in your places yet. Find it on Google above, or add it by its name.")
             : statusFilter === "try" ? (unmarkedCount
                 ? "You've saved " + countLabel(unmarkedCount, "place") + " you haven't been to. Open one and tap the book icon to add it here."
                 : "Add a place and mark it “Want to try,” or tap the book icon on any place.")
             : statusFilter === "been" ? "Log a visit to a place and it shows up here."
             : "Add a restaurant in this location, or pick a different filter."}</div>
+          {/* #120 (1.683.0): "Add a place" was only here for somebody with no places at all. Google can be off, used up, or not
+              know the place, so its name alone is enough, as on a visit (1.682.0). */}
+          {q && !hidden && onCreateRestaurant ? (
+            <button type="button" className="btn ghost sm" style={{marginTop:12, maxWidth:"100%", overflowWrap:"anywhere"}}
+              onClick={()=>{ const p = placeByName(query, restaurants); if (!p) return; if (p.had) onOpen(p.rec); else { setQuery(""); onCreateRestaurant(p.rec); } }}>
+              <Icon name="plus" size={15} color="var(--accent)" />Just add "{query.trim()}"</button>
+          ) : null}
           {hidden ? (
             <button type="button" className="btn ghost sm" style={{marginTop:12}}
               onClick={()=>{ onFilterChange("All"); setCuisineFilter("All"); setStatusFilter("all"); }}>
@@ -35428,7 +35479,7 @@ function ActionSheet({onClose, onPick, pendingReqs, sharesCount}){
         <Item what="atRestaurant" icon="locate" nlIcon="pin" t1="Already at the restaurant"
           t2="Get the menu, order smarter, save the memory" />
         <Item what="nearMe"     icon="pin" nlIcon="locate" t1="Find places near me"  t2="Discover spots around you" />
-        <Item what="findPlace"  icon="search"  t1="Find a place"         t2="Your places, or anywhere on Google" />
+        <Item what="findPlace"  icon="search"  t1="Find a place"         t2="Your places, Google, or add one by hand" />
         <div className="sheet-gap" style={{borderTop:"1px solid var(--line-soft)", margin:"2px 0 6px"}} />
         <Item what="scanMenu"   icon="camera"  t1="Scan or find a menu"  t2="Photo, their website, or a link" />
         <Item what="logVisit"   icon="plate" nlIcon="edit" t1="Log a visit"          t2="Record a meal and rate it" />
@@ -37472,11 +37523,9 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
   }
   /* 1.682.0: a place by its name alone, the same record the Add place form makes from a name. Google's facts can join later. */
   function addByName(){
-    const n = restQuery.trim().replace(/\s+/g, " "); if (!n || !onCreateRestaurant) return;
-    // An iPhone types a curly apostrophe, so punctuation never makes it another place. A name with no Latin letters is compared as it is.
-    const key = (x)=> normPlaceName(foldText(x || "")) || foldText(x || ""), same = restaurants.find(r => key(r.name) === key(n));
-    const rec = same || { id: uid("rest"), name: n, cuisine: "", location: "", address: "", phone: "", website: "", notes: "", favorite: false, added_date: todayISO() };
-    if (!same) onCreateRestaurant(rec);
+    const p = onCreateRestaurant ? placeByName(restQuery, restaurants) : null; if (!p) return;
+    const rec = p.rec;
+    if (!p.had) onCreateRestaurant(rec);
     setRestId(rec.id); setRestOpen(false); setRestQuery(""); setGResults([]); setGErr("");
   }
   const [date,setDate]     = useState(D && D.date ? D.date : existing ? existing.date
@@ -40426,6 +40475,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
   // place. Chris, 07-18: it was used once and had to be typed again on every refresh.
   const typedSiteRef           = useRef({ site:"", forRest:"" });
   const [sendProgress, setSendProgress] = useState([0, 0]);
+  const [trying, setTrying] = useState(false);    // a try of its own, while the screen says "Waiting for signal"
   // Set while a scan needs the app open; cleared when that ends, however it
   // ends, and when this screen closes. See SCAN_INFLIGHT_KEY.
   useEffect(()=>{
@@ -40632,14 +40682,27 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
                meta: { restaurant_id: presetRestaurantId || "", menu_id: presetMenuId || "", add_to: presetMenuId ? "" : (addToMenuId || "") } } });
     sendSaved(id);
   }
-  async function sendSaved(id){
-    setErrMsg(""); setPhase("sending"); setStep("working");
-    setSendProgress(p => [p[0] || 0, dataUrls.length || p[1]]);
+  // quiet: a try nobody tapped. The waiting screen stays as it is, with its buttons, until there is news.
+  async function sendSaved(id, quiet){
+    if (quiet) setTrying(true);
+    else {
+      setErrMsg(""); setPhase("sending"); setStep("working");
+      setSendProgress(p => [p[0] || 0, dataUrls.length || p[1]]);
+    }
     let r = null;
     try { r = await sendPendingScan(config, id, (sent, of)=> setSendProgress([sent, of])); }
     catch(err){
+      setTrying(false);
+      if (savedScanId.current !== id) return;
       logMsg("ERROR","Digitize failed: " + err.message);
       setPhase(""); setErrMsg(err.message); setStep("error");
+      return;
+    }
+    setTrying(false);
+    if (savedScanId.current !== id) return;          // stopped, or another scan started, while this try was on its way
+    if (r && r.gone){
+      logMsg("SCAN", "A saved scan is no longer on this phone");
+      setPhase(""); setErrMsg("This scan is no longer waiting on this phone. If its menu isn't in your places, scan it again."); setStep("error");
       return;
     }
     if (r && r.waiting){
@@ -40663,6 +40726,28 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
       setStep("error");
     }
   }
+
+  // Waiting for signal (#119): this screen promises that the photos go by themselves, so it looks for the signal too. The send is
+  // shared with the app's own (one at a time, see sendPendingScan), so nothing goes twice.
+  useEffect(()=>{
+    if (step !== "working" || phase !== "waiting") return;
+    const id = savedScanId.current;
+    let t = null;
+    const go = ()=>{ if (navigator.onLine !== false && document.visibilityState === "visible") sendSaved(id, true); };
+    const soon = ()=>{ clearTimeout(t); t = setTimeout(go, 1200); };   // "online" comes a moment before requests work
+    const look = ()=>{
+      const p = pendingScansList().find(x => x.id === id);
+      if (p) setSendProgress(v => [Math.max(v[0] || 0, p.sent || 0), p.n || v[1]]);
+      else sendSaved(id, true);                      // it went by itself: take over from there
+    };
+    const iv = setInterval(go, 15000);
+    window.addEventListener("online", soon);
+    window.addEventListener("mc-pending-scans", look);
+    document.addEventListener("visibilitychange", soon);
+    return ()=>{ clearInterval(iv); clearTimeout(t); window.removeEventListener("online", soon);
+      window.removeEventListener("mc-pending-scans", look); document.removeEventListener("visibilitychange", soon); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, phase]);
 
   // A photo scan's menu is in: on to review. Shared by the server job and the
   // phone path.
@@ -41499,8 +41584,12 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
         {step === "working" && phase === "waiting" && (
           <div className="empty scan-waiting" style={{paddingTop:"14vh"}}>
             <div className="big">Waiting for signal</div>
-            <div>{(sendProgress[0] ? sendProgress[0] + " of " + sendProgress[1] + " photos got through. " : "")
-              + "The signal is too weak to send the rest right now."}</div>
+            {/* #122: with all the photos sent there is no "rest", and nothing has been read yet. */}
+            <div role="status">{trying ? "Trying again now."
+              : sendProgress[1] && sendProgress[0] >= sendProgress[1]
+              ? (sendProgress[1] === 1 ? "Your photo got through." : "All " + sendProgress[1] + " photos got through.") + " Reading starts as soon as there is signal."
+              : sendProgress[0] ? sendProgress[0] + " of " + sendProgress[1] + " photos got through. The signal is too weak to send the rest right now."
+              : "The signal is too weak to send your " + (sendProgress[1] === 1 ? "photo" : "photos") + " right now."}</div>
             <div className="card" style={{margin:"18px auto 0", maxWidth:420, padding:"12px 14px", textAlign:"left",
                  border:"1px solid rgba(var(--accent-rgb),0.45)"}}>
               <div className="small" style={{fontWeight:600}}>Your photos are saved on this phone</div>
@@ -41510,8 +41599,10 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
                 it again later.
               </div>
               <button className="btn primary" style={{marginTop:12, width:"100%"}} onClick={close}>Done for now</button>
-              <button className="btn ghost sm" style={{marginTop:8}} onClick={()=> sendSaved(savedScanId.current)}>Try now</button>
-              <button className="btn ghost sm" style={{marginTop:8, marginLeft:8}} onClick={stopWaiting}>Stop this scan</button>
+              <div className="row" style={{gap:8, marginTop:8}}>
+                <button className="btn ghost sm" style={{flex:1}} disabled={trying} onClick={()=> sendSaved(savedScanId.current)}>Try now</button>
+                <button className="btn ghost sm" style={{flex:1}} onClick={stopWaiting}>Stop this scan</button>
+              </div>
             </div>
           </div>
         )}
@@ -41959,7 +42050,9 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
             </button>
             {saveHint ? (
               <div className="tiny save-hint" role="status"
-                style={{marginTop:8, textAlign:"center", color:"var(--text-dim)"}}>{saveHint}</div>
+                style={{marginTop:8, textAlign:"center", color:"var(--text-dim)"}}>{saveHint}
+                {saveHint === "To save, add a menu name." && labelRef.current ? <>{" "}<button type="button" className="linkish" style={{fontSize:"inherit", padding:"6px 2px"}}
+                  onClick={()=> labelRef.current && labelRef.current.scrollIntoView({ block:"center", behavior:"smooth" })}>Choose a name</button></> : null}</div>
             ) : null}
             <div style={{height:20}} />
           </div>
@@ -45861,6 +45954,14 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
 /* #90 item 12: a place from anywhere (your places, Near me, Spin, a Google search) as a ballot candidate.
    A saved place keeps its own id; a Google place you have saved becomes that saved place, so the ballot
    never holds the same restaurant twice; anything else is "g:" + its Google id, as the fair-spot rows are. */
+// A place from a typed name alone: { rec, had }. had: it is one of theirs already, however the apostrophe is typed (an iPhone types
+// a curly one). A name with no Latin letters is compared as it is.
+function placeByName(typed, restaurants){
+  const n = String(typed || "").trim().replace(/\s+/g, " "); if (!n) return null;
+  const key = (x)=> normPlaceName(foldText(x || "")) || foldText(x || ""), had = (restaurants || []).find(r => r && key(r.name) === key(n));
+  return had ? { rec: had, had: true }
+    : { rec: { id: uid("rest"), name: n, cuisine: "", location: "", address: "", phone: "", website: "", notes: "", favorite: false, added_date: todayISO() }, had: false };
+}
 function voteCandFrom(p, restaurants){
   if (!p || !p.name) return null;
   if (p.id) return { id: p.id, name: p.name, place_id: p.google_place_id || null,
@@ -46440,6 +46541,17 @@ function VoteStart({cfg, profile, restaurants, menus, visits, seed, onClose, onS
               </div>
             ) : null}
             {gShown && gErr ? <div className="tiny faint" style={{padding:"10px 14px"}}>{gErr}{seePro(gCap)}</div> : null}
+            {/* #120: a place by its name alone can stand on the ballot too. */}
+            {q.trim() && !pool.length && chosen.length < MAX && !has("g:" + q.trim()) ? (
+              <button type="button" className="pick-row" style={{padding:"10px 12px", display:"flex", gap:10, alignItems:"center", cursor:"pointer",
+                  width:"100%", background:"none", border:0, textAlign:"left", font:"inherit"}}
+                onClick={()=>{ const p = placeByName(q, restaurants); if (!p) return;
+                  const c = voteCandFrom(p.had ? p.rec : { name: p.rec.name }, restaurants); if (c && !has(c.id)) toggleCand(c); setQ(""); }}>
+                <Icon name="plus" size={15} color="var(--accent)" />
+                <span className="small" style={{flex:1, minWidth:0, fontWeight:600, color:"var(--accent)", overflowWrap:"anywhere"}}>
+                  {"Just add \u201c" + q.trim() + "\u201d"}</span>
+              </button>
+            ) : null}
             {gShown && gRes.length ? (
               <div className="tiny faint" style={{padding:"10px 12px 2px"}}>From Google</div>
             ) : null}
@@ -51039,7 +51151,7 @@ function setDefaultTab(key){
    ============================================================ */
 async function getMyProfile(cfg){
   const res = await fetch(apiBase(cfg) + "/api/profile/me", { headers: await authHeaders(cfg) });
-  if (!res.ok) throw new Error("Could not load your profile.");
+  if (!res.ok){ const e = new Error("Could not load your profile."); e.status = res.status; throw e; }
   return res.json();   // { username, display_name }
 }
 async function checkUsername(cfg, username){
@@ -55591,7 +55703,10 @@ function SetupScreen({initial, onSave, onClose, asOverlay}){
     } catch(e){}
     return false;
   });
-  const [mode,setMode]       = useState(()=> readProCode() && !isStandalone() ? "signup" : "signin");   // signin | signup | forgot. A code in the link is for somebody new (1.673.0)
+  // A friend's plain invite link (1.683.0, #122). Not a shared visit: its page has its own "Sign in to save it" for members.
+  const [invited] = useState(()=>{ const v = readInvite(); let back = false; try { back = !!localStorage.getItem(AFTER_SIGNUP_KEY); } catch(e){}
+    return v && v.who && !v.asked && !v.sv && !v.at && !back && !arrivedFor && !isStandalone() && !(initial && initial.email) ? v : null; });
+  const [mode,setMode]       = useState(()=> (readProCode() || invited) && !isStandalone() ? "signup" : "signin");   // signin | signup | forgot. A link from a friend is for somebody new (1.673.0)
   const [email,setEmail]     = useState(initial ? (initial.email || "") : "");
   // The read-back card: shown once for an address before its account is made.
   const [readBack,setReadBack] = useState(false);
@@ -55997,6 +56112,13 @@ function SetupScreen({initial, onSave, onClose, asOverlay}){
             afterwards. Or close this and open MenuCaptain from your home screen instead.
           </div></div>
         ) : null}
+        {mode !== "forgot" && invited && !readProCode() ? (
+          <div className="n2-banner"><div>
+            <b>{inviteName(invited)} invited you</b>
+            MenuCaptain remembers what you ordered and what you loved, and helps you pick from the menu in front of
+            you. {mode === "signup" ? "Create your account" : "Sign in"} and you can add them as a friend with one tap.
+          </div></div>
+        ) : null}
         {mode !== "forgot" && readProCode() ? (
           <div className="n2-banner"><div>
             <b>Your free Pro is waiting</b>
@@ -56046,7 +56168,7 @@ function SetupScreen({initial, onSave, onClose, asOverlay}){
         ) : null}
         <div className={"n2-body" + (mode === "signin" ? "" : " n2-top")}>
           {/* Create account hides the photo and the name with it. A friend with a code lands here first (1.673.0). */}
-          {mode === "signup" && readProCode() ? <McLine guest /> : null}
+          {mode === "signup" && (readProCode() || invited) ? <McLine guest /> : null}
           {banners}
           {seg}
           {mode !== "signin" ? (

@@ -92,7 +92,8 @@ The one you are on is highlighted.
   and hours come along automatically.
 - **Places**: your list of restaurants. Its search box looks through your places;
   type a name you don't have and **Find on Google** appears, with the same
-  optional **City** box, so you can find and add a place in another city.
+  optional **City** box, so you can find and add a place in another city. Google
+  doesn't know it? Tap **Just add** to keep the name you typed.
 - **The plus (+) button**: quick actions, not a page. **Already at the
   restaurant** comes first, the same two-step as the card on Home. **Find places
   near me** discovers spots around you, and **Find a place** searches your places or anywhere on
@@ -1215,7 +1216,7 @@ try** still saves it as a recommendation instead.
 your phone first and go up one at a time. If the signal gives out, the scan says it is
 **Waiting for signal**, a bar at the top says the same, and it finishes by itself the
 next time MenuCaptain has signal (leave it open, or just open it again later). A photo
-that already got through is never sent twice.
+that already got through is never sent twice, and the menu counts as one scan.
 
 **Notifications.** Turn on Settings, **Notifications**, and MenuCaptain tells you the
 moment a friend shares something with you, joins your visit or replies, when anything
@@ -1515,7 +1516,7 @@ The other half of eating together: deciding. Open **Find a place** (from the
 people?**. Pick two to five places, and send the link to whoever is
 coming. They don't have to be places you've saved: type a name in **Search your
 places or Google** and tap **Search Google for** it to put any restaurant on the
-ballot. Give people 15 minutes up to 24 hours to vote.
+ballot, or **Just add** to put the name on it as you typed it. Give people 15 minutes up to 24 hours to vote.
 
 **Blind vote.** Turn on **Blind vote** and nobody sees the names until voting
 closes. Each place becomes Mystery A, Mystery B and so on, with a short line about
