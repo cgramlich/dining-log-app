@@ -32375,6 +32375,10 @@ function loadScriptOnce(src){
 function expenseDataForVisit(v, r){
   const sp = v.split || null;
   const usingSplit = !!(sp && Array.isArray(sp.items) && sp.items.length);
+  // 1.684.0 (MC-008): a split saved on a visit keeps its tax and discount in its inputs, not beside its items. Read there,
+  // or $40.00 of dishes with $5.00 off, $3.00 tax and $8.00 tip says "includes $6.00 tax & tip" and never shows the $5.00.
+  const st = usingSplit && sp.inputs ? splitTotals(splitRestore(sp.inputs)) : null;
+  const known = !!(st && !st.clash);
   const items = usingSplit
     ? sp.items.map(it => ({ name: it.name, price: Number(it.price) || 0 }))
     : visitAllDishes(v).filter(d => d && parsePrice(d.price)).map(d => ({ name: d.name, price: parsePrice(d.price) }));
@@ -32401,6 +32405,7 @@ function expenseDataForVisit(v, r){
   // tax in dollars from the saved split (for the optional itemized
   // tax/gratuity breakout); null when there's no split to read it from.
   const spTax = (()=>{
+    if (known) return st.taxCents > 0 ? st.taxCents / 100 : null;
     const pt = !usingSplit && v.receipt && v.receipt.parts;
     if (pt && pt.tax && total === rt) return pt.tax;
     if (!sp || sp.tax == null) return null;
@@ -32411,7 +32416,7 @@ function expenseDataForVisit(v, r){
   return { date: v.date, merchant: (r && r.name) || v.restaurant_name || "Restaurant",
     city: (r && (r.city || r.location)) || "", items: items, total: total,
     tax: spTax,
-    disc: usingSplit ? Number(sp.disc) || 0 : (v.receipt && v.receipt.parts && total === rt && Number(v.receipt.parts.disc)) || 0,
+    disc: usingSplit ? (known ? st.discCents / 100 : 0) : (v.receipt && v.receipt.parts && total === rt && Number(v.receipt.parts.disc)) || 0,
     people: (sp && sp.people) || (visitPeopleNames(v) || []).map(n => ({ name: n })),
     receipts: [
       (v.receipt && v.receipt.photo) ? { key:"itemized", label:"Itemized check", path:v.receipt.photo } : null,
@@ -33049,7 +33054,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   const [savedToVisit, setSavedToVisit] = useState(false); // one-tap save state (fromVisit)
   const fileRef = useRef(null);
 
-  const money = c => (c < 0 ? "\u2212" : "") + "$" + (Math.abs(Math.round(c)) / 100).toLocaleString("en-US", { minimumFractionDigits:2, maximumFractionDigits:2 });
+  const money = c => (c < 0 ? "\u2212\u2060" : "") + "$" + (Math.abs(Math.round(c)) / 100).toLocaleString("en-US", { minimumFractionDigits:2, maximumFractionDigits:2 });
 
   // ---- scan the check: STAGE one or more photos (e.g. the itemized receipt +
   // a separate tax/tip/total slip), then read them together. onFiles appends;
@@ -33386,6 +33391,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
     const res = runSplit();
     setSplit(res);
     persistSplitToVisit(res);
+    splitOpenedAs.current = splitForm;   // the visit holds this now: a change after it asks before it is thrown away
     setSavedToVisit(true);
     setStep("result");
   }
@@ -33597,7 +33603,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   const splitForm = JSON.stringify([lines.map(l => [l.name, l.price, l.qty]), people, assign, rtotal, tip, tipMode, tax, taxMode, disc, fee, mode]);
   const splitOpenedAs = useRef(null);
   if (splitOpenedAs.current === null) splitOpenedAs.current = splitForm;
-  const splitDirty = !savedToVisit && (splitForm !== splitOpenedAs.current || shots.length > 0);
+  const splitDirty = splitForm !== splitOpenedAs.current || (shots.length > 0 && !savedToVisit);
   const leaveSplit = async (go)=>{
     if (!splitDirty || await ask({ title: "Leave this split?", why: "What you've entered here hasn't been saved.",
                                    no: "Keep splitting", yes: "Leave", safeFirst: true })) go();
@@ -34186,7 +34192,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
                 </div>
               ) : (
                 <button className="btn primary" style={{marginTop:10}}
-                  onClick={()=>{ persistSplitToVisit(split); setSavedToVisit(true); }}>
+                  onClick={()=>{ persistSplitToVisit(split); splitOpenedAs.current = splitForm; setSavedToVisit(true); }}>
                   {initialSplit ? "Save changes to this visit" : "Save to this visit"}
                 </button>
               )
