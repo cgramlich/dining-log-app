@@ -307,7 +307,7 @@ Your phone's **Back** button closes the screen you're on. With a dish open on a 
 it closes the dish first and keeps you on the menu. So does the **<** at the top left
 while a dish or a sheet is open over the menu: it closes that and keeps you on the menu. On a visit you've
 typed into, it first asks **Leave without saving?**, and **Keep editing** takes
-you back to it.
+you back to it. **Cancel** asks the same, there and on a check split you've worked on.
 
 **Edited in two places at once?** If you change a visit in one tab (or on your
 phone) while it is also open somewhere else, saving keeps both sets of changes.
@@ -506,9 +506,10 @@ you order. Those are look-alikes, not this restaurant's version, and they say so
 When a real photo exists they are not offered. While you are editing dishes, a tap
 does not open the card.
 
-**Original.** A menu you scan with your camera keeps the photos you took. On its
-page, **Original** shows them, with the date you took them (tap a page to zoom in,
-tap again to zoom out), and **Easy read** brings the dishes back. The photos stay
+**Original.** A menu you scan with your camera keeps the photos you took. At the top of its
+page, right under the menu's name, are two buttons: **Easy read**, the dishes, and **Original**, your
+photos of the printed page, with the date you took them. Tap a page to zoom in, and
+tap again to zoom out. In Original only the photos show; tap **Easy read** and everything else is back. The photos stay
 yours: sharing a menu or starting a group order sends the dishes only. Menus
 scanned before this version, and menus pulled from a link, have no Original.
 
@@ -623,16 +624,22 @@ other diners shared are not included yet.
 You do not have to open the visit form to record what you ordered. On any menu,
 tap a dish and its card has **I ordered this** and **Maybe**.
 
+**Your meal, step by step.** When you're at the restaurant, a bar along the bottom of the menu shows five small steps:
+**Choose, Order, Photos, Check, Rate**. The one you are on is marked, and the line under them says what comes **Next**, with the
+button for it: the camera when your plate comes, **Scan check** when the check does, **Rate it** at the end. It moves by itself. It starts when you come in from **Already
+at the restaurant?** on Home, when you photograph the menu that day, or when you pick a first dish. Reading a menu at home, you
+don't see it. Tap the bar for your list and for what each step is. Nothing is required, and the **X** hides the steps for this meal;
+**Keep these steps on the menu**, in your list, brings them back.
+
 **Maybe** keeps a dish at hand for when the server comes: the menu shows **Maybe tonight**
-beside it, and a bar along the bottom of the menu says **Thinking about**. Tap the bar for your list. Each
-dish has an empty box. Order aloud, then tick what you ordered. The rest stay under **Still thinking about**.
+beside it, and the bar at the bottom says **Thinking about**. Tap the bar for your list. Each
+dish has an empty box. Order aloud, then tap what you ordered. The rest stay under **Still thinking about**.
 Ordered something you hadn't marked? **Ordered something else** searches every menu here and Off the menu, or
 adds the dish if it isn't printed. Maybes are for tonight only, unless you have a plan for another day (see **Plan a visit**).
 
-**Your order, step by step.** Your list becomes **Your order tonight** and five small steps run along the top:
-**Choose, Order, Photos, Check, Rate**. A line under them says what comes **Next**. Nothing is required:
-tap **Skip photos** if you don't want any, or **No check, rate it** if you didn't get an itemized check. **Who's with you?** is there
-too, and you can answer it later. Tick a dish by mistake? Tap the box again and it goes back to thinking about it.
+**Your order.** Once you've ordered, your list becomes **Your order tonight**, with the same five steps along the top. Tap **Skip
+photos** there if you don't want any, or **No check, rate it** if you didn't get an itemized check. **Who's with you?** is there
+too, and you can answer it later. Tapped a dish by mistake? Tap the box again and it goes back to thinking about it.
 
 **Can't decide?** With two or more Maybes, the tray has **Pick one for me**: it
 chooses one of them and says why, from what you've loved (one AI request). Or tap
@@ -752,7 +759,7 @@ box above and tap **Add**. A menu pulled from a link has no photo, so it shows t
 
 **Something not on the menu.** Tonight's special, something they made because
 you asked, a dish the scan missed: type it under **What you had** and tap
-**Add** (the list also offers **Add "whatever you typed"**). It goes on the visit
+**Add** (the list also offers **Add "whatever you typed"**). Forgot to tap Add? **Save** keeps it too. It goes on the visit
 like any other dish, so a friend you share the visit with sees it in what you
 had, and it is offered again the next time you log a visit at that place. If it
 was a special, tap **Mark as special** under the dish: it gets a small gold
@@ -963,6 +970,7 @@ to open it, and **Back** brings you to the answer again. Ask a follow-up in the 
 
 As your lists grow you can filter them quickly:
 
+- Accents and capitals don't matter: "cafe" finds Café, on **History**, on a menu and in **Places**.
 - On **History**, the search box at the top finds a dish you had, and filters your visits by restaurant
   name or by anything in your visit notes. (For a real question, use the **Ask** box above it.) A **Sort** row lets you order them
   by newest, oldest, highest rated, or restaurant, and the sort and search work
@@ -1617,8 +1625,12 @@ several of the same item (like **3 GL Prisoner** at one price), a **Split into 3
 button breaks it into separate per-unit rows so you can give each one to a
 different person.
 
-Tap **See the split summary** and you get each person's total (their items plus a
-proportional share of tax and tip), adding up exactly to the real check. **Share**
+**When the total and the dishes don't agree.** If the dishes come to more than the total, the app asks which one is right
+before it splits anything: split what the dishes come to, or keep the total and say the difference was taken off. If the
+total is higher than everything on the check, the difference gets its own line, **Unaccounted**, so it never hides in the tax or the tip.
+
+Tap **See the split summary** and you get each person's total, and what it is made of: their items, and their part of any
+discount, the tax, the fees and the tip. Every line adds up exactly to the real check. **Share**
 hands a plain-text breakdown to your phone so you can drop it in the group chat.
 
 **Save split** keeps it: give the split a name and it lands under **You ->
