@@ -697,6 +697,9 @@ goes up by itself.
 Tap the plus button and choose "Log a visit." You can fill in as much or as
 little as you like:
 
+**The place.** Type its name. If it isn't one of yours yet, tap **Find on Google**, **Near me**, or **Just add** to keep the
+name you typed. It joins your places when you tap it.
+
 **Date and rating.** Pick the date, then rate the place on three things:
 **Food**, **Service** and **Atmosphere**. Rate one, two or all three, whatever
 you have an opinion about. Each is in half-stars: tap the left side of a star

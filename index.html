@@ -3352,7 +3352,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.681.0";
+const APP_VERSION   = "1.681.1";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -5433,6 +5433,9 @@ goes up by itself.
 
 Tap the plus button and choose "Log a visit." You can fill in as much or as
 little as you like:
+
+**The place.** Type its name. If it isn't one of yours yet, tap **Find on Google**, **Near me**, or **Just add** to keep the
+name you typed. It joins your places when you tap it.
 
 **Date and rating.** Pick the date, then rate the place on three things:
 **Food**, **Service** and **Atmosphere**. Rate one, two or all three, whatever
@@ -17613,7 +17616,7 @@ function App({openShare}){
   useEffect(()=>{ if (gsShow && !gsMeta.on) gsPatch({ on: Date.now() }); /* eslint-disable-next-line */ }, [gsShow]);
   useEffect(()=>{ if (gsKnown && metaOk && gsAll && gsMeta.on && !gsMeta.end && !gsMeta.hid){ gsPatch({ end: Date.now() }); flash("You're all set, Captain."); } /* eslint-disable-next-line */ }, [gsAll, gsKnown, metaOk]);
   const gsGo = {
-    onMenu:   ()=> setOverlay({ type:"scanMenu" }),
+    onMenu:   ()=> setOverlay({ type:"scanMenu", photoFirst:true }),
     // With no menu yet there is nothing to ask about, so the first step opens. Otherwise: the place of the newest menu.
     // The newest menu, with the Ask box already open. With no menu yet there is nothing to ask about, so step one opens.
     onAsk:    ()=>{
@@ -17622,7 +17625,7 @@ function App({openShare}){
         const at = list.map(m => String(m.captured_date || m.last_updated || "")).sort().pop();
         if (!best || at > best.at) best = { rid, at, id: list[0].menu_id }; });
       if (best) setOverlay({ type:"menuDetail", restaurantId: best.rid, menuId: best.id, ask: true });
-      else { flash("First, a menu to ask about."); setOverlay({ type:"scanMenu" }); } },
+      else { flash("First, a menu to ask about."); setOverlay({ type:"scanMenu", photoFirst:true }); } },
     onVisit:  ()=> setOverlay({ type:"logVisit" }),
     onFriend: ()=> setOverlay({ type:"connections" }),
   };
@@ -21041,6 +21044,7 @@ function App({openShare}){
           presetMenuId={overlay.menuId}
           addToMenuId={overlay.addToMenuId}
           resumeJob={overlay.resumeJob}
+          photoFirst={!!overlay.photoFirst}
           onOpenPlace={(rid)=> setOverlay({ type:"restaurant", id:rid })}
           onClose={()=> setOverlay(overlay.returnTo || null)}
           onSave={(restId, menusToSave, newRestaurant, isReplace, opts)=>{
@@ -37406,6 +37410,15 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
     setRestId(newRest.id);
     setRestOpen(false); setRestQuery(""); setGResults([]); setGErr("");
   }
+  /* 1.681.1: a place by its name alone, the same record the Add place form makes from a name. Google's facts can join later. */
+  function addByName(){
+    const n = restQuery.trim().replace(/\s+/g, " "); if (!n || !onCreateRestaurant) return;
+    // An iPhone types a curly apostrophe, so punctuation never makes it another place. A name with no Latin letters is compared as it is.
+    const key = (x)=> normPlaceName(foldText(x || "")) || foldText(x || ""), same = restaurants.find(r => key(r.name) === key(n));
+    const rec = same || { id: uid("rest"), name: n, cuisine: "", location: "", address: "", phone: "", website: "", notes: "", favorite: false, added_date: todayISO() };
+    if (!same) onCreateRestaurant(rec);
+    setRestId(rec.id); setRestOpen(false); setRestQuery(""); setGResults([]); setGErr("");
+  }
   const [date,setDate]     = useState(D && D.date ? D.date : existing ? existing.date
     : ((seedVisit && seedVisit.date) || todayISO()));
   // The three parts, read off the PLACE. Rating from a visit still rates the
@@ -38928,7 +38941,10 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
     // would flash the button back to "Save" on the way out.
   }
 
-  if (!restaurants.length){
+  // 1.681.1: a new person with no places used to stop here ("Add a place first", and only Close). The form finds a place
+  // on Google, near them or by name and adds it on the spot, so an empty notebook gets the same form. This stays only for
+  // a caller that can't make a place.
+  if (!restaurants.length && !onCreateRestaurant){
     return (
       <div className="overlay">
         <div className="ovhead">
@@ -39034,12 +39050,12 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
             </div>
           ) : (
             <>
-              <ClearInput autoFocus={restOpen} placeholder="Search your places"
+              <ClearInput autoFocus={restOpen} placeholder={restaurants.length ? "Search your places" : "Where did you eat?"}
                 value={restQuery}
                 onChange={e=>{ setRestQuery(e.target.value); setRestOpen(true); }}
                 onFocus={()=> setRestOpen(true)}
                 onKeyDown={e=>{ if (e.key === "Escape"){ e.preventDefault(); setRestOpen(false); } }} />
-              {restOpen ? (
+              {restOpen && restaurants.length ? (
                 <div className="card" style={{marginTop:6, maxHeight:240, overflowY:"auto", padding:"4px 0"}}>
                   {/* Opening a picker you did not mean to open should not trap
                       you in it until you pick something. */}
@@ -39080,6 +39096,11 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
                   Near me
                 </button>
               </div>
+              {/* 1.681.1: Google can be off, used up, or not know the place. The name alone is enough to save a meal. */}
+              {restQuery.trim() && !filteredRests.length && onCreateRestaurant ? (
+                <button type="button" className="btn ghost sm" style={{width:"100%", marginTop:8, overflowWrap:"anywhere"}} disabled={gBusy} onClick={addByName}>
+                  <Icon name="plus" size={15} color="var(--accent)" />Just add "{restQuery.trim()}"</button>
+              ) : null}
               {gErr ? <div className="tiny faint" style={{marginTop:6}}>{gErr}</div> : null}
               {gResults.length > 0 ? (
                 <div className="card" style={{marginTop:6, maxHeight:260, overflowY:"auto", padding:"4px 0"}}>
@@ -40314,7 +40335,7 @@ const LABEL_SUGGESTIONS = [
 const SCAN_INFLIGHT_KEY = "mc_scan_inflight";
 
 function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMenuId, addToMenuId,
-                       resumeJob, onClose, onSave, onOpenPlace}){
+                       resumeJob, photoFirst, onClose, onSave, onOpenPlace}){
   // 1.659.0 Add pages: the saved menu new pages join (a tester, 2026-12-19). Its dishes, photos, loves and notes stay;
   // new dishes join their section (joinContinuedSections, the same join a "continued" page uses).
   const addTarget = (presetRestaurantId && addToMenuId && !presetMenuId)
@@ -41263,10 +41284,12 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
             ) : null}
             <input ref={fileRef} type="file" accept="image/*,application/pdf" multiple
               style={{display:"none"}} onChange={onFiles} />
-            {/* When we know the place's website, lead with the lowest-effort path
-                (find the menu for them); scanning always works and comes next. */}
+            {/* When we know the place's website, lead with the lowest-effort path (find the menu for them); scanning always
+                works and comes next. 1.681.1: from "Photograph a menu" in Get started the photo is first, in the same words:
+                a new person who tapped that met "Nothing yet, find it for me" on top. */}
+            {(photoFirst ? ["photo", "find"] : ["find", "photo"]).map(which => which === "find" ? (<React.Fragment key="find">
             {!showUrl && !addTarget && (
-              <button className="btn ghost" onClick={findMenu} disabled={!!processing}>
+              <button className="btn ghost" style={photoFirst ? {marginTop:10} : null} onClick={findMenu} disabled={!!processing}>
                 <Icon name="search" size={18} />Nothing yet, find it for me
               </button>
             )}
@@ -41293,10 +41316,11 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
                 </button>
               </div>
             )}
-            <button className="btn ghost" style={{marginTop:10}}
+            </React.Fragment>) : (<React.Fragment key="photo">
+            <button className={photoFirst && !previews.length ? "btn primary" : "btn ghost"} style={photoFirst ? null : {marginTop:10}}
               onClick={()=> fileRef.current.click()} disabled={!!processing}>
-              <Icon name="camera" size={18} />
-              {previews.length ? "Add more photos or a PDF" : "I have the menu or a screenshot"}
+              <Icon name="camera" size={18} color={photoFirst && !previews.length ? "var(--on-accent)" : undefined} />
+              {previews.length ? "Add more photos or a PDF" : photoFirst ? "Photograph a menu" : "I have the menu or a screenshot"}
             </button>
             {!showUrl && !previews.length && (
               <div className="tiny faint" style={{marginTop:6, padding:"0 2px"}}>
@@ -41304,6 +41328,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
                 reliable way in. Several pages are fine. They become one menu.
               </div>
             )}
+            </React.Fragment>))}
             {!showUrl && (
               <button className="btn ghost" style={{marginTop:10}}
                 onClick={()=>{ setDeadEnd(null); setShowUrl(true); }}
