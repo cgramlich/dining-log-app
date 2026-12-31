@@ -2,6 +2,10 @@
 
 Auto-read by Claude Code at session start. Keep it current.
 
+**Working for somebody other than the owner (the GitHub account is not `cgramlich`)? Then read `CONTRIBUTING.md` and follow it
+instead of this file: a `design/...` branch, a pull request, no merge, no version bump, no release files.** The rest of this file is for
+the owner's own session, which also reviews those pull requests: test, pictures for the owner, the owner's yes, then into the next version.
+
 **Doc currency (see starter spec §5):** keep this file + the architecture doc in step
 with the code in the SAME session you change code. Don't hardcode the version here
 (point to `APP_VERSION` + `/health`); update the doc body when the architecture changes;
