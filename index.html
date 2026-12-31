@@ -115,12 +115,12 @@
      our own server for a small file: if that comes at once, the line is good and only GitHub has stopped, so the page starts
      again from the server's copy (backend 0.207.0, /app-copy), at the same address. On a slow line it does nothing: a second
      download would only make the wait longer.
-     RULES: once per opening. Never after the page has arrived. The copy must be whole, or it is not used. The fonts file must
+     RULES: once per opening. Never in the phone apps: their files are on the phone. Never after the page has arrived. The copy must be whole, or it is not used. The fonts file must
      not hold the copy up: it comes from GitHub too, on the connection that stopped.
      Road not taken: a Try again button. It asks for the page on the same dead connection. */
   (function(){
-    if (window.MC_SECOND || !window.fetch || !window.AbortController || !/^https?:$/.test(location.protocol)) return;
-    var API = "https://web-production-cbd3b.up.railway.app/app-copy", FONTS = '<link rel="stylesheet" href="fonts' + '/fonts.css"', last = -1, at = Date.now(), tries = 0, busy = false;
+    if (window.MC_SECOND || window.Capacitor || !window.fetch || !window.AbortController || !/^https?:$/.test(location.protocol)) return;
+    var API = "https://web-production-cbd3b.up.railway.app/app-copy", FONTS = '<link rel="stylesheet" href="fonts' + '/fonts.css"', last = -1, at = Date.now(), next = 0, tries = 0, busy = false, copy = null, seen = [];
     function here(){   // grows while the page arrives: the number of elements, and the text of the last script so far
       var s = document.scripts, x = s[s.length - 1], n = x ? x.childNodes.length : 0;
       return document.getElementsByTagName("*").length * 1e9 + n * 1e6 + (n ? x.lastChild.length : 0);
@@ -131,25 +131,40 @@
         .then(function(r){ if (!r.ok) throw new Error("http " + r.status); return q.indexOf("probe") > 0 ? r.arrayBuffer() : r.text(); })
         .then(function(b){ clearTimeout(k); return b; }, function(e){ clearTimeout(k); throw e; });
     }
+    // How much of the app's own text is here, and how many seconds the rest needs at the pace of the last five seconds.
+    function amount(x){ var n = 0; if (x && x.type === "text/babel") for (var c = x.firstChild; c; c = c.nextSibling) n += c.length; return n; }
+    function left(n){
+      var a = seen[0], pace = (n - a[1]) / Math.max(1, Date.now() - a[0]) * 1000;
+      return n && pace > 0 ? (copy.length - copy.indexOf('<script type="text' + '/babel"') - n) / pace : Infinity;
+    }
+    function start(h){
+      clearInterval(t); window.MC_SECOND = true;
+      h = h.replace(FONTS, FONTS + ' media="print" onload="this.media=\'all\'"');              // FONTS is in two parts, so it is not found here
+      // The opening screen first, so the wheel keeps turning; the rest is some seconds of work for a phone. Without its
+      // soft start: a busy phone never got to it, and Safari showed plain black.
+      var i = h.indexOf("<!-- mc: the rest" + " of the page -->"); if (i < 0) i = 0;
+      document.open(); document.write(h.slice(0, i).replace("opacity:0; animation:mcOpening .3s ease .4s forwards;", ""));
+      setTimeout(function(){ document.write(h.slice(i)); document.close(); }, 150);
+    }
     var t = setInterval(function(){
-      if (document.readyState !== "loading"){ clearInterval(t); return; }
-      var z = here(), s = document.scripts, x = s[s.length - 1];
+      if (document.readyState !== "loading"){ clearInterval(t); copy = null; return; }           // it came by itself
+      var now = Date.now(), z = here(), s = document.scripts, x = s[s.length - 1], n = amount(x);
+      seen.push([now, n]); while (seen.length > 2 && now - seen[1][0] >= 5000) seen.shift();
+      if (copy){ if (left(n) > 5) start(copy); return; }                                        // nearly here by itself: let it finish
       // Waiting for one of the libraries (they come from cdnjs, not GitHub) is not a stop: on a slow line that took 5 seconds too.
-      if (z !== last || (x && x.src && !performance.getEntriesByName(x.src).length)){ last = z; at = Date.now(); return; }
-      if (busy || tries >= 3 || Date.now() - at < 5000) return;
+      if (x && x.src && !performance.getEntriesByName(x.src).length){ last = z; at = now; next = now + 3000; return; }
+      if (z !== last){ last = z; at = now; }
+      // Two signs. It stands still for five seconds; or (1.682.1) eight seconds have gone and it only creeps: on 2026-12-30 a
+      // little still came every few seconds, for 30 seconds and more. A slow line looks the same, so then four files at once
+      // must come in 0.9 seconds: that is faster than any line on which the page itself needs eight seconds.
+      var still = now - at >= 5000, creeps = performance.now() > 8000 && now > next;
+      if (busy || tries >= 4 || !(still || creeps)) return;
       busy = true; tries++;
-      get("?probe=1", 2000).then(function(){ return get("", 20000); }).then(function(h){
-        busy = false;
-        if (document.readyState !== "loading" || here() !== last) return;                     // it came after all, or moves again
-        if (h.length < 500000 || !/<\/html>\s*$/i.test(h) || h.indexOf("const APP_VERSION") < 0) return;
-        clearInterval(t); window.MC_SECOND = true;
-        h = h.replace(FONTS, FONTS + ' media="print" onload="this.media=\'all\'"');              // FONTS is in two parts, so it is not found here
-        // The opening screen first, so the wheel keeps turning; the rest is some seconds of work for a phone. Without its
-        // soft start: a busy phone never got to it, and Safari showed plain black.
-        var i = h.indexOf("<!-- mc: the rest" + " of the page -->"); if (i < 0) i = 0;
-        document.open(); document.write(h.slice(0, i).replace("opacity:0; animation:mcOpening .3s ease .4s forwards;", ""));
-        setTimeout(function(){ document.write(h.slice(i)); document.close(); }, 150);
-      }).catch(function(){ busy = false; at = Date.now(); });                                 // slow line or no server: wait again
+      (still ? get("?probe=1", 2000) : Promise.all([1, 2, 3, 4].map(function(){ return get("?probe=1", 900); })))
+        .then(function(){ return get("", 20000); }).then(function(h){
+          busy = false; at = Date.now(); next = at + 5000;
+          if (h.length > 500000 && /<\/html>\s*$/i.test(h) && h.indexOf("const APP_VERSION") > 0) copy = h;
+        }).catch(function(){ busy = false; at = Date.now(); next = at + 5000; });                // slow line or no server: wait again
     }, 500);
   })();
   </script>
@@ -3397,7 +3412,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.682.0";
+const APP_VERSION   = "1.682.1";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
