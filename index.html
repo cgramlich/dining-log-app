@@ -1074,6 +1074,21 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     :root[data-look="new"] .you-list .yif-entry-ic{ width:42px; height:42px; background:var(--n-soft); }
     :root[data-look="new"] .you-list .yif-entry-t{ font-family:var(--serif); font-weight:400; font-size:20px; line-height:1.15; color:var(--n-ink); }
     :root[data-look="new"] .you-list .yif-entry-s{ font-size:13.5px; color:var(--n-dim); }
+    /* HISTORY (design/history-order). RULE: ask first, then collections, then search, filters and the visits. A visit's
+       first picture is the card's picture, full width; the rest sit three to a row under it. */
+    :root[data-look="new"] .aq-label{ font-size:14px; color:var(--n-dim); margin:14px 0 8px; }
+    :root[data-look="new"] .content .coll-block{ margin-bottom:14px; }
+    :root[data-look="new"] .coll-stack{ position:relative; width:76px; height:58px; flex:none; margin-right:6px; }
+    :root[data-look="new"] .coll-stack .photo-img, :root[data-look="new"] .coll-stack .photo-shell{ position:absolute; top:5px; left:14px;
+      width:48px; height:48px; object-fit:cover; border:2px solid var(--n-ink); }
+    :root[data-look="new"] .coll-stack > :nth-child(2){ left:0; transform:rotate(-9deg); }
+    :root[data-look="new"] .coll-stack > :nth-child(3){ left:28px; transform:rotate(9deg); }
+    :root[data-look="new"] .coll-stack > :first-child{ z-index:1; }
+    :root[data-look="new"] .visit-photos.hist-ph{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:4px; }
+    :root[data-look="new"] .hist-ph .visit-photo{ width:100% !important; height:auto !important; aspect-ratio:1; }
+    :root[data-look="new"] .hist-ph .visit-photo:first-child{ grid-column:1 / -1; aspect-ratio:4 / 3; }
+    :root[data-look="new"] .hist-ph .visit-photo .photo-img, :root[data-look="new"] .hist-ph .visit-photo .photo-shell,
+    :root[data-look="new"] .hist-ph .visit-photo.photo-shell{ width:100% !important; height:100% !important; object-fit:cover; }
     /* SECTIONS (pull request 12, 2026-12-31; with Media's five small changes, Chris by card the same night).
        RULE: bands part sections, hairlines part rows. A band is 8px of --soft across the full width with one hairline on
        its top edge, and the heading starts 18px under it (8 + 18 = the 26px section-top in DESIGN.md). Every section on
@@ -22667,10 +22682,13 @@ function CollectionsStrip({ collections, visits, cfg, onOpen, onNew }){
   const list = (collections || []).slice().sort((a, b) =>
     (b.start || "").localeCompare(a.start || "") || ((b.updated_at || 0) - (a.updated_at || 0)));
   if (!list.length){
+    const stack = isNewLook() ? (visits || []).slice().sort((a, b)=> (b.date || "").localeCompare(a.date || ""))
+      .map(v => (v.photos || []).filter(p => p && !isReceiptPhotoPath(p, v))[0]).filter(Boolean).slice(0, 3) : [];
     return (
       <div className="coll-block">
         <div className="yif-entry tap" onClick={onNew}>
-          <span className="yif-entry-ic"><Icon name="book" size={16} color="var(--accent)" /></span>
+          {stack.length ? <span className="coll-stack">{stack.map(p => <PhotoImg key={p} cfg={cfg} path={p} />)}</span>
+            : <span className="yif-entry-ic"><Icon name="book" size={16} color="var(--accent)" /></span>}
           <span className="yif-entry-tx">
             <span className="yif-entry-t">Start a collection</span>
             <span className="yif-entry-s">Keep a trip, or any meals you love, together</span>
@@ -24643,8 +24661,10 @@ function AskLogEntry({ visits, homeMeals, onAsk, ideas }){
   const list = React.useMemo(()=> askLogIdeas(visits, homeMeals), [visits, homeMeals]);
   return (
     <div className="aq-entry">
-      <AskLogBar value={t} onChange={setT} onAsk={onAsk} placeholder="Ask about anything you've eaten" />
-      {ideas && list.length ? <div className="chips aq-ideas">{list.map(x =>
+      {/* New look (design/history-order): one line, with an example question inside the box in place of the buttons. */}
+      {isNewLook() ? <div className="aq-label">Ask it anything</div> : null}
+      <AskLogBar value={t} onChange={setT} onAsk={onAsk} placeholder={isNewLook() && list.length ? list[0].t : "Ask about anything you've eaten"} />
+      {!isNewLook() && ideas && list.length ? <div className="chips aq-ideas">{list.map(x =>
         <button key={x.q} type="button" className="chip pick" onClick={()=> onAsk(x.q)}>{x.t}</button>)}</div> : null}
     </div>
   );
@@ -24913,6 +24933,10 @@ function HistoryView({onAsk, visits, homeMeals, firstKind, onOpenHomeMeal, onSha
   return (
     <div>
       {onAsk && configComplete(cfg) ? <AskLogEntry visits={visits} homeMeals={meals} ideas={!q} onAsk={onAsk} /> : null}
+      {isNewLook() && !lovedOn && onOpenCollection ? (
+        <CollectionsStrip collections={collections} visits={visits} cfg={cfg}
+          onOpen={onOpenCollection} onNew={onNewCollection} />
+      ) : null}
       <SearchBar value={query} onChange={setQuery}
         placeholder="Search visits, dishes, notes, dates" />
       {meals.length || hasLoved ? (
@@ -24964,7 +24988,7 @@ function HistoryView({onAsk, visits, homeMeals, firstKind, onOpenHomeMeal, onSha
           <span className="idl">These numbers are here for memory and curiosity, never a budget.</span>
         </InfoDot>
       </div>}
-      {!q && !lovedOn && onOpenCollection ? (
+      {!isNewLook() && !q && !lovedOn && onOpenCollection ? (
         <CollectionsStrip collections={collections} visits={visits} cfg={cfg}
           onOpen={onOpenCollection} onNew={onNewCollection} />
       ) : null}
@@ -25020,7 +25044,7 @@ function HistoryView({onAsk, visits, homeMeals, firstKind, onOpenHomeMeal, onSha
         return (
           <div key={v.id} className="card tap" onClick={()=> onOpen(v)}>
             {(photos.length > 0 || (v.videos || []).length > 0) && (
-              <div className={"visit-photos" + (dishHit ? " hd-ph" : "")} style={{marginTop:0,marginBottom:11}}>
+              <div className={"visit-photos" + (dishHit ? " hd-ph" : " hist-ph")} style={{marginTop:0,marginBottom:11}}>
                 {(fold ? photos.slice(0, fold) : photos).map((p,i)=> (
                   <div key={i} className="visit-photo tap"
                     onClick={(e)=>{ e.stopPropagation(); setLightbox({ paths:photos, index:i, clips: v.videos }); }}>
