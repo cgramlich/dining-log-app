@@ -105,7 +105,7 @@ The one you are on is highlighted.
 - **History**: everything you have logged, newest first.
 - **You**: the home for Your Year in Food, your Food
   passport, dining companions, your published lists, your saved splits, and any
-  active group orders.
+  active group orders. Once three of your visits have a photo, the first three show your newest pictures.
 
 **Settings** (the gear on Home) holds your account and plan, the look of the app
 (under Appearance: Light, Dark or Match my phone, and four colourways: Brass, Navy & Gold,
@@ -1057,7 +1057,10 @@ app renders the year you are viewing onto a card you can text or post.
 **Food passport** is a photo gallery of everywhere you have eaten. Open it from
 the **You** tab, or from **Settings**. Every photo you have
 added, whether to a whole visit or to a single dish, shows up as a tile, grouped
-by month with the newest first. Tap any photo to jump straight to that visit.
+by month with the newest first. Each month opens with one large picture. Tap any photo to jump straight to that visit.
+
+On top are stamps with the cities your pictures come from, for places that have a city saved. With more than eight
+cities, tap **+5 more** (or however many are left) to see them all.
 
 Think of it as the picture-first companion to History: History is the detailed
 log, the passport is the gallery. The first time you open it, photos that are
@@ -1098,7 +1101,9 @@ and send or accept requests. **Remove** on a friend asks first. They aren't told
 friends, and either of you can send a new request to connect again. Once connected you can send a place, a menu, or a
 visit straight to a friend from any Share sheet. A friend sees your name, what you share with them, and
 your totals on the **Leaderboard** (you can turn that off there). They never see your visits on their own. Did you join with a friend's link? They are offered at the top of **Friends** as your first one,
-and nothing is sent until you tap **Add**. Anything a friend sends you
+and nothing is sent until you tap **Add**. 
+The **Leaderboard** is one list of you and your friends, by the number of places each of you has saved. Every person has a bar, and yours is the dark
+one (the light one at night). A tie shares the same number. Anything a friend sends you
 appears in **Sharing**, under **Shared with you**, with a banner on Home so you
 never miss it. **Sharing** is on the **You** tab and under the **+** button; it
 also holds your **Replies** and everything you have **Sent**. Something you have opened
@@ -1748,8 +1753,9 @@ fit you better.
 
 ## Publishing a list
 On the **You** tab under **Your lists**, tap **Publish a list**, give it a title,
-and tick the restaurants to include (your loved and
-highest-rated places are listed first). Tap **Create link**, then **Copy** or **Share**.
+and choose the restaurants to include (your loved and
+highest-rated places are listed first). **Create link** stays at the top of the screen while you scroll. Tap it and
+the page shows your new link, with **Copy** and **Share**.
 
 When you publish, the app creates a small public page for the list and gives
 you a short link to it, and when you text that link, it shows a proper

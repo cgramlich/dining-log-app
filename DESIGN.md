@@ -210,7 +210,15 @@ Recent and Your other places are sections. On History, search, filters and the v
 
 **Pictures lead a visit.** In History the pictures of a visit or a meal at home stand on top of its row, the full width
 and always the same height (3 to 2), so a long history stays easy to scan. One picture fills it, two share it, three
-or more are one large and two small, and the last one says how many more there are. 4 px between them.
+or more are one large and two small, and the last one says how many more there are. 4 px between them. The same
+block stands on an empty Collections page, with up to three of your newest pictures.
+
+**A tile is for a page that holds your pictures.** On You, Your Year in Food (wide), Food passport and Dining companions
+are tiles with your newest pictures, and only when three visits have one. Wine profile, Leaderboard and all other pages
+stay rows, and so does everything for a new Captain. The words stand on a dark shade, so they are white day and night.
+"Newest pictures" is one rule everywhere: one per visit, newest first, never a receipt (`latestVisitPics`).
+
+**Only a city stamp is tilted.** In Food passport, 2 degrees, with a double line. Pictures, tiles and cards stand straight.
 
 Rows are at least 44 px tall, so they're easy to tap, and main buttons are 46 px. Choice chips are 34 px.
 
