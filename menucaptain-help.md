@@ -520,7 +520,12 @@ a copy of its logo or lettering. When the style isn't clear, or for menus scanne
 stays plain. To choose for yourself, tap **•••** on the menu and then **Look**: Automatic, Plain, Trattoria, Diner,
 Bistro or Chalkboard. Your choice stays with that menu on all your devices.
 
-**After a scan: is this the right place?** When your menu is read, the page asks one thing. The restaurant's name stands at
+**While your menu is read: where are you?** Reading takes a minute or two. Meanwhile the page asks where you are: pick one of
+your places close by, **Places near me**, **One of my places**, or type its name. When the menu is ready it's saved there and opens by
+itself. You don't have to answer, and you don't have to wait: tap **Done for now**, and your answer is kept. Places of yours
+close by show only when you have already let MenuCaptain use your location.
+
+**After a scan: is this the right place?** If you haven't said where you are, the page asks one thing when your menu is read. The restaurant's name stands at
 the top, as it was read from your menu. If it's right, tap **Yes, save the menu** and you're done. If not, you have three ways:
 - **Find it on Google** gives you the exact name, the address, the phone number and the hours. Tap the right one in the list.
 - **It is one of my places** saves the menu with a place you already have. When the name matches one of yours, that place is
