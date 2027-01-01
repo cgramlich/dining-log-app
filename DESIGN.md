@@ -3,7 +3,7 @@ version: alpha
 name: MenuCaptain
 description: >-
   Editorial and restrained, for high-end diners. White and near-black grounds, two typefaces, square
-  corners, hairline rules instead of boxes, and brass kept to a few small details. This is the Brass
+  photos, soft buttons, hairline rules instead of boxes, and brass kept to a few small details. This is the Brass
   colourway, the default.
 omitted:
   - section: motion
@@ -276,12 +276,15 @@ rounded:
 
 Values for light mode; in dark mode use the same names from the `dark` set.
 
-- **Buttons:** solid (ink fill) for the one main action, outlined (1 px ink edge) for the rest. 46 px tall,
-  22 px side padding, Outfit 500 15 px, square. A button you can't press yet uses faint for its edge and
-  text.
+- **Buttons:** solid (ink fill) for the one main action, a quiet gray fill (ink at 10%, no edge) for the rest. 46 px tall,
+  22 px side padding, Outfit 500 15 px, corners 4 px. A button you can't press yet uses faint for its text.
+  **The plus** in the tab bar is a full circle, solid: the one special action.
+- **Pop-ups:** 8 px on the corners that show.
+- **Pictures we supply** (the two doors on Home, the passport, the bottle, the table): our own, in `home/`, the same for everyone.
+  Never a real winery, restaurant or person. Never a member's own photo of people where a guest can see it.
 - **Fields:** a label above (13 px, dim), the value on an underline (17 px). The underline is faint at rest,
   ink while typing, line when locked, and danger when wrong, with the message under it.
-- **Choice chips:** 34 px, ink edge, Outfit 14 px; solid when chosen. **Tag chips** (a label you can't tap):
+- **Choice chips:** 34 px, the same gray fill, corners 4 px, Outfit 14 px; solid when chosen. **Tag chips** (a label you can't tap):
   hairline edge, dim, 12 px.
 - **Tick box:** square, 22 px, for choosing any number. **Radio:** round, 20 px, for choosing one. **Switch:**
   square; off is an ink edge with the knob left, on is solid with the knob right.
@@ -305,14 +308,14 @@ components:
     backgroundColor: "{colors.light.solid}"
     textColor: "{colors.light.on-solid}"
     typography: "{typography.button}"
-    rounded: "{rounded.none}"
+    rounded: 4px
     height: 46px
     padding: 22px
-  button-outline:
-    backgroundColor: "transparent"
+  button-gray:
+    backgroundColor: "rgba(0,0,0,0.1)"
     textColor: "{colors.light.ink}"
     typography: "{typography.button}"
-    rounded: "{rounded.none}"
+    rounded: 4px
     height: 46px
     padding: 22px
   button-disabled:
@@ -322,9 +325,9 @@ components:
     rounded: "{rounded.none}"
     height: 46px
   choice-chip:
-    backgroundColor: "transparent"
+    backgroundColor: "rgba(0,0,0,0.1)"
     textColor: "{colors.light.ink}"
-    rounded: "{rounded.none}"
+    rounded: 4px
     height: 34px
     padding: 12px
   choice-chip-on:
@@ -374,7 +377,8 @@ components:
 
 ## Do's and Don'ts
 
-- Do keep every corner square, except rings, the radio, the tab dot and cut-out dish drawings.
+- Do keep every photo square. Soften what you tap: 4 px on buttons and choices, a full circle for the plus, 8 px on pop-ups (decided
+  2027-01-01, in place of "every corner square"). Rings, stamps, the radio and the tab dot stay round.
 - Do use brass only as a small detail (rings, the tab dot, a count badge, the wheel). Don't use it for text,
   links, icons, buttons or backgrounds.
 - Don't tint grounds. No cream, off-white, ivory, beige, sand, parchment, warm white or warm grey, anywhere.

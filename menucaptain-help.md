@@ -68,17 +68,18 @@ The one you are on is highlighted.
   photos: from a visit you loved, or a place you score highly. A photo of a plate that you took at the table
   never becomes it on its own. Tap the small picture button at its top right to
   choose any of your photos instead (the photos you added to dishes on your menus are there too), or **Choose for me** to let the app pick again; your choice follows your
-  account to your other devices. The second door,
-  **Looking for somewhere to eat?**, opens a find-a-place page: **Find a place by
+  account to your other devices. Under it are four shortcuts: **Scan menu**, **Nearby** (what's around you), **Log meal** and **Wine** (your Wine profile).
+  Then two pictures: **Find a restaurant**, and **Special meal at home?**, which shows your newest meal at home once you have one. **Find a restaurant**, and
+  **Find a place** beside **Looking for somewhere to eat?**, open a find-a-place page: **Find a place by
   name** (search your own places or anywhere on Google) at the top (it's ready to
   type the moment it opens), and under **Not sure where to go?** the discovery
   helpers: **Near me** (what's around you), **Not visited yet** (saved places you
   haven't been to, where you can mark one **Want to try** to pin it, or **Dismiss** it to
   clear it off the list), and **Can't decide?** (a pick from your saved places). Back on
-  Home, any live group order leads in a brass banner at the very top, and below the two cards is a look at what
+  Home, any live group order leads in a brass banner at the very top, and below the two pictures is a look at what
   you've been up to lately: **Recently added** (your newest saved places, each saying what
   happened last: a visit logged, from a friend by name, or added by you) and **Recent
-  visits** (the meals you've logged). (Scanning is also on the **+** button and every
+  visits** (your two newest as pictures, with **View all** for the rest). (Scanning is also on the **+** button and every
   place page.) **Settings** is behind the gear, top-right, beside the **chat bubble**
   that reaches us. Both are at the top of every page you browse, not only the main
   tabs: a place, a menu, a collection, this guide. Closing a chat brings you back to
@@ -95,17 +96,15 @@ The one you are on is highlighted.
   optional **City** box, so you can find and add a place in another city. Google
   doesn't know it? Tap **Just add** to keep the name you typed.
 - **The plus (+) button**: quick actions, not a page. **Already at the
-  restaurant** comes first, the same two-step as the card on Home. **Find places
-  near me** discovers spots around you, and **Find a place** searches your places or anywhere on
+  restaurant** comes first, the same two-step as the card on Home. Then **Find a place**, which searches your places or anywhere on
   Google. When some of the results are closed right now, an **Open now** switch above them hides
-  those (places with unknown hours stay). Below them are the things you do once you're there: scan or find a
-  menu, log a visit, split the check, or start a group order. **Find friends**
-  is here too, so your connections are always one tap away; if someone has
-  asked to connect, a badge shows the count.
+  those (places with unknown hours stay). Below it are scan or find a menu, log a visit and split a check. Tap **More** for the rest: find places
+  near you, log a meal at home, start a group order or a collection, add a wine, **Sharing** and **Find friends**. When a friend sent you
+  something or asked to connect, that row shows at once, with the count.
 - **History**: everything you have logged, newest first.
 - **You**: the home for Your Year in Food, your Food
   passport, dining companions, your published lists, your saved splits, and any
-  active group orders. Once three of your visits have a photo, the first three show your newest pictures.
+  active group orders. Your Year in Food shows your newest photo, the Food passport is a passport, and your Wine profile a bottle.
 
 **Settings** (the gear on Home) holds your account and plan, the look of the app
 (under Appearance: Light, Dark or Match my phone, and four colourways: Brass, Navy & Gold,
@@ -155,7 +154,7 @@ by when you added them, newest or oldest first, and takes over from Sort until
 you set it back to **Any**.
 Pick **All cities** or **All cuisines** to clear a filter.
 
-**Your photos.** A place page shows the photos from your visits
+**Your dining memories.** A place page shows the photos from your visits
 there, most recent visit first, then the photos you added to dishes on your menus
 here, so a photo you add once shows in both places. Tap one to see it full screen:
 under a visit photo is the date of that visit and **Open this visit**; under a dish
@@ -187,7 +186,7 @@ the bottom of the map tells you how many are not mapped.
 wherever you are, and add the good ones to your places in a tap. Everyone gets a
 handful of free searches to try it, and **Near me** and **Find on Google** (searching
 a place by name) share those same free searches. Beyond that it is a **Pro**
-feature. Open it from the **+** button and choose **Find places near me**.
+feature. Open it with **Nearby** on Home, or from the **+** button: **More**, then **Find places near me**.
 
 The first time, your phone asks to share your location; allow it and the app
 finds what is nearby. Set how far to look (from half a mile up to 25 miles),
@@ -327,7 +326,7 @@ menus (any sections you give the same name merge back together). So a single
 scan of a long menu can be saved as separate Dinner, Brunch, and Drinks menus.
 
 **Where menus show.** On a place's page, each menu appears as a card in the
-**Menus** section. Tap a card to open the full menu, with Help me order,
+**Menus** section, right under the buttons. Tap a card to open the full menu, with Help me order,
 Explain the menu, and the calorie tools inside. With several menus, press and
 hold a card near the grip to drag it into the order you like.
 
@@ -678,7 +677,7 @@ the table is worth far more than trying to remember it later.
 
 ## Plan a visit
 
-Going out on Saturday? Open the place and tap **Plan a visit**, under **Going another day?** Pick the day, and a time if you
+Going out on Saturday? Open the place and tap **Plan a visit**, under the big buttons. Pick the day, and a time if you
 know it, and tap who's coming. It doesn't book a table, and nobody is told about it. Only you see it.
 
 **The dishes you might want.** Tap **Save and pick your maybes** and the menu opens. Tap a dish, then **Maybe**, and it is kept
@@ -901,7 +900,7 @@ the dish too rather than being used and discarded.
 ## A meal at home
 
 Some meals worth keeping happen in your own kitchen: a holiday table, a birthday, something you spent all afternoon on. On
-Home, tap **Special meal at home?**, or tap the plus button and choose **Log a meal at home**. Add your photos, give it a name (Christmas Dinner, Italian Night), and list
+Home, tap **Special meal at home?**, or tap the plus button, **More**, and choose **Log a meal at home**. Add your photos, give it a name (Christmas Dinner, Italian Night), and list
 what was served. Only a photo or one dish is needed. The rest is up to you.
 
 **The dishes.** Tap **Add a dish**, type its name and choose where it goes on the menu: To start, Mains, On the side, Dessert
@@ -1054,13 +1053,13 @@ app renders the year you are viewing onto a card you can text or post.
 
 ## Your food passport
 
-**Food passport** is a photo gallery of everywhere you have eaten. Open it from
+**Food passport** is your passport of everywhere you have eaten. Open it from
 the **You** tab, or from **Settings**. Every photo you have
 added, whether to a whole visit or to a single dish, shows up as a tile, grouped
 by month with the newest first. Each month opens with one large picture. Tap any photo to jump straight to that visit.
 
-On top are stamps with the cities your pictures come from, for places that have a city saved. With more than eight
-cities, tap **+5 more** (or however many are left) to see them all.
+On top are the stamps: one for each city your pictures come from, with the last day you were there. A place needs a city saved to give a stamp. With
+more than six cities, tap the last stamp (**+4 more**, or however many are left) to see them all.
 
 Think of it as the picture-first companion to History: History is the detailed
 log, the passport is the gallery. The first time you open it, photos that are
@@ -1096,7 +1095,7 @@ earned before badges arrived simply shows as already earned, without a fuss.
 
 MenuCaptain has a light social layer built around your **@handle** (set it in
 Settings, under Your profile). Open **Friends** (at the top of the
-**You** tab, or from the **+** button) to find friends by their handle
+**You** tab, or from the **+** button, under **More**) to find friends by their handle
 and send or accept requests. **Remove** on a friend asks first. They aren't told, you both leave each other's
 friends, and either of you can send a new request to connect again. Once connected you can send a place, a menu, or a
 visit straight to a friend from any Share sheet. A friend sees your name, what you share with them, and
@@ -1412,7 +1411,7 @@ one ending soonest and the bar lets you choose. Once the host marks it placed, i
 order closes.
 
 You can start a group order three ways: from the **restaurant page** (tap
-**Group order**), from the **+** button (**Start a group order**), or from any
+**Group order**), from the **+** button (**More**, then **Start a group order**), or from any
 open menu (tap **Start a group order** at the foot of **Help me order**). If the place has more than one menu,
 you tick the ones to include first; a place with a single menu jumps straight in.
 
@@ -1672,7 +1671,7 @@ rides along on the visit and is saved when you save the visit.
 
 ## Collections
 
-**Keep a trip together.** Tap the **+** button and choose **Start a collection**
+**Keep a trip together.** Tap the **+** button, then **More**, and choose **Start a collection**
 (or open **You**, then **Collections**, where all of them live; History shows
 them too), give it a name, say "Our honeymoon", and
 tick **It's a trip, with dates**. Every meal you log between those dates joins
