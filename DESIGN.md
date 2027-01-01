@@ -384,7 +384,7 @@ components:
   **Ask** in the Ask field on History, to invite a tap. By day a little darker, for 4.5:1.
 - **The Ask field:** a soft gray fill (ink at 6%), 8 px corners, no edge.
 - **A visit in History:** name, share and heart; then day and stars; then one large picture with up to three small ones. Collections
-  start with three prints in a fan, white edges.
+  start with three prints in a fan, white edges. Search is a magnifier button in the row with All, Loved and Filters & sort.
 - Don't tint grounds. No cream, off-white, ivory, beige, sand, parchment, warm white or warm grey, anywhere.
 - Don't use a third typeface.
 - Don't set running text in faint; second lines are dim.

@@ -929,7 +929,7 @@ sees that you no longer share the meal. It can't take back a picture you sent, a
 already in a message. You can make a new link any time. To stop a link, do it before you delete the meal.
 
 **Where it lives.** Meals at home are in your **History** with your restaurant visits. **See yours** on Home opens them. Once you have one, **All**, **Restaurants** and
-**At home** under the search box choose what you see, and the search box finds them by dish, name or who was there. They don't count toward
+**At home** above your visits choose what you see, and the search (the magnifier beside them) finds them by dish, name or who was there. They don't count toward
 your places, cities, badges or Year in Food, and they never go to the community.
 With no signal, the meal waits on your phone and goes up by itself. New photos need a connection to save.
 
@@ -944,14 +944,14 @@ summary, your notes, and your photos. When you have estimated two or more
 dishes on a visit, the entry also shows a calm running total (for example
 "~1,240 cal total across 3 dishes"). It's a number for memory, never a budget.
 
-**Find a dish you had.** Type it in the search box: "bisque". The dish comes first, with its photo when you took one,
+**Find a dish you had.** Tap the magnifier beside **♥ Loved** and type it: "bisque". The dish comes first, with its photo when you took one,
 **♥ Loved** if you marked it, and where and when you had it. The visits it came from are underneath. Tap either one to open
 the visit.
 
 **The pictures.** Each visit and each meal at home shows its pictures at the top, up to three of them. A number such as
 **+6** says how many more there are. Tap a picture to see them all, large.
 
-**Everything you loved.** Tap **♥ Loved** under the search box for a list of every dish you marked Loved, newest first, and
+**Everything you loved.** Tap **♥ Loved** above your visits for a list of every dish you marked Loved, newest first, and
 the visits you gave a heart. If you marked a dish Loved and later chose Skip, the newer mark counts. The button shows up
 once you have loved something.
 
@@ -974,7 +974,7 @@ As your lists grow you can filter them quickly:
 
 - Accents, capitals and extra spaces don't matter: "cafe" finds Café, wherever you search your places, your
   history or a menu, and when you pick a place for a visit or a vote.
-- On **History**, the search box at the top finds a dish you had, and filters your visits by restaurant
+- On **History**, the magnifier opens a search line. It finds a dish you had, and filters your visits by restaurant
   name or by anything in your visit notes. (For a real question, use **Ask it anything** above it.) A **Sort** row lets you order them
   by newest, oldest, highest rated, or restaurant, and the sort and search work
   together.
