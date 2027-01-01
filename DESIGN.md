@@ -47,7 +47,7 @@ member's choice ("Match my phone", Light, Dark).
   2.85:1 in light, so on soft keep it to decoration, such as the icon in an empty photo tile. Both grey
   values were darkened for contrast and settled on 2026-11-20.
 - **line:** hairlines between rows. Decoration only.
-- **soft:** quiet surfaces: icon tiles, chat bubbles, a sheet in dark mode.
+- **soft:** quiet surfaces: icon tiles, chat bubbles, a sheet in dark mode, and the band between two sections.
 - **solid / on-solid:** the solid button and anything switched on (a switch, a tick, a chosen chip).
 - **danger:** error messages, delete and block. Nothing else.
 - **accent-flat:** brass as one flat colour, for a focus outline or an SVG stroke where the brass gradient
@@ -101,7 +101,8 @@ everything else, mostly 300 for reading and 400 or 500 for labels and buttons. N
 numbers. An email address on a confirmation sheet is set in Outfit, not the serif, so every letter is
 unmistakable.
 
-- The page subtitle (`subtitle`) is Instrument Serif **italic**, in dim.
+- The subtitle (`subtitle`) is Instrument Serif **italic**, in dim. It is not used under a tab's title. It stays for a
+  line that says a fact, such as "Three visits, the last on October 14".
 - The wordmark and eyebrows are Outfit 500 in capitals with wide spacing.
 - Short paragraphs never end on one lone word: `text-wrap: pretty` on text, `balance` on headings.
 
@@ -201,6 +202,11 @@ Phone first, drawn at 390 px wide. Content sits 18 px in from each side. Lists a
 by hairlines, with no cards around them and no boxes inside boxes. A section is a serif heading with its
 action (such as "Browse all") on the same baseline at the right.
 
+**Bands part sections, hairlines part rows.** A band is 8 px of soft across the full width, with one hairline on
+its top edge: soft alone is fainter than a hairline, most of all at night. The heading starts 18 px under it, so
+`section-top` stays 26 px. Every section on Home, Places, History and You gets one, for a new Captain too. None
+inside a section, a sheet or a form. Home's three doors are one section, with hairlines between them.
+
 Rows are at least 44 px tall, so they're easy to tap, and main buttons are 46 px. Choice chips are 34 px.
 
 ```yaml
@@ -216,7 +222,7 @@ spacing:
 ## Elevation & Depth
 
 Flat. Order comes from type size, hairlines (line) between rows, and an ink rule where something needs
-weight, such as a total or the top of "Already at the restaurant?".
+weight, such as a total.
 
 - **Sheets:** slide over a black scrim at 45%, with a square top. The grab is faint at 60% opacity. In dark
   mode a sheet sits on soft with a visible sheet-edge.
@@ -267,7 +273,8 @@ Values for light mode; in dark mode use the same names from the `dark` set.
 - **Tick box:** square, 22 px, for choosing any number. **Radio:** round, 20 px, for choosing one. **Switch:**
   square; off is an ink edge with the knob left, on is solid with the knob right.
 - **Rows:** 12 px top and bottom, a hairline above, a 52 px square photo or a 42 px icon tile on soft at the
-  start, the name in the serif, and a second line in dim.
+  start, the name in the serif, and a second line in dim. The second line is a fact: a count, a date, a request.
+  It explains the name only when the name alone doesn't say what is inside, and then it fits on one line at 320 px.
 - **Tab bar:** 84 px, a hairline on top, labels in dim, the active tab in ink with a small brass dot under it.
   The add button in the middle is a 44 px square with an ink edge.
 - **Icons:** one set, thin 1.25 px strokes on a 24 px grid, drawn at 22 px, in ink or dim.
@@ -326,6 +333,9 @@ components:
   thumbnail:
     rounded: "{rounded.none}"
     size: 52px
+  band:
+    backgroundColor: "{colors.light.soft}"
+    height: 8px
   icon-tile:
     backgroundColor: "{colors.light.soft}"
     rounded: "{rounded.none}"

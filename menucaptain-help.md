@@ -1368,9 +1368,18 @@ it can open that menu page.
 ## Can't decide? (spin to pick where to eat)
 
 Stuck on where to eat? From Home, tap **Looking for somewhere to eat?** and
-choose **Can't decide?** Pick
-up to eight places. Your loved places are already picked, and you can search to
-add or remove any others. Then tap **Spin** and **Spin the bottle**: a glass
+choose **Can't decide?** Pick up to eight places. Your picks, how many you have and
+**Spin** stay at the foot of the screen while you look through the list. Tap a pick
+there to take it off. Eight is the most: tap a ninth place and the app offers to swap
+it for one you have, or tap **Keep these**.
+
+**A long list?** Narrow it with the search, **Loved**, the city or the food, then tap
+**Pick 8 for me**, and the app picks eight of those at random. With eight or fewer left,
+the button reads **Pick all** and adds them to the ones you picked. To spin only the
+places you love, tap **Loved** first. **Want to try** picks from the places you saved to
+try.
+
+Then tap **Spin** and **Spin the bottle**: a glass
 bottle turns inside a captain's wheel with your places around it. Tap **Stop**
 whenever you're ready. When the bottle rests, the cork pops and the note inside
 unrolls with the name of the place. In a hurry? Tap the bottle and the note opens
