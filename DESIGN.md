@@ -280,6 +280,9 @@ Values for light mode; in dark mode use the same names from the `dark` set.
   22 px side padding, Outfit 500 15 px, corners 4 px. A button you can't press yet uses faint for its text.
   **The plus** in the tab bar is a full circle, solid: the one special action.
 - **Pop-ups:** 8 px on the corners that show.
+- **Pop-ups move:** pulled down they close, from the bar or from anywhere on them, and a tap beside them closes them too. The page
+  behind never scrolls (decided 2027-01-01, `sheetDrag`).
+- **Waiting:** the gold wheel turns in a bar and on a page you wait on. Only inside a button is it the small circle.
 - **Pictures we supply** (the two doors on Home, the passport, the bottle, the table): our own, in `home/`, the same for everyone.
   Never a real winery, restaurant or person. Never a member's own photo of people where a guest can see it.
 - **Fields:** a label above (13 px, dim), the value on an underline (17 px). The underline is faint at rest,
