@@ -493,6 +493,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .sc-s{ font-size:14px; color:var(--n-dim); } .sc-go{ width:100%; margin:16px 0 10px !important; min-height:50px; } .sc-g{ margin:14px 0 6px; } .sc-g .linkish{ min-height:44px; }
     .sc-row{ display:flex; align-items:center; gap:14px; width:100%; min-height:56px; padding:9px 0; background:none; border:0; border-bottom:1px solid var(--n-line); color:var(--n-ink); font:400 16px/1.3 'Outfit',sans-serif; text-align:left; cursor:pointer; }
     .sc-row > span:not(.spin){ flex:1; min-width:0; } .sc-row b{ font-weight:500; } .sc-row small, .sc-line b{ display:block; font-size:13.5px; font-weight:400; color:var(--n-dim); } .sc-row > svg{ flex:none; }
+    .empty .sc-wait{ text-align:left; max-width:420px; margin:26px auto 0; padding:20px 0 6px; border-top:1px solid var(--n-line); } .sc-type{ display:flex; gap:10px; align-items:flex-end; padding:10px 0; } .sc-type > :first-child{ flex:1; min-width:0; }
     .sc-line{ display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:58px; border-bottom:1px solid var(--n-line); font-size:13.5px; color:var(--n-dim); } .sc-line b{ font-size:16px; color:var(--n-ink); } .sc-line .linkish{ min-height:44px; padding:0 2px; }
     :root[data-look="new"] input[type="radio"]{ accent-color:var(--n-solid); }   /* not the phone's blue */
     /* Every search field is a soft gray field, as Ask on History (design file, 1.689.0). The edge comes back only for the keyboard. */
@@ -21884,7 +21885,7 @@ function App({openShare}){
             if (!(opts && opts.stayOpen)){
               setOverlay(overlay.returnTo
                 ? overlay.returnTo
-                : (isReplace || (opts && opts.joinedInto))
+                : (isReplace || (opts && (opts.joinedInto || opts.openMenu)))
                   ? { type:"menuDetail", restaurantId:restId, menuId:menusToSave[0].menu_id }
                   : { type:"restaurant", id:restId });
             }
@@ -41482,6 +41483,18 @@ const LABEL_SUGGESTIONS = [
    the link and find-it-for-me paths, which still read on the phone. */
 const SCAN_INFLIGHT_KEY = "mc_scan_inflight";
 
+// Where you said you are, kept beside a scan that is still being read (the last ten). With a value it is stored.
+const SCAN_WHERE_KEY = "mc_scan_where";
+function scanWhere(jobId, v){
+  try {
+    const all = JSON.parse(localStorage.getItem(SCAN_WHERE_KEY) || "[]").filter(x => x && x.id);
+    if (v === undefined){ const x = all.find(y => y.id === jobId); return x ? x.v : null; }
+    localStorage.setItem(SCAN_WHERE_KEY, JSON.stringify([{ id: jobId, v }].concat(all.filter(y => y.id !== jobId)).slice(0, 10)));
+  } catch(e){}
+  return v === undefined ? null : v;
+}
+// Does the name printed on the menu say the same as the place you chose? "Tavern" and "Kristin's Tavern" do.
+function sameHouse(a, b){ const x = normPlaceName(a), y = normPlaceName(b); return !x || !y || x === y || x.indexOf(y) !== -1 || y.indexOf(x) !== -1; }
 function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMenuId, addToMenuId,
                        resumeJob, photoFirst, onClose, onSave, onOpenPlace}){
   // 1.659.0 Add pages: the saved menu new pages join (a tester, 2026-12-19). Its dishes, photos, loves and notes stay;
@@ -41626,6 +41639,42 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
   const [labelOpen,setLabelOpen] = useState(false);
   const [placeSheet,setPlaceSheet] = useState(false);
   const labelAuto              = useRef(false);         // the menu name is our own guess, so it may be taken back
+  /* WHERE ARE YOU? asked while the menu is read (1.691.0, Chris by card 2027-01-01 "While it reads"). Reading takes a minute or
+     two, and the app asked only afterwards. RULES: nobody has to answer (then the page after the scan asks, as before). The
+     phone never asks for your location by itself: places of yours close by show only where location is allowed already. The
+     answer stays with the scan (SCAN_WHERE_KEY), so it survives "Done for now". */
+  const asksWhere = isNewLook() && !presetRestaurantId && step === "working" && (phase === "sending" || phase === "reading" || phase === "waiting");
+  const [nearMine,setNearMine] = useState([]);
+  const ahead                  = useRef(null);          // { restId } or { gPlace }: chosen before the menu was there
+  const openByItself           = useRef(false);         // chosen, and the menu says nothing else: save and open without a page between
+  ahead.current = step === "working" ? (restId ? { restId } : gPlace ? { gPlace } : null) : ahead.current;
+  useEffect(()=>{
+    if (!asksWhere) return; let alive = true;
+    positionIfAllowed().then(loc => { if (alive && loc) setNearMine(savedPlacesNear(restaurants, loc, 250).slice(0, 3)); }).catch(()=>{});
+    return ()=>{ alive = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asksWhere]);
+  useEffect(()=>{
+    if (!jobId || presetRestaurantId || step !== "working") return;
+    const had = scanWhere(jobId);
+    if (had && !restId && !gPlace){ if (had.gPlace){ setGPlace(had.gPlace); setNewName(had.gPlace.name || ""); } else if (restaurants.some(r => r.id === had.restId)) setRestId(had.restId); return; }
+    if (restId || gPlace) scanWhere(jobId, restId ? { restId } : { gPlace });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobId, restId, gPlace]);
+  async function findNearOnGoogle(){
+    if (gBusy) return;
+    setGBusy("search"); setGMsg(""); setGList(null);
+    try {
+      const g = await locateForNearMe({ onPending: ()=> setGMsg("Allow location to see the places near you.") });
+      if (!g.loc){ setGMsg(g.why === "denied" ? "Location is off for MenuCaptain. Type the name instead." : "Your location did not come. Try again, or type the name."); return; }
+      setGMsg("");
+      const d = await placesNearby(config, { lat: g.loc.lat, lng: g.loc.lng, radius_m: 400, open_now: false,
+        included_types: ["restaurant","cafe","bar","bakery","meal_takeaway"], max_results: 10, rank: "DISTANCE" });
+      setGList(((d && d.places) || []).filter(p => p.business_status !== "CLOSED_PERMANENTLY"));
+    } catch(e){
+      setGMsg((e && e.status === 402) ? limit402Message(e.detail, "places") : (e && e.detail) ? e.detail : "Google did not answer. Check your connection and try again.");
+    } finally { setGBusy(""); }
+  }
   // Website of the destination place (if linked to Google) - enables "Find the menu for me".
   const _destRest    = restaurants.find(r => r.id === (restId || presetRestaurantId));
   const destWebsite  = _destRest && (_destRest.website || "").trim();
@@ -41682,7 +41731,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result, placeHasMenus]);
   async function findPlaceOnGoogle(){
-    const term = ((gPlace && newName === gPlace.name && result.restaurant_name) || newName || result.restaurant_name || "").trim();
+    const read = (result && result.restaurant_name) || "", term = ((gPlace && newName === gPlace.name && read) || newName || read).trim();
     if (!term){ setNameOpen(true); return; }
     if (gBusy) return;
     setGBusy("search"); setGMsg(""); setGList(null);
@@ -41850,7 +41899,11 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
     // second menu scan does not silently create a duplicate restaurant. Only
     // an exact normalized match counts - no fuzzy guessing (predictable beats
     // surprising). No match -> pre-fill the new-restaurant name field as before.
-    if (!presetRestaurantId && parsed.restaurant_name){
+    const was = !presetRestaurantId && ahead.current;      // the place was chosen while the menu was read: it stays
+    if (was){
+      const nm = was.gPlace ? was.gPlace.name : (restaurants.find(r => r.id === was.restId) || {}).name;
+      openByItself.current = sameHouse(nm, parsed.restaurant_name);
+    } else if (!presetRestaurantId && parsed.restaurant_name){
       const norm = s => (s || "").trim().toLowerCase();
       const hit = restaurants.find(r => norm(r.name) === norm(parsed.restaurant_name));
       if (hit){
@@ -42161,7 +42214,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
     setTimeout(()=> { if (labelRef.current) labelRef.current.focus(); }, 0);
   }
 
-  function save(){
+  function save(open){        // open === true: saved by itself, so the menu opens and not the place (a tap sends its event here)
     // The header Save obeys the same check as the bottom one (1.591.2). It
     // only turned grey, so at Mia's it saved three menus of one restaurant to
     // one place, which "Choose a different place for each" was there to stop.
@@ -42304,7 +42357,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
     // A story-only save is never a replace: there is no menu to swap in, and
     // replacing a menu with nothing would empty it.
     onSave(targetRestId, menusToSave, newRestaurant, isReplace && menusToSave.length > 0,
-           { stayOpen, houseStory: (result && result.house_story) || "",
+           { stayOpen, openMenu: open === true, houseStory: (result && result.house_story) || "",
              joinedInto: (joining && menusToSave.length) ? contInfo.target.menu_id : "",
              website: typedSiteRef.current.site, websiteFor: typedSiteRef.current.forRest });
     // Saved: the server drops its copy of what it read.
@@ -42436,7 +42489,54 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
   // restaurants or a page with only a story: those keep the fields, because they ask something else.
   const simple = isNewLook() && !!result && sectionCount > 0 && !presetMenu && !addTarget && !splitOn;
   const destRest = restId ? restaurants.find(r => r.id === restId) : null;
+  // Chosen while it was read, and the menu agrees: saved and opened by itself. Anything left to answer (a menu is there already,
+  // symbols the scan is not sure of, photos of two menus) shows the page first.
+  useEffect(()=>{
+    if (step !== "review" || !openByItself.current || !result || !(label || "").trim()) return;
+    openByItself.current = false;
+    if (!placeHasMenus && simple && !inCustomMode && canSave && !dietAskRows(result, []).length && !result.diet_unchecked) save(true);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, result, label]);
   const placeName = destRest ? destRest.name : result ? (newName.trim() || result.restaurant_name || "") : "";
+  const googleList = gList ? (
+                  <div className="sc-g">
+                    <div className="sc-q">{gList.length ? "Which one is it?" : "Google found no place with this name. Change the name, or add the city to it."}</div>
+                    {gList.map(c => (
+                      <button key={c.place_id} type="button" className="sc-row" disabled={!!gBusy} onClick={()=> pickFromGoogle(c)}>
+                        <span><b>{c.name}</b>{c.address ? <small>{c.address}</small> : null}</span>{gBusy === c.place_id ? <span className="spin" /> : <Icon name="chev" size={16} color="var(--n-dim)" />}</button>
+                    ))}
+                    <button type="button" className="linkish small" onClick={()=> setGList(null)}>{gList.length ? "None of these" : "Close"}</button>
+                  </div>
+  ) : null;
+  // The question on the waiting page. Chosen: the place stands there, and one tap changes it.
+  const whereAsked = asksWhere ? (
+    <div className="sc sc-wait">
+      {destRest || gPlace ? (<>
+        <div className="sc-q">Your menu goes to</div>
+        <div className="sc-n">{destRest ? destRest.name : gPlace.name}</div>
+        <div className="sc-s">{[destRest ? destRest.location : (gPlace.address || gPlace.location), "It opens here when it is read."].filter(Boolean).join(". ")}</div>
+        <button type="button" className="linkish small" onClick={()=>{ setRestId(""); setGPlace(null); setNewName(""); if (jobId) scanWhere(jobId, null); }}>Change</button>
+      </>) : (<>
+        <div className="sc-n">Where are you?</div>
+        <div className="sc-s">Your menu then opens at the right place by itself.</div>
+        {gList ? googleList : (
+          <div className="sc-rows">
+            {nearMine.map(x => <button key={x.r.id} type="button" className="sc-row" onClick={()=> setRestId(x.r.id)}><Icon name="pin" size={20} /><span>{x.r.name}<small>{"One of your places, " + (x.m < 80 ? "right here" : Math.round(x.m / 80) + " min walk")}</small></span><Icon name="chev" size={16} color="var(--n-dim)" /></button>)}
+            <button type="button" className="sc-row" disabled={!!gBusy} onClick={findNearOnGoogle}><Icon name="locate" size={20} /><span>Places near me<small>From Google</small></span>{gBusy ? <span className="spin" /> : <Icon name="chev" size={16} color="var(--n-dim)" />}</button>
+            {restaurants.length ? <button type="button" className="sc-row" onClick={()=> setPlaceSheet(true)}><Icon name="list" size={20} /><span>One of my places</span><Icon name="chev" size={16} color="var(--n-dim)" /></button> : null}
+            {nameOpen ? (
+              <form className="sc-type" onSubmit={e=>{ e.preventDefault(); findPlaceOnGoogle(); }}>
+                <ClearInput value={newName} onChange={e=> setNewName(e.target.value)} placeholder="Name and city" aria-label="Name and city" autoFocus />
+                <button type="submit" className="btn ghost" disabled={!newName.trim() || !!gBusy}>Find</button>
+              </form>
+            ) : <button type="button" className="sc-row" onClick={()=> setNameOpen(true)}><Icon name="edit" size={20} /><span>Type its name</span><Icon name="chev" size={16} color="var(--n-dim)" /></button>}
+            {gMsg ? <div className="tiny" role="status" style={{color:"var(--n-dim)", padding:"8px 0"}}>{gMsg}</div> : null}
+          </div>
+        )}
+      </>)}
+      {placeSheet ? <PlanPlaceSheet restaurants={restaurants} none="None of your places match." onClose={()=> setPlaceSheet(false)} onPick={id=>{ setPlaceSheet(false); setGPlace(null); setGList(null); setNameOpen(false); setRestId(id); }} /> : null}
+    </div>
+  ) : null;
   const saveEarly = simple && !placeHasMenus && !inCustomMode;      // nothing left to choose below: Save stands right under the name
 
   // "Other..." pill state for the single label input (one-menu / re-scan / 1-section)
@@ -42692,7 +42792,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
         )}
 
         {step === "working" && phase !== "waiting" && (
-          <div className="empty" style={{paddingTop: phase === "reading" ? "14vh" : "22vh"}}>
+          <div className="empty" style={{paddingTop: asksWhere ? "5vh" : phase === "reading" ? "14vh" : "22vh"}}>
             <Loader size={46} />
             <div className="big" style={{marginTop:16}}>{phase === "sending" ? "Sending the photos"
               : phase === "opening" ? "Opening the page" : "Reading the menu"}</div>
@@ -42700,7 +42800,9 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
               ? sendProgress[0] + " of " + sendProgress[1] + " sent. A weak signal can make this slow."
               : (phase === "sending" || phase === "opening")
               ? "This takes a few seconds."
+              : asksWhere ? "A minute or two. A big menu takes longer."
               : "This usually takes a minute or two. A big menu with lots of items or photos takes longer, and a short one is quick."}</div>
+            {whereAsked}
             {phase === "reading" ? (
               /* The instructions Chris asked for: you can go, and how you will
                  hear that it is done. */
@@ -42804,7 +42906,8 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
                 <div className="sc-q">{presetRestaurantId ? "Saving to" : restId || gPlace || (placeName && result.restaurant_name) ? "Is this the right place?" : "Which restaurant is this menu from?"}</div>
                 {placeName && (!nameOpen || restId) ? <div className="sc-n">{placeName}</div> : null}
                 {!restId && (nameOpen || !placeName) ? <ClearInput value={newName} onChange={e=>{ setNewName(e.target.value); setNameOpen(true); }} placeholder="Restaurant name" aria-label="Restaurant name" /> : null}
-                {placeName ? <div className="sc-s">{destRest ? (presetRestaurantId ? "" : "One of your places" + (destRest.location ? ", " + destRest.location : ""))
+                {ahead.current && result.restaurant_name && !sameHouse(placeName, result.restaurant_name) ? <div className="sc-s">{"You chose this place. The menu says \u201c" + result.restaurant_name + "\u201d."}</div>
+                  : placeName ? <div className="sc-s">{destRest ? (presetRestaurantId ? "" : "One of your places" + (destRest.location ? ", " + destRest.location : ""))
                   : gPlace ? [gPlace.address || gPlace.location, "from Google"].filter(Boolean).join(", ")
                   : nameOpen ? "" : "Read from your menu. Check the spelling."}</div> : null}
                 {saveEarly && !(gList && gList.length) ? (<>
@@ -42812,14 +42915,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
                   {saveHint ? <div className="tiny" role="status" style={{textAlign:"center", color:"var(--text-dim)"}}>{saveHint}</div> : null}
                 </>) : null}
                 {gList ? (
-                  <div className="sc-g">
-                    <div className="sc-q">{gList.length ? "Which one is it?" : "Google found no place with this name. Change the name, or add the city to it."}</div>
-                    {gList.map(c => (
-                      <button key={c.place_id} type="button" className="sc-row" disabled={!!gBusy} onClick={()=> pickFromGoogle(c)}>
-                        <span><b>{c.name}</b>{c.address ? <small>{c.address}</small> : null}</span>{gBusy === c.place_id ? <span className="spin" /> : <Icon name="chev" size={16} color="var(--n-dim)" />}</button>
-                    ))}
-                    <button type="button" className="linkish small" onClick={()=> setGList(null)}>{gList.length ? "None of these" : "Close"}</button>
-                  </div>
+                  googleList
                 ) : presetRestaurantId ? null : (
                   <div className="sc-rows">
                     {!restId ? <button type="button" className="sc-row" disabled={!!gBusy} onClick={findPlaceOnGoogle}><Icon name="pin" size={20} /><span>{gPlace ? "Another one on Google" : "Find it on Google"}{gPlace ? null : <small>For the exact name, the address and the hours</small>}</span>{gBusy ? <span className="spin" /> : <Icon name="chev" size={16} color="var(--n-dim)" />}</button> : null}
