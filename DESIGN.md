@@ -205,7 +205,12 @@ action (such as "Browse all") on the same baseline at the right.
 **Bands part sections, hairlines part rows.** A band is 8 px of soft across the full width, with one hairline on
 its top edge: soft alone is fainter than a hairline, most of all at night. The heading starts 18 px under it, so
 `section-top` stays 26 px. Every section on Home, Places, History and You gets one, for a new Captain too. None
-inside a section, a sheet or a form. Home's three doors are one section, with hairlines between them.
+inside a section, a sheet or a form. Home's three doors are one section, with hairlines between them. On Places,
+Recent and Your other places are sections. On History, search, filters and the visits are one.
+
+**Pictures lead a visit.** In History the pictures of a visit or a meal at home stand on top of its row, the full width
+and always the same height (3 to 2), so a long history stays easy to scan. One picture fills it, two share it, three
+or more are one large and two small, and the last one says how many more there are. 4 px between them.
 
 Rows are at least 44 px tall, so they're easy to tap, and main buttons are 46 px. Choice chips are 34 px.
 
@@ -274,6 +279,7 @@ Values for light mode; in dark mode use the same names from the `dark` set.
   square; off is an ink edge with the knob left, on is solid with the knob right.
 - **Rows:** 12 px top and bottom, a hairline above, a 52 px square photo or a 42 px icon tile on soft at the
   start, the name in the serif, and a second line in dim. The second line is a fact: a count, a date, a request.
+  Facts about a place share one line, with the same small dot between all of them.
   It explains the name only when the name alone doesn't say what is inside, and then it fits on one line at 320 px.
 - **Tab bar:** 84 px, a hairline on top, labels in dim, the active tab in ink with a small brass dot under it.
   The add button in the middle is a 44 px square with an ink edge.

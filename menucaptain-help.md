@@ -126,7 +126,7 @@ a place** results, before you've even added the place.
 
 **Recent places.** Once you have a few places, the top of **Places** shows the
 three with the latest activity (added, visited, or a menu added or changed,
-whichever happened last), then **Everything else** in the order you chose. Each
+whichever happened last), then **Your other places** in the order you chose. Each
 place appears once. Recent steps aside while you search.
 
 **Adding a place.** Add a restaurant with its name, cuisine, city, address,
@@ -949,13 +949,16 @@ dishes on a visit, the entry also shows a calm running total (for example
 **♥ Loved** if you marked it, and where and when you had it. The visits it came from are underneath. Tap either one to open
 the visit.
 
+**The pictures.** Each visit and each meal at home shows its pictures at the top, up to three of them. A number such as
+**+6** says how many more there are. Tap a picture to see them all, large.
+
 **Everything you loved.** Tap **♥ Loved** under the search box for a list of every dish you marked Loved, newest first, and
 the visits you gave a heart. If you marked a dish Loved and later chose Skip, the newer mark counts. The button shows up
 once you have loved something.
 
 **Ask about anything you've eaten.** The box at the top of History answers questions about your own meals, out and at
 home. "When did I last have mussels, and where?" "What was my best burger this year?" "What did Lola have last time?"
-Type yours, or tap one of the questions under the box. You get the answer first, then the meals it came from. Tap one
+Type yours, or tap **Ask** to try the example in the box. You get the answer first, then the meals it came from. Tap one
 to open it, and **Back** brings you to the answer again. Ask a follow-up in the box below, or tap **Start over**.
 
 - It answers only from what you've logged. If you never logged it, it says so.
