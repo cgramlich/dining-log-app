@@ -382,7 +382,8 @@ components:
 - Do use brass only as a small detail (rings, the tab dot, a count badge, the wheel, the passport stamps). Don't use it for text,
   links, icons, buttons or backgrounds. ONE exception (2027-01-01): the star and the word
   **Ask** in the Ask field on History, to invite a tap. By day a little darker, for 4.5:1.
-- **The Ask field:** a soft gray fill (ink at 6%), 8 px corners, no edge.
+- **The Ask field and every search field:** a soft gray fill (ink at 6%), 8 px corners, no edge.
+- **Rows on You:** the drawing alone, no tile behind it, and a plain 16 px name.
 - **A visit in History:** name, share and heart; then day and stars; then one large picture with up to three small ones. Collections
   start with three prints in a fan, white edges. Search is a magnifier button in the row with All, Loved and Filters & sort.
 - Don't tint grounds. No cream, off-white, ivory, beige, sand, parchment, warm white or warm grey, anywhere.
@@ -391,6 +392,7 @@ components:
 - Do keep text at 4.5:1 or better and faint details at 3:1 or better on the page, in both modes.
 - Don't put boxes inside boxes. Use rows, hairlines and space.
 - Do mark AI with the helm. Don't use a sparkle.
-- Don't use danger red for anything but errors, delete and block.
+- Don't use danger red for anything but errors, delete and block. **Loved is red** (2027-01-01): a filled heart, `--heart`, `#cd2727` by
+  day and `#e23b3b` at night. Only the heart, never the word beside it. An empty heart is an ink outline.
 - Do lead with what the Captain gains, in plain words. Don't name the mechanism.
 - Don't leave a lone word on the last line of a short paragraph.
