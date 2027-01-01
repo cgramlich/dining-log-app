@@ -708,6 +708,18 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .nl-hero-h{ font-family:var(--serif); font-weight:400; font-size:34px; line-height:1.05; color:#fff; text-wrap:balance; }
     .nl-hero-p{ font-size:15px; line-height:1.45; opacity:.9; margin:6px 0 14px; color:#fff; }
     .nl-btn.nl-btn-white{ background:#fff; color:#000; border-color:#fff; }
+    /* Home, new look: the photo door is a headline and a full-width button on a dark panel; four shortcuts sit
+       under it; pictures come two across. */
+    :root[data-look="new"] .nl-hero-copy{ background:rgba(0,0,0,.5); padding:16px; left:16px; right:16px; bottom:16px; }
+    :root[data-look="new"] .nl-hero-p{ display:none; }
+    :root[data-look="new"] .nl-hero-copy .nl-btn{ display:flex; justify-content:center; width:100%; margin-top:14px; }
+    .nl-quick{ display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); padding:14px 0; border-bottom:1px solid var(--n-line); }
+    .nl-quick button{ display:flex; flex-direction:column; align-items:center; gap:8px; min-height:56px; background:none; border:0; padding:4px 0;
+      color:var(--n-ink); font:inherit; font-size:13.5px; cursor:pointer; }
+    .nl-cards{ padding:18px 0 16px; }
+    .nl-two{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; margin:12px 0 8px; cursor:pointer; color:var(--n-ink); }
+    .nl-two .photo-img, .nl-two .photo-shell{ display:block; width:100% !important; height:auto !important; aspect-ratio:4 / 5; object-fit:cover; }
+    .nl-two-n{ font-family:var(--serif); font-size:19px; line-height:1.15; margin-top:8px; }
     /* M2 (1.601.0): the place page, Media's boards t04 (photo), t04b (no good photo), t04c (not rated, Google
        photo only). The page's own 18px margin (.ovbody) is undone where a block runs edge to edge. */
     .pl-hero{ position:relative; height:420px; margin:-18px -18px 0; background-color:#111; background-position:center;
@@ -17055,7 +17067,8 @@ function FindPlaceView({ cfg, restaurants, visits, onOpenRestaurant, onCreateRes
 function HomeView({ getStarted, plans, onOpenPlan, onPlanMenu, profile, notices, restaurants, visits, menus, cfg, onOpenRestaurant, onChat, chatDot, homePhoto, onSetHomePhoto,
                     onScanMenu, onAtRestaurant, onAtPlace, onFindPlace, onOpenSettings, onShareApp, onBrowseAll, pendingReqs,
                     newsTick, onReadIssue, onSendIssue,
-                    wineBook, onWineVerdict, onWineOpen, onWineLater, onWineDrop, onHomeMeal, homeCount, onSeeHomeMeals }){
+                    wineBook, onWineVerdict, onWineOpen, onWineLater, onWineDrop, onHomeMeal, homeCount, onSeeHomeMeals,
+                    onLogMeal, onWines, onSeeHistory, homeMealPhoto }){
   const [showAllVisits, setShowAllVisits] = useState(false);   // Recent visits: 3, then expand
   // Standing in one of your places? (1.589.0, see AT_PLACE_M.) The first card names it and opens
   // its menu in one tap. Location is read only while Home is on screen and only if already
@@ -17088,6 +17101,10 @@ function HomeView({ getStarted, plans, onOpenPlan, onPlanMenu, profile, notices,
   const recentVisits = showAllVisits ? allRecentVisits : allRecentVisits.slice(0, 3);
   const greeting = (function(){ const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; })();
   const who = profileName(profile) || "";
+  // New look Home pictures: the member's own, newest visit first, one per visit, never a receipt. With too few,
+  // the words-only rows stay, so nothing is drawn from an invented picture.
+  const visitPic = v => (v.photos || []).filter(x => x && !isReceiptPhotoPath(x, v))[0] || "";
+  const picVisits = isNewLook() ? homeVisitsNewest(visits).filter(visitPic) : [];
   // The newest visit to each place, for "Visit logged" below.
   const lastVisitAt = {};
   (visits || []).forEach(v => {
@@ -17219,6 +17236,30 @@ function HomeView({ getStarted, plans, onOpenPlan, onPlanMenu, profile, notices,
           </div>
         );
       })() : null}
+      <div className="nl-quick">
+        {[["camera","Scan menu",onScanMenu],["pin","Nearby",onFindPlace],["book","Log meal",onLogMeal],["wine","Wine",onWines]]
+          .filter(x => x[2]).map(x => (
+            <button type="button" key={x[1]} onClick={x[2]}><Icon name={x[0]} size={24} /><span>{x[1]}</span></button>
+          ))}
+      </div>
+      {(() => {
+        const pool = picVisits.map(visitPic).filter(x => x !== doorPhotoPath);
+        const findPic = pool[0] || "", homePic = homeMealPhoto || pool[1] || "";
+        if (!(findPic && homePic && onFindPlace && onHomeMeal)) return null;
+        return (
+          <div className="nl-cards">
+            <div className="between" style={{alignItems:"center"}}>
+              <span className="nl-door-h">Looking for somewhere to eat?</span>
+              <button type="button" className="nl-link" onClick={onFindPlace}>Find a place</button>
+            </div>
+            <div className="nl-two">
+              <div onClick={onFindPlace}><PhotoImg cfg={cfg} path={findPic} /><div className="nl-two-n">Find a restaurant</div></div>
+              <div onClick={onHomeMeal}><PhotoImg cfg={cfg} path={homePic} /><div className="nl-two-n">Special meal at home?</div></div>
+            </div>
+            {homeCount ? <button type="button" className="nl-link" aria-label="See your meals at home" onClick={onSeeHomeMeals}>See yours {nlArrow}</button> : null}
+          </div>
+        );
+      })() || (<>
       {onFindPlace ? (
         <div className="nl-door" onClick={onFindPlace}>
           <Icon name="search" size={22} />
@@ -17245,6 +17286,7 @@ function HomeView({ getStarted, plans, onOpenPlan, onPlanMenu, profile, notices,
           </div>
         </div>
       ) : null}
+      </>)}
     </>
   ) : null;
 
@@ -17392,7 +17434,20 @@ function HomeView({ getStarted, plans, onOpenPlan, onPlanMenu, profile, notices,
           added above). Tapping opens the place (its full visit history). */}
       {recentVisits.length > 0 ? (
         <>
-          <div className="between home-recent-head" style={{alignItems:"baseline"}}><span className="home-section" style={{margin:0}}>Recent visits</span></div>
+          <div className="between home-recent-head" style={{alignItems:"baseline"}}><span className="home-section" style={{margin:0}}>Recent visits</span>
+            {isNewLook() && onSeeHistory ? <button type="button" className="nl-link" onClick={onSeeHistory}>View all</button> : null}
+          </div>
+          {picVisits.length >= 2 ? (
+            <div className="nl-two">
+              {picVisits.slice(0, 2).map(v => { const r = restById[v.restaurant_id]; return (
+                <div key={v.id} onClick={()=> { if (r) onOpenRestaurant(r.id); }}>
+                  <PhotoImg cfg={cfg} path={visitPic(v)} />
+                  <div className="nl-two-n">{(r && r.name) || v.restaurant_name || "A place"}</div>
+                  <div className="tiny faint">{fmtDate(v.date)}</div>
+                </div>
+              ); })}
+            </div>
+          ) : (
           <div className="card" style={{padding:"4px 0"}}>
             {recentVisits.map((v)=>{
               const r = restById[v.restaurant_id];
@@ -17415,7 +17470,8 @@ function HomeView({ getStarted, plans, onOpenPlan, onPlanMenu, profile, notices,
               );
             })}
           </div>
-          {allRecentVisits.length > 3 ? (
+          )}
+          {picVisits.length < 2 && allRecentVisits.length > 3 ? (
             <button onClick={()=> setShowAllVisits(s => !s)}
               aria-label={showAllVisits ? "Show fewer visits" : "Show more visits"}
               style={{display:"flex", alignItems:"center", justifyContent:"center", gap:6,
@@ -20243,6 +20299,9 @@ function App({openShare}){
             onOpenPlan={(id)=> setOverlay({ type:"plan", id: id })} onPlanMenu={openPlanMenu}
             onHomeMeal={()=> setOverlay({ type:"homeMealNew" })} homeCount={homeMeals.length}
             onSeeHomeMeals={()=>{ histKindRef.current = "home"; setTab("history"); }}
+            onLogMeal={()=> setOverlay({ type:"logVisit" })} onWines={()=> setOverlay({ type:"wines" })}
+            onSeeHistory={()=> setTab("history")}
+            homeMealPhoto={(homeMeals.map(m => (m && m.photos || [])[0]).filter(Boolean)[0]) || ""}
             onOpenSettings={()=> setTab("settings")}
             onShareApp={shareApp}
             onBrowseAll={()=> setTab("restaurants")}
