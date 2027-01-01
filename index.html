@@ -15790,6 +15790,56 @@ function Icon({name, size, color, fill}){
 
 // Branded busy indicator: a gently pulsing fork & knife, for full-screen working
 // states (menu scan / find) where the tiny generic ring reads as underwhelming.
+/* A pop-up from below behaves like one (1.690.0). Chris, 2027-01-01: "It scrolls what's behind it, and then it has that bar at the
+   top. You should be able to drag it back down". The bar was only drawn. One listener serves every .sheet and .dish-card, new
+   ones too. RULES: (1) the page behind never moves: a move that nothing inside the pop-up can use is stopped. (2) Dragging down
+   closes it, from anywhere on it when its own content is at the top; letting go early springs back. (3) It closes by the same
+   tap as a tap beside it, so what asks before leaving still asks, and what may not close yet stays.
+   Road not taken: overflow:hidden on the page; an iPhone scrolls it all the same. */
+(function sheetDrag(){
+  if (typeof document === "undefined" || !document.addEventListener) return;
+  const BG = ".sheet-bg, .dish-card-bg", CARD = ".sheet, .dish-card";
+  let d = null;      // the finger that is down. way: "" not known yet, "drag", "page" (scrolls inside), "side", "still"
+  // can something between the finger and the pop-up (the pop-up included) scroll this way? up = the content moves down
+  const canScroll = (el, bg, up)=>{
+    for (; el && el !== bg; el = el.parentElement){
+      if (el.scrollHeight > el.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)
+        && (up ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1)) return true;
+    }
+    return false;
+  };
+  const back = (card, slow)=>{ card.style.transition = slow && !matchMedia("(prefers-reduced-motion:reduce)").matches ? "translate .2s ease" : ""; card.style.translate = ""; };
+  document.addEventListener("touchstart", e=>{
+    const el = e.target, bg = el && el.closest && el.closest(BG);
+    if (!bg || e.touches.length !== 1){ if (d && d.card) back(d.card, true); d = null; return; }
+    d = { bg, card: el.closest(CARD), el, x: e.touches[0].clientX, y: e.touches[0].clientY, way: "", dy: 0, last: [] };
+  }, { passive:true });
+  document.addEventListener("touchmove", e=>{
+    if (!d || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - d.x, dy = e.touches[0].clientY - d.y;
+    if (!d.way && Math.abs(dx) + Math.abs(dy) > 6){
+      if (Math.abs(dx) > Math.abs(dy)) d.way = "side";                                  // a swipe along a row, a slider
+      else if (canScroll(d.el, d.bg, dy > 0)) d.way = "page";                           // the pop-up's own scrolling
+      else d.way = dy > 0 && d.card && !/^(INPUT|TEXTAREA|SELECT)$/.test(d.el.tagName) ? "drag" : "still";
+    }
+    if (d.way === "drag"){ d.dy = Math.max(0, dy); d.last = d.last.concat([[e.timeStamp, dy]]).slice(-4); d.card.style.transition = "none"; d.card.style.translate = "0 " + d.dy + "px"; }
+    if ((d.way === "drag" || d.way === "still") && e.cancelable) e.preventDefault();
+  }, { passive:false });
+  const end = e=>{
+    const g = d; d = null; if (!g || g.way !== "drag") return;
+    const a = g.last[0], z = g.last[g.last.length - 1];        // how fast at the end, so a slow start does not count against a flick
+    const quick = g.dy > 40 && !!a && e.timeStamp - z[0] < 120 && (z[1] - a[1]) / Math.max(1, z[0] - a[0]) > 0.35;
+    if (e.type === "touchcancel" || !(g.dy > Math.min(130, g.card.offsetHeight * 0.3) || quick)){ back(g.card, true); return; }
+    g.card.style.transition = "translate .16s ease-in"; g.card.style.translate = "0 100%";
+    setTimeout(()=>{ g.bg.click(); setTimeout(()=> back(g.card, true), 60); }, 150);     // still there = it may not close: it comes back
+  };
+  document.addEventListener("touchend", end, { passive:true }); document.addEventListener("touchcancel", end, { passive:true });
+  // the same for a mouse wheel
+  document.addEventListener("wheel", e=>{
+    const el = e.target, bg = el && el.closest && el.closest(BG);
+    if (bg && !e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.cancelable && !canScroll(el, bg, e.deltaY < 0)) e.preventDefault();
+  }, { passive:false });
+})();
 function Loader({size, label}){
   const s = size || 42;
   return (
