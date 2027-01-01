@@ -3674,7 +3674,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.689.0";
+const APP_VERSION   = "1.689.1";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -25709,6 +25709,7 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
   // Reset any Google results when the search text changes, so the finder starts
   // fresh on the next no-match search rather than showing stale hits.
   useEffect(()=>{ setGResults(null); setGErr(""); }, [query, gCity]);
+  const [cityShareBusy, setCityShareBusy] = useState(false);   // above the early return: the first place ever added must not stop the page (test_16901)
   if (!restaurants.length){
     // Still surface group orders / invites - a brand-new account (e.g. someone
     // invited to their first order) has no places yet but must see the invite.
@@ -25955,7 +25956,6 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
   // (not All, not the no-location bucket). Publishes a short list page into
   // the public app repo (nice preview card) and opens the share sheet; if
   // the page cannot be created, the long ?list= link is shared instead.
-  const [cityShareBusy, setCityShareBusy] = useState(false);
   const isCityFilter = filter !== "All" && filter !== "(no location)";
   const shareCity = async ()=>{
     if (cityShareBusy) return;
@@ -26249,14 +26249,13 @@ function CommunityMenuPanel({cfg, restaurant, localMenus, onImport, initialOpen,
   const [picked, setPicked]   = useState({});     // community id -> bool (pull selection)
   const [pulling, setPulling] = useState(false);
   const [reporting, setReporting] = useState(null);   // the community menu being reported
-  if (!placeId) return null;
+  const [removing, setRemoving] = useState(null);     // my own shared copy, being taken back
 
   // The one-tap Report that COUNTED toward hiding a menu was retired (2026-10-16,
   // Chris by card): one person could hide a good menu. Report came back in 1.624.0
   // as the general report sheet: it is stored and emailed to us, and hides
   // nothing by itself (Google Play asks for a way to report other people's
   // content). Your own copy, no longer among your menus, can be taken back.
-  const [removing, setRemoving] = useState(null);
   async function removeMine(cm){
     if (!(await ask({ title: "Remove your shared copy of \u201c" + cm.label + "\u201d?",
                       why: "Other diners will no longer be offered it from you.",
@@ -26289,6 +26288,9 @@ function CommunityMenuPanel({cfg, restaurant, localMenus, onImport, initialOpen,
       setPicked(p => (p && p[id]) ? p : Object.assign({}, p, { [id]: true }));
     }
   }, [list]);
+  // Below every hook, never above one (1.689.1, test_16901). It stood above two, so the page stopped with "Something went
+  // wrong" the moment a place was linked to Google and this panel had a place to show.
+  if (!placeId) return null;
 
   async function pull(){
     const ids = Object.keys(picked).filter(id => picked[id]);
@@ -50190,6 +50192,9 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data && data.r, myPlaces]);
 
+  const [sending, setSending] = useState(false);
+  const [sentApp, setSentApp] = useState(false);
+  const [sendErr, setSendErr] = useState("");
   if (!data || !Array.isArray(data.s)){
     return (
       <div className="pub-wrap">
@@ -50217,9 +50222,6 @@ function PublishedMenu({data, onSaved, onSendPicks, sendToName, replySlot, sende
     setSent(false); setSentApp(false);
   }
   // Inside the app: the picks go to the friend who sent the menu, as a reply.
-  const [sending, setSending] = useState(false);
-  const [sentApp, setSentApp] = useState(false);
-  const [sendErr, setSendErr] = useState("");
   async function sendPicksInApp(){
     if (!pickNames.length || sending) return;
     const list = Object.keys(picks).map(k => ({ name: picks[k], note: notes[k] }));
