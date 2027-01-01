@@ -379,8 +379,9 @@ components:
 
 - Do keep every photo square. Soften what you tap: 4 px on buttons and choices, a full circle for the plus, 8 px on pop-ups (decided
   2027-01-01, in place of "every corner square"). Rings, stamps, the radio and the tab dot stay round.
-- Do use brass only as a small detail (rings, the tab dot, a count badge, the wheel). Don't use it for text,
-  links, icons, buttons or backgrounds.
+- Do use brass only as a small detail (rings, the tab dot, a count badge, the wheel, the passport stamps). Don't use it for text,
+  links, icons, buttons or backgrounds. ONE exception (2027-01-01): **Ask** on History stands without a box, in the accent colour, to
+  invite a tap. By day the colour is a little darker, for 4.5:1. Keep it the only one, or it stops standing out.
 - Don't tint grounds. No cream, off-white, ivory, beige, sand, parchment, warm white or warm grey, anywhere.
 - Don't use a third typeface.
 - Don't set running text in faint; second lines are dim.

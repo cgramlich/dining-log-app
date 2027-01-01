@@ -975,7 +975,7 @@ As your lists grow you can filter them quickly:
 - Accents, capitals and extra spaces don't matter: "cafe" finds Café, wherever you search your places, your
   history or a menu, and when you pick a place for a visit or a vote.
 - On **History**, the search box at the top finds a dish you had, and filters your visits by restaurant
-  name or by anything in your visit notes. (For a real question, use the **Ask** box above it.) A **Sort** row lets you order them
+  name or by anything in your visit notes. (For a real question, use **Ask** above it, in gold.) A **Sort** row lets you order them
   by newest, oldest, highest rated, or restaurant, and the sort and search work
   together.
 - On **Places**, the search box filters your restaurants by name, cuisine, or
