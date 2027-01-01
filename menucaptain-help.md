@@ -970,7 +970,8 @@ to open it, and **Back** brings you to the answer again. Ask a follow-up in the 
 
 As your lists grow you can filter them quickly:
 
-- Accents and capitals don't matter: "cafe" finds Café, on **History**, on a menu and in **Places**.
+- Accents, capitals and extra spaces don't matter: "cafe" finds Café, wherever you search your places, your
+  history or a menu, and when you pick a place for a visit or a vote.
 - On **History**, the search box at the top finds a dish you had, and filters your visits by restaurant
   name or by anything in your visit notes. (For a real question, use the **Ask** box above it.) A **Sort** row lets you order them
   by newest, oldest, highest rated, or restaurant, and the sort and search work
@@ -1224,7 +1225,7 @@ try** still saves it as a recommendation instead.
 your phone first and go up one at a time. If the signal gives out, the scan says it is
 **Waiting for signal**, a bar at the top says the same, and it finishes by itself the
 next time MenuCaptain has signal (leave it open, or just open it again later). A photo
-that already got through is never sent twice.
+that already got through is never sent twice, and a scan sent again counts as one scan.
 
 **Notifications.** Turn on Settings, **Notifications**, and MenuCaptain tells you the
 moment a friend shares something with you, joins your visit or replies, when anything
@@ -1533,7 +1534,8 @@ The other half of eating together: deciding. Open **Find a place** (from the
 people?**. Pick two to five places, and send the link to whoever is
 coming. They don't have to be places you've saved: type a name in **Search your
 places or Google** and tap **Search Google for** it to put any restaurant on the
-ballot, or **Just add** to put the name on it as you typed it. Give people 15 minutes up to 24 hours to vote.
+ballot, or **Just add** to put the name on it as you typed it. The same place goes on once, even if you type it
+twice. Five is the most: tap one to take it off and make room. Give people 15 minutes up to 24 hours to vote.
 
 **Blind vote.** Turn on **Blind vote** and nobody sees the names until voting
 closes. Each place becomes Mystery A, Mystery B and so on, with a short line about
@@ -1888,6 +1890,10 @@ email when it arrives. Or email **support@menucaptain.com**.
   connection the app waits for it to come back. Keep the screen open. If it
   still cannot finish, the Save button returns with everything you entered
   still there; tap Save again and only the photos that are missing are sent.
+- **You use MenuCaptain on two phones, or in the app and on the website.** Use them
+  side by side. A meal, a place, a menu or a split you save on one stays when you save
+  on the other, with or without signal. To see what the other one saved, close the app
+  and open it again. Keep the app up to date on both.
 - **You signed up but never got a confirmation email.** There isn't one. Your
   account works the moment you create it. If the app asks you to sign in again,
   you probably created the account in your browser (from a link someone sent) and

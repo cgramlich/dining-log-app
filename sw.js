@@ -29,7 +29,7 @@
    - everything else (other API, list pages) -> default network
 */
 
-const VERSION = "1.685.0";                 // keep in lockstep with APP_VERSION
+const VERSION = "1.686.0";                 // keep in lockstep with APP_VERSION
 const SHELL_CACHE = "mc-shell-" + VERSION;
 const ASSET_CACHE = "mc-assets-" + VERSION;
 const DATA_CACHE  = "mc-data-v1";           // user collections; UN-versioned so it
@@ -229,9 +229,16 @@ async function dataNetworkFirst(req) {
     if (fresh && fresh.ok) cache.put(req, fresh.clone());
     return fresh;
   } catch (e) {
-    if (cached) return cached;
+    if (cached) return asSavedCopy(cached);
     throw e;                                  // no cache -> surface the real error to the app
   }
+}
+// 1.686.0 (#123): the app must be able to tell this from the server's answer. It compared its list with this copy before a save,
+// took it for what the server holds now, and a meal saved on the person's other phone was lost.
+function asSavedCopy(res) {
+  const headers = new Headers(res.headers);
+  headers.set("X-MC-Saved", "1");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: headers });
 }
 
 // Keep a cache from growing without bound: Cache Storage preserves insertion
