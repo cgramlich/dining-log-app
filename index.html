@@ -10355,8 +10355,9 @@ function keepSavedCopy(url, dataObj){
    stale tab's visit note replaced the newer one with only a "Visit updated"). Now a save of visits or places
    first reads the server's copy. If it moved since this tab last read or wrote it (the base), the three are
    merged by id, field by field: a field changed on one side only takes that side, and a field changed on both
-   keeps this tab's value. The visit form asks first when that would happen (visitClash). Road not taken: a
-   version number checked by the server, which needs a backend release and still leaves the merging here. */
+   keeps this tab's value, but for a visit's lists, which are joined (see JOINED). The visit form asks first when something
+   would be lost (visitClash). Road not taken: a version number checked by the server, which needs a backend release and still
+   leaves the merging here. */
 // Compared with the keys sorted: the server may hand a record back with its keys in another order, and the same
 // visit must not read as changed.
 function stableJSON(v){
@@ -10367,6 +10368,80 @@ function stableJSON(v){
   return JSON.stringify(v);
 }
 function sameJSON(a, b){ return stableJSON(a) === stableJSON(b); }
+/* JOINED: TWO PHONES, ONE VISIT (1.691.1). The steak added on one phone and the salad on the other were two changes to one field, so one
+   whole list won and the other dish was gone. RULE: these lists are joined, one thing at a time. What either side added stays. What one
+   side took off stays off. A thing changed on one side takes that side. Only ONE dish changed on both sides, or taken off here and changed
+   there, is still settled the old way: this tab's wins, and the form asks first.
+   The same dish = the same name without capitals, accents and double spaces. So a dish renamed on one phone is "one off, one new", and
+   renamed on both it stands there under both names: nobody can say which was meant, and two are easier to put right than none.
+   Roads not taken: an id on every dish (the older app copies would drop it), and a mark for each thing taken off (they would not read it).
+   So a list from an old copy of the app that misses a dish still counts as that dish taken off. */
+const JOINED = ["dishes", "table", "photos", "companions"];
+const DISH_WHOSE = ["who", "also", "ours", "togo"];   // whose a dish is, which also says in which of the two lists it stands
+function isBlank(v){ return v == null || v === "" || v === false || (Array.isArray(v) && !v.length); }
+function sameValue(a, b){ return (isBlank(a) && isBlank(b)) || sameJSON(a, b); }
+// The same but for its name? The form writes every dish anew (note:"" where there was none), and that is no change.
+function sameInside(a, b){
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return sameJSON(a, b);
+  return Object.keys(Object.assign({}, a, b)).every(k => k === "name" || sameValue(a[k], b[k]));
+}
+function sameThing(f, a, b){
+  if (f === "photos") return a === b;
+  if (f === "companions" && a.user_id && b.user_id) return a.user_id === b.user_id;   // two friends can have one name
+  const nameOf = x => foldName(typeof x === "string" ? x : x.name || x.username), n = nameOf(a);
+  return n ? n === nameOf(b) : sameJSON(a, b);
+}
+// For each of X its place in A, or -1. One to one, an exact copy first (two beers on one list stay two).
+function pairUp(f, A, X){
+  const at = X.map(() => -1), used = A.map(() => false);
+  [sameJSON, (a, x) => sameThing(f, a, x)].forEach(same => X.forEach((x, i) => {
+    const j = at[i] >= 0 ? -1 : A.findIndex((a, k) => !used[k] && same(a, x));
+    if (j >= 0){ at[i] = j; used[j] = true; }
+  }));
+  return at;
+}
+// One thing both sides still have, or both added. `say` is called when one side's change is lost.
+function joinThing(f, b, l, r, say){
+  if (typeof l !== "object") return r;                         // a photo's path, or a plain name from an old copy
+  if (typeof r !== "object") return l;
+  // What stands beside a person's name (a user name, an id) is nothing anybody typed, so a difference there is no reason to ask.
+  const lost = f === "companions" ? () => {} : say;
+  if (b){
+    const won = sameInside(l, b) ? r : l, name = l.name !== b.name ? l.name : r.name;
+    if (won === l && !sameInside(r, b) && !sameInside(l, r)) lost();
+    return won.name === name ? won : Object.assign({}, won, { name: name });
+  }
+  // Both added it: this side's words, and what only the other side knows (a price, a photo) comes along.
+  const more = {}, whose = k => f !== "companions" && DISH_WHOSE.indexOf(k) >= 0;
+  Object.keys(r).forEach(k => { if (!whose(k) && isBlank(l[k]) && !isBlank(r[k])) more[k] = r[k]; });
+  if (Object.keys(Object.assign({}, l, r)).some(k => k !== "name" && !(k in more) && !sameValue(l[k], r[k]) && (whose(k) || !isBlank(r[k])))) lost();
+  return Object.keys(more).length ? Object.assign({}, l, more) : l;
+}
+function joinList(f, b, l, r, say){
+  const list = v => (v || []).filter(x => x != null), B = list(b), L = list(l), R = list(r), rows = B.map(x => ({ b: x }));
+  const sl = pairUp(f, B, L).map((j, i) => { const x = j >= 0 ? rows[j] : {}; x.l = L[i]; if (j < 0) rows.push(x); return x; });
+  const news = rows.slice(B.length), rb = pairUp(f, B, R), ra = pairUp(f, news.map(x => x.l), R.filter((x, i) => rb[i] < 0));
+  let n = 0;
+  const sr = R.map((x, i) => { const y = rb[i] >= 0 ? rows[rb[i]] : (news[ra[n++]] || {}); y.r = x; return y; });
+  // A friend's photo on a shared visit is copied under a new name by each phone, so one both fetched would stand there twice. Then only
+  // this phone's copies stay. Its own note of what it fetched (sv_photo_keys) stays too, so one it does not have yet is fetched later.
+  const copied = (x, me, other) => f === "photos" && !x.b && x[me] && !x[other] && String(x[me]).indexOf("photos/shared/") === 0;
+  const twice = sl.some(x => copied(x, "l", "r"));
+  const keep = x => {
+    if (twice && copied(x, "r", "l")) return undefined;
+    if (x.l !== undefined && x.r !== undefined) return joinThing(f, x.b, x.l, x.r, say);
+    const one = x.l !== undefined ? x.l : x.r;
+    if (!x.b) return one;                                                       // added on one side
+    if (one === undefined || f === "companions" || sameInside(one, x.b)) return undefined;   // taken off
+    say(); return x.l;                                                          // taken off on one side, changed on the other
+  };
+  // The order: of the side that put the list in another order, else the server's. What only the other side has goes in after the
+  // thing it stood behind.
+  const at = sl.filter(x => x.b).map(x => rows.indexOf(x)), moved = at.some((x, i) => i && x < at[i - 1]);
+  const out = (moved ? sl : sr).slice(), rest = moved ? sr : sl;
+  rest.forEach((x, i) => { if (out.indexOf(x) < 0) out.splice(i ? out.indexOf(rest[i - 1]) + 1 : 0, 0, x); });
+  return out.map(keep).filter(x => x !== undefined);
+}
 function mergeRecord(b, l, r, clashes){
   if (sameJSON(l, b)) return r;
   if (sameJSON(r, b)) return l;
@@ -10377,32 +10452,59 @@ function mergeRecord(b, l, r, clashes){
     let v;
     if (sameJSON(lv, bv)) v = rv;                              // changed elsewhere only (or nowhere)
     else if (sameJSON(rv, bv) || sameJSON(lv, rv)) v = lv;     // changed here only, or the same both ways
+    else if (JOINED.indexOf(k) >= 0 && !(l && l.menu_id) && [bv, lv, rv].every(x => x == null || Array.isArray(x)))
+      v = joinList(k, bv, lv, rv, () => { if (clashes && clashes.indexOf(k) < 0) clashes.push(k); });
     else { v = lv; if (clashes) clashes.push(k); }             // changed both ways: this tab's save wins
     if (v !== undefined) out[k] = v;
   });
-  return healDishLists(out, b, l, r);
+  return healDishLists(out, b, l, r, clashes);
 }
 /* A visit keeps your dishes and other people's in two lists (1.663.0), and the merge above settles each list alone. A
    dish MOVED between them on one phone while the other phone changed anything else would land in both (counted twice)
    or in neither (lost). RULE: a dish both sides still have, somewhere, is on the visit, in the place the side that
-   moved it chose. In both lists on purpose (you and a friend each had one) stays in both. */
-function healDishLists(out, b, l, r){
+   moved it chose. In both lists on purpose (you and a friend each had one) stays in both.
+   1.691.1: what the other phone changed inside that dish meanwhile (a verdict, a note) moves with it, and both moved or both new
+   in different lists = this tab's place. */
+function healDishLists(out, b, l, r, clashes){
   const T = v => (v && Array.isArray(v.table)) ? v.table : [], D = v => (v && Array.isArray(v.dishes)) ? v.dishes : [];
   if (!T(out).length && !T(l).length && !T(r).length) return out;
-  const at = (list, k) => list.find(d => d && d.name && dishKeyOf(d) === k);
-  const place = (v, k) => (at(D(v), k) ? "d" : "") + (at(T(v), k) ? "t" : "");
-  const keys = new Set(D(l).concat(T(l), D(r), T(r)).filter(d => d && d.name).map(dishKeyOf));
+  const keyOf = d => foldName(d && d.name), at = (v, p, k) => (p === "t" ? T(v) : D(v)).find(d => d && keyOf(d) === k);
+  const place = (v, k) => (at(v, "d", k) ? "d" : "") + (at(v, "t", k) ? "t" : "");
+  const keys = new Set(D(l).concat(T(l), D(r), T(r)).map(keyOf).filter(Boolean));
   let ds = D(out).slice(), ts = T(out).slice(), did = false;
   keys.forEach(k => {
-    const pl = place(l, k), pr = place(r, k), po = place(out, k);
-    if (!pl || !pr) return;                                      // taken off on one side
-    const from = pl !== place(b, k) ? l : r, p = place(from, k);
-    if (po === p) return;
-    ds = ds.filter(d => !(d && dishKeyOf(d) === k)); ts = ts.filter(d => !(d && dishKeyOf(d) === k)); did = true;
-    if (p.indexOf("d") >= 0) ds.push(at(D(out), k) || at(D(from), k));
-    if (p.indexOf("t") >= 0) ts.push(at(T(out), k) || at(T(from), k));
+    const pb = place(b, k), pl = place(l, k), pr = place(r, k);
+    // Not moved, taken off on one side, or one each. (Moved the same way by both goes on: the lists took it for new on both.)
+    if (pl.length !== 1 || pr.length !== 1 || (pl === pr && (!pb || pb.indexOf(pl) >= 0))) return;
+    const x = at(l, pl, k), y = at(r, pr, k), z = (pb && at(b, pb.charAt(0), k)) || {};
+    const here = pl !== pb || DISH_WHOSE.some(f => !sameValue(x[f], z[f])), p = here ? pl : pr, dish = {};
+    Object.keys(Object.assign({}, z, y, x)).forEach(f => {
+      const v = DISH_WHOSE.indexOf(f) >= 0 ? (here ? x : y)[f] : sameValue(x[f], z[f]) ? y[f] : x[f];
+      if (v !== undefined) dish[f] = v;
+    });
+    if (!pb && clashes && clashes.indexOf("dishes") < 0) clashes.push("dishes");   // new on both, yours here and somebody else's there
+    const into = p === "d" ? ds : ts, i = into.findIndex(d => keyOf(d) === k);
+    if (i < 0) into.push(dish); else into[i] = dish;
+    if (p === "d") ts = ts.filter(d => keyOf(d) !== k); else ds = ds.filter(d => keyOf(d) !== k);
+    did = true;
   });
   return did ? Object.assign({}, out, { dishes: ds, table: ts }) : out;
+}
+/* What the visit form has to ask about before it saves `rec` (1.691.1: a question only where the two answers give two different visits).
+   `base` and `fresh` are the visit as this tab last read it and as it is on the server now. `opened` and `live` are the visit when the form
+   was opened and as this phone has it now: the app reads the lists again while a form is open, and what came in then was written over
+   without a word. Returns { fields, mine, remote } or null. `mine` and `remote` are the whole visit after each answer. */
+function visitClashOf(base, fresh, opened, live, rec){
+  const was = [], c = [], two = !!(opened && live);
+  const mine = mergeRecord(base, two ? mergeRecord(opened, rec, live, was) : rec, fresh, c);
+  const remote = mergeRecord(base, fresh, two ? mergeRecord(opened, live, rec) : rec);
+  const all = new Set(was.filter(f => f !== "videos").concat(c));
+  if (all.has("dishes") || all.has("table")){ all.add("dishes"); all.add("table"); }
+  // Bookkeeping, not something the person typed: never a reason to ask.
+  ["logged_at", "updated_at", "from_table", "_rating_parts", "sv", "sv_photo_keys", "shared"].forEach(f => all.delete(f));
+  const bag = v => (v || []).map(d => foldName(d && d.name) + stableJSON(Object.keys(d || {}).filter(k => k !== "name" && !isBlank(d[k])).sort().map(k => [k, d[k]]))).sort();
+  const fields = Array.from(all).filter(f => f === "dishes" || f === "table" ? !sameJSON(bag(mine[f]), bag(remote[f])) : !sameJSON(mine[f], remote[f]));
+  return fields.length ? { fields: fields, mine: mine, remote: remote } : null;
 }
 function mergeById(base, local, remote){
   const idx = arr => { const m = new Map(); (arr || []).forEach(x => { if (x && x.id != null) m.set(x.id, x); }); return m; };
@@ -20068,20 +20170,16 @@ function App({openShare}){
   }
 
   // 1.632.0 (#63): before an edited visit is saved, has the same visit been saved elsewhere since this tab last
-  // read it, with a field the form also changed? Returns { fields, remote } or null (no clash, or no way to tell).
-  async function visitClash(rec){
+  // read it, with something the form also changed? Returns visitClashOf's answer, or null (no clash, or no way to tell).
+  async function visitClash(rec, opened){
     const baseArr = liveRef.current.base && liveRef.current.base.visits;
     if (!rec || !Array.isArray(baseArr) || !configComplete(config)) return null;
     let fresh;
     try { const got = await ghGetFile(config, FILES.visits); if (got.saved) return null; fresh = got.data; } catch(e){ return null; }
     const b = baseArr.find(v => v && v.id === rec.id);
     const r = Array.isArray(fresh) ? fresh.find(v => v && v.id === rec.id) : null;
-    if (!b || !r || sameJSON(b, r)) return null;
-    const c = [];
-    mergeRecord(b, rec, r, c);
-    // Bookkeeping, not something the person typed: never a reason to ask.
-    const asked = c.filter(f => ["logged_at", "updated_at", "from_table", "_rating_parts", "sv", "shared"].indexOf(f) < 0);
-    return asked.length ? { fields: asked, remote: r } : null;
+    if (!b || !r) return null;
+    return visitClashOf(b, r, opened, (liveRef.current.visits || []).find(v => v && v.id === rec.id), rec);
   }
 
   async function commit(updates, filesToPush){
@@ -21658,7 +21756,7 @@ function App({openShare}){
           onOpenTonight={(v)=> openTonight(v, overlay.returnTo || null)}
           onTonightPhoto={(v, name, file)=> addPlatePhoto(v.restaurant_id, name, file, v.id)}
           onTonightDish={saveTonightDish}
-          onCheckClash={overlay.type === "editVisit" ? visitClash : null}
+          onCheckClash={overlay.type === "editVisit" ? (rec)=> visitClash(rec, overlay.tonight ? null : overlay.visit) : null}
           seedFromSplit={overlay.seedFromSplit || null}
           seedVisit={overlay.visitSeed || null}
           onOpenRestaurant={(id)=> setOverlay({ type:"restaurant", id:id })}
@@ -21716,7 +21814,14 @@ function App({openShare}){
             } catch(e){ logMsg("WARN", "wine offer check failed: " + e.message); }
             let next;
             if (overlay.type === "editVisit"){
-              next = visits.map(v => v.id===rec.id ? rec : v);
+              // 1.691.1: what came in for this visit while the form was open stays. Not for tonight's visit: that form saves as it
+              // goes, so something taken off in it again would come back as "came in".
+              next = visits.map(v => {
+                if (v.id !== rec.id) return v;
+                const y = overlay.tonight ? rec : mergeRecord(overlay.visit, rec, v);
+                if (y === rec || !("_rating_parts" in y)) return y;
+                const z = Object.assign({}, y); delete z._rating_parts; return z;   // lifted onto the place below, never kept on a visit
+              });
               if (!overlay.tonight) flash("Visit updated");
             } else {
               next = [rec].concat(visits);
@@ -38494,14 +38599,27 @@ function visitClashBoxes(fields){
   });
   return out;
 }
+// One dish, and how it differs from the same dish on the other side (1.691.1: two lists with the same names looked alike).
+function visitClashDish(d, others, withWho){
+  const o = (others || []).find(x => x && foldName(x.name) === foldName(d.name)), says = withWho ? [dishWhoLabel(d)] : [];
+  if (o && !sameInside(d, o)){
+    const differs = k => !sameValue(d[k], o[k]), pics = x => (x.photo ? 1 : 0) + (x.photos || []).filter(Boolean).length;
+    if (!withWho && DISH_WHOSE.some(differs)) says.push(dishWhoLabel(d));
+    if (differs("verdict")) says.push(verdictWords(d.verdict) || "no rating");
+    if (differs("note")) says.push(d.note ? "\u201c" + d.note + "\u201d" : "no note");
+    if (differs("price")) says.push(fmtPrice(d.price) || "no price");
+    if (pics(d) !== pics(o)) says.push(pics(d) ? pics(d) + (pics(d) === 1 ? " photo" : " photos") : "no photo");
+    if (says.length === (withWho ? 1 : 0)) says.push("other details");
+  }
+  return d.name + (says.length ? " (" + says.join(", ") + ")" : "");
+}
 // The value shown for a field, from a whole visit record. Notes are shown in full: two edits of one note usually
 // differ at the end, and a cut would make both rows look the same (the sheet scrolls).
-function visitClashValue(f, rec){
+function visitClashValue(f, rec, other){
   rec = rec || {};
   const v = rec[f];
   if (f === "restaurant_id") return rec.restaurant_name || "Not set";
-  if (f === "dishes") { const n = (v || []).map(d => d && d.name).filter(Boolean); return n.length ? n.join(", ") : "No dishes"; }
-  if (f === "table") { const n = (v || []).filter(d => d && d.name).map(d => d.name + " (" + dishWhoLabel(d) + ")"); return n.length ? n.join(", ") : "No dishes"; }
+  if (f === "dishes" || f === "table") { const n = (v || []).filter(d => d && d.name).map(d => visitClashDish(d, (other || {})[f], f === "table")); return n.length ? n.join(", ") : "No dishes"; }
   if (f === "ate") return v === "shared" ? "We shared everything" : v === "own" ? "Everyone had their own" : "Not answered";
   if (f === "photos") { const n = (v || []).filter(Boolean).length; return n ? n + (n === 1 ? " photo" : " photos") : "No photos"; }
   if (f === "companions") { const n = (v || []).map(c => c && (c.name || c.username)).filter(Boolean); return n.length ? n.join(", ") : "No one added"; }
@@ -40382,7 +40500,9 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
     const c = clash; if (!c) return;
     setClash(null);
     const rec = Object.assign({}, c.rec);
-    if (!keepMine) c.fields.forEach(f => {
+    // A dish can stand in either of two lists, so those two always come from the same side.
+    const two = c.fields.some(f => f === "dishes" || f === "table") ? ["dishes", "table"] : [];
+    if (!keepMine) Array.from(new Set(c.fields.concat(two))).forEach(f => {
       if (c.remote[f] === undefined) delete rec[f]; else rec[f] = c.remote[f];
       if (f === "notes") setNotes(c.remote.notes || "");
     });
@@ -41753,8 +41873,8 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
             {visitClashBoxes(clash.fields).map(f => (
               <div key={f} className={"vc-pair" + (VC_STACKED.indexOf(f) >= 0 ? " vc-stack" : "")}>
                 <div className="vc-lbl">{VC_LABELS[f]}</div>
-                <div className="vc-row"><span className="vc-who">Yours</span><span className="vc-val">{visitClashValue(f, clash.rec)}</span></div>
-                <div className="vc-row"><span className="vc-who">Saved elsewhere</span><span className="vc-val">{visitClashValue(f, clash.remote)}</span></div>
+                <div className="vc-row"><span className="vc-who">Yours</span><span className="vc-val">{visitClashValue(f, clash.mine, clash.remote)}</span></div>
+                <div className="vc-row"><span className="vc-who">Saved elsewhere</span><span className="vc-val">{visitClashValue(f, clash.remote, clash.mine)}</span></div>
               </div>
             ))}
             <button className="btn primary vc-b" onClick={()=> resolveClash(true)}>Keep mine</button>
