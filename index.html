@@ -59107,11 +59107,25 @@ function SetupScreen({initial, onSave, onClose, asOverlay}){
     setBusy(true);
     try {
       logMsg("AUTH","Requesting password reset for " + email.trim());
-      await fetch(SUPABASE_URL + "/auth/v1/recover", {
+      const res = await fetch(SUPABASE_URL + "/auth/v1/recover", {
         method:"POST",
         headers:{ "Content-Type":"application/json", "apikey":SUPABASE_PUBLISHABLE_KEY },
         body:JSON.stringify({ email:email.trim() }),
       });
+      // Audit F10, 2027-01-02: any answer counted as sent, so people waited for a mail that never came. RULE: a failure is said,
+      // in words that never mention an account. "Only request this after N seconds" means that a link went out a moment ago, so
+      // it gets the usual message. Known and accepted: a mail can only fail for an address WITH an account, so a failure hints
+      // at one. Create account says that openly anyway, and silence left the owner of the account waiting.
+      if (!res.ok){
+        const data = await res.json().catch(()=> ({})), msg = String((data && (data.msg || data.message)) || "");
+        logMsg("ERROR","Password reset not accepted (" + res.status + "): " + msg);
+        if (!/only request this after/i.test(msg)){
+          setErr(res.status === 429 ? "Too many reset links were asked for just now, so yours was not sent. Wait a few minutes, then try again."
+            : res.status < 500 && /email/i.test(msg) ? "That email address doesn't look right. Check it, then try again."
+            : "We couldn't send the reset link just now. Wait a few minutes, then try again.");
+          setBusy(false); return;
+        }
+      }
       // Always the same message - never reveal whether an account exists.
       setBusy(false);
       setMode("signin");
