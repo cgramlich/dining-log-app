@@ -34465,16 +34465,18 @@ function SentChecks({ cfg, onCount }){
 }
 
 // Load an external script once, on demand (lazy-loads the PDF library so it never
-// weighs down normal app startup).
+// weighs down normal app startup). Everybody who asks shares one promise: a script tag on the page used to count
+// as loaded, also while it was still loading and after it had failed, so one tap without a signal ended the PDF
+// until the page was opened again. A failed load is forgotten, tag and all, and the next tap asks again.
+const _scriptLoads = {};   // address -> promise
 function loadScriptOnce(src){
-  return new Promise((resolve, reject)=>{
-    if (document.querySelector('script[data-once="' + src + '"]')) return resolve();
+  return _scriptLoads[src] || (_scriptLoads[src] = new Promise((resolve, reject)=>{
     const s = document.createElement("script");
     s.src = src; s.async = true; s.setAttribute("data-once", src);
     s.onload = ()=> resolve();
-    s.onerror = ()=> reject(new Error("Couldn't load " + src));
+    s.onerror = ()=>{ delete _scriptLoads[src]; s.remove(); reject(new Error("Couldn't load " + src)); };
     document.head.appendChild(s);
-  });
+  }));
 }
 
 // Turn a meal (split or visit) into a copy/share-ready expense line item. data:
@@ -34831,7 +34833,9 @@ function ExpenseSheet({data, cfg, onClose, onUpgrade, onHome}){
       } else {
         doc.save(fname);
       }
-    } catch(e){ /* lazy-load failed (offline) or cancelled */ }
+    } catch(e){   // the share sheet was closed: nothing to say. Or the part that makes the PDF is not here.
+      if (!window.jspdf) toast("The PDF couldn't be made without a connection. Check your signal and tap Share as PDF again.");
+    }
     setPdfBusy(false);
   }
 
