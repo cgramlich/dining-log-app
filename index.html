@@ -14233,16 +14233,29 @@ function readWineCache(uid){
     return (o && uid && o.u === uid && o.book && typeof o.book === "object") ? o.book : {};
   } catch(e){ return {}; }
 }
-function writeWineCache(uid, book){
-  try { localStorage.setItem(WINE_CACHE_KEY, JSON.stringify({ u: uid || "", book: book || {} })); } catch(e){}
+// w: which wines still have to reach the account (1.691.1). The writers say whether the phone took it.
+function writeWineCache(uid, book, w){
+  try { localStorage.setItem(WINE_CACHE_KEY, JSON.stringify({ u: uid || "", book: book || {}, w: w || [] })); return true; } catch(e){ return false; }
 }
 // Names WHOSE changes wait, like collections: another person signing in on
 // this phone never sends someone else's wines over their own.
-function wineDirtyFor(uid){
-  try { return !!uid && localStorage.getItem(WINE_DIRTY_KEY) === uid; } catch(e){ return false; }
+/* THE MARK "STILL TO SEND" (collections and wines). 1.691.1: it is set BEFORE the save goes out, and taken off only when what the
+   server has is still the newest. It used to be set when a save failed: an app that was closed while a save hung had no mark, and the
+   next start put the server's older copy over the change. When the phone refuses to keep the change itself (kept === false), the mark
+   stays in memory only: on the phone it would point at the older copy, and the next start would send that. */
+const _toSend = {};
+function toSendFor(key, uid){ try { return !!uid && (_toSend[key] === uid || localStorage.getItem(key) === uid); } catch(e){ return !!uid && _toSend[key] === uid; } }
+function markToSend(key, uid, kept){ _toSend[key] = uid || ""; if (kept === false) return; try { localStorage.setItem(key, uid || ""); } catch(e){} }
+function markSent(key){ delete _toSend[key]; try { localStorage.removeItem(key); } catch(e){} }
+// The records still to send: those waiting already, and those that differ now.
+function waitingIds(before, was, now){
+  const p = pendAdd("", null, was, now, 1);
+  return Array.from(new Set((before || []).concat(Object.keys(p.c), Object.keys(p.r))));
 }
-function setWineDirty(uid){ try { localStorage.setItem(WINE_DIRTY_KEY, uid || ""); } catch(e){} }
-function clearWineDirty(){ try { localStorage.removeItem(WINE_DIRTY_KEY); } catch(e){} }
+function keptWaiting(cacheKey, uid){ try { const o = JSON.parse(localStorage.getItem(cacheKey) || "null"); return o && o.u === uid && Array.isArray(o.w) ? o.w : []; } catch(e){ return []; } }
+function wineDirtyFor(uid){ return toSendFor(WINE_DIRTY_KEY, uid); }
+function setWineDirty(uid, kept){ markToSend(WINE_DIRTY_KEY, uid, kept); }
+function clearWineDirty(){ markSent(WINE_DIRTY_KEY); }
 
 // The setup questions. Each answer is one tap; any can be left blank.
 const WINE_Q = [
@@ -17984,7 +17997,8 @@ function App({openShare}){
   // phone's copy, then refreshed from the server (see COLLECTIONS).
   const [collections, setCollections] = useState(()=> readCollectionsCache((loadConfig() || {}).userId));
   const collectionsRef = useRef(collections);
-  useEffect(()=> { collectionsRef.current = collections; }, [collections]);
+  const colSaveQ = useRef(Promise.resolve());
+  // No effect copies the state into the ref: it could run late and put an older list back. Whoever sets the one sets the other (1.691.1).
   // 1.638.0 (#97.19): true once this phone holds the server's list of collections (or has sent the server its
   // own), so the Sent list can tell a deleted collection from one that simply has not loaded yet.
   const [colsKnown, setColsKnown] = useState(false);
@@ -18903,32 +18917,23 @@ function App({openShare}){
         if (collectionsDirtyFor(cfg.userId)){
           // This phone saved changes the server never got: send them first, so
           // the server's older copy cannot overwrite them.
-          const local = readCollectionsCache(cfg.userId);
-          await ghPutFile(cfg, "data/collections.json", local, null);
-          clearCollectionsDirty();
-          setColsKnown(true);
-          logMsg("COLLECTIONS", "Sent " + local.length + " collection(s) saved while offline");
+          await sendCollections(cfg, true);
         } else {
+          const before = collectionsRef.current;
           const cr = await ghGetFile(cfg, "data/collections.json");
           const arr = Array.isArray(cr.data) ? cr.data : [];
-          setCollections(arr);
+          // 1.691.1: changed here while this answer was on its way: that is newer, and it goes up by itself.
+          if (collectionsRef.current === before){ collectionsRef.current = arr; setCollections(arr); writeCollectionsCache(cfg.userId, arr); }
           setColsKnown(true);
-          writeCollectionsCache(cfg.userId, arr);
         }
       } catch(e){ logMsg("WARN","collections load failed: " + e.message); }
       try {
-        if (wineDirtyFor(cfg.userId)){
-          // Changes this phone saved that the server never got go up first.
-          const local = readWineCache(cfg.userId);
-          await ghPutFile(cfg, "data/wines.json", local, null);
-          clearWineDirty();
-          logMsg("WINES", "Sent the wine profile saved while offline");
-        } else {
+        if (wineDirtyFor(cfg.userId)) await sendWines(cfg, true);      // changes this phone saved that the server never got go up first
+        else {
+          const before = wineRef.current;
           const wr = await ghGetFile(cfg, "data/wines.json");
           const wb = (wr.data && typeof wr.data === "object" && !Array.isArray(wr.data)) ? wr.data : {};
-          wineRef.current = wb;
-          setWineBook(wb);
-          writeWineCache(cfg.userId, wb);
+          if (wineRef.current === before){ wineRef.current = wb; setWineBook(wb); writeWineCache(cfg.userId, wb); }
         }
       } catch(e){ logMsg("WARN","wines load failed: " + e.message); }
       await loadHomeMeals(cfg);
@@ -19519,23 +19524,32 @@ function App({openShare}){
   }
   // Collections (1.527.0). Saved like lists, plus this phone's copy; a save that
   // cannot reach the server is kept here and sent when the connection returns.
-  async function saveCollections(next){
+  // 1.691.1: one save after another, each with the newest list, as the wines do. Two quick changes used to go out side by side, and
+  // when the first one landed last, the server and the next start had the older list.
+  function saveCollections(next){
+    const uidNow = config.userId, w = waitingIds(keptWaiting(COLLECTIONS_CACHE_KEY, uidNow), collectionsRef.current, next);
     collectionsRef.current = next;
     setCollections(next);
-    writeCollectionsCache(config.userId, next);
-    try {
-      await ghPutFile(config, "data/collections.json", next, null);
-      clearCollectionsDirty();
-      setColsKnown(true);
-      keptSettled("collections");
-      logMsg("COLLECTIONS", "Saved " + next.length + " collection(s)");
-    } catch(e){
-      setCollectionsDirty(config.userId);
-      logMsg("WARN", "collections save failed, kept on this phone: " + e.message);
-      const quiet = !!(keptRetry.current.collections && keptRetry.current.collections.n);
-      if (!quiet) flash(keptOnPhoneLine());
-      retryKept("collections", ()=> { if (collectionsDirtyFor(config.userId)) saveCollections(collectionsRef.current || []); });
-    }
+    setCollectionsDirty(uidNow, writeCollectionsCache(uidNow, next, w));
+    return sendCollections(config);
+  }
+  function sendCollections(cfg, quiet){
+    const uidNow = cfg.userId;
+    return colSaveQ.current = colSaveQ.current.then(async ()=>{
+      if (!collectionsDirtyFor(uidNow)) return;                // the save before this one had it already
+      const sent = collectionsRef.current || [];
+      try {
+        await ghPutFile(cfg, "data/collections.json", sent, null);
+        if (collectionsRef.current === sent){ clearCollectionsDirty(); writeCollectionsCache(uidNow, sent); }
+        setColsKnown(true);
+        keptSettled("collections");
+        logMsg("COLLECTIONS", "Saved " + sent.length + " collection(s)");
+      } catch(e){
+        logMsg("WARN", "collections save failed, kept on this phone: " + e.message);
+        if (!quiet && !(keptRetry.current.collections && keptRetry.current.collections.n)) flash(keptOnPhoneLine());
+        retryKept("collections", ()=> sendCollections(cfg));
+      }
+    });
   }
   function upsertCollection(c){
     if (!c || !c.id) return;
@@ -19572,7 +19586,7 @@ function App({openShare}){
   useEffect(()=>{
     function onOnline(){
       if (!configComplete(config) || !collectionsDirtyFor(config.userId)) return;
-      saveCollections(collectionsRef.current || []);
+      sendCollections(config);
     }
     function onFront(){ if (document.visibilityState === "visible") onOnline(); }
     window.addEventListener("online", onOnline);
@@ -19697,23 +19711,28 @@ function App({openShare}){
   // another and each sends the newest book, so a quick second change can never
   // be undone by the first one landing late.
   function saveWineBook(next){
-    const b = Object.assign({}, next || {}, { updated_at: Date.now() });
+    const was = wineRef.current || {}, b = Object.assign({}, next || {}, { updated_at: Date.now() }), uidNow = config.userId;
+    let w = waitingIds(keptWaiting(WINE_CACHE_KEY, uidNow), was.wines, b.wines);
+    if (!sameJSON(was.profile, b.profile) && w.indexOf("profile") < 0) w = w.concat(["profile"]);
     wineRef.current = b;
     setWineBook(b);
-    writeWineCache(config.userId, b);
-    const uidNow = config.userId;
-    wineSaveQ.current = wineSaveQ.current.then(async ()=>{
+    setWineDirty(uidNow, writeWineCache(uidNow, b, w));        // 1.691.1: before it goes out, see THE MARK
+    return sendWines(config);
+  }
+  function sendWines(cfg, quiet){
+    const uidNow = cfg.userId;
+    return wineSaveQ.current = wineSaveQ.current.then(async ()=>{
+      if (!wineDirtyFor(uidNow)) return;
+      const sent = wineRef.current || {};
       try {
-        await ghPutFile(config, "data/wines.json", wineRef.current, null);
-        clearWineDirty();
+        await ghPutFile(cfg, "data/wines.json", sent, null);
+        if (wineRef.current === sent){ clearWineDirty(); writeWineCache(uidNow, sent); }
         keptSettled("wines");
-        logMsg("WINES", "Saved " + ((wineRef.current.wines || []).length) + " wine(s)");
+        logMsg("WINES", "Saved " + ((sent.wines || []).length) + " wine(s)");
       } catch(e){
-        setWineDirty(uidNow);
         logMsg("WARN", "wines save failed, kept on this phone: " + e.message);
-        const quiet = !!(keptRetry.current.wines && keptRetry.current.wines.n);
-        if (!quiet) flash(keptOnPhoneLine());
-        retryKept("wines", ()=> { if (wineDirtyFor(uidNow)) saveWineBook(wineRef.current || {}); });
+        if (!quiet && !(keptRetry.current.wines && keptRetry.current.wines.n)) flash(keptOnPhoneLine());
+        retryKept("wines", ()=> sendWines(cfg));
       }
     });
   }
@@ -19762,7 +19781,7 @@ function App({openShare}){
   useEffect(()=>{
     function onOnline(){
       if (!configComplete(config) || !wineDirtyFor(config.userId)) return;
-      saveWineBook(wineRef.current || {});
+      sendWines(config);
     }
     window.addEventListener("online", onOnline);
     return ()=> window.removeEventListener("online", onOnline);
@@ -23031,16 +23050,14 @@ function readCollectionsCache(uid){
     return (o && uid && o.u === uid && Array.isArray(o.items)) ? o.items : [];
   } catch(e){ return []; }
 }
-function writeCollectionsCache(uid, items){
-  try { localStorage.setItem(COLLECTIONS_CACHE_KEY, JSON.stringify({ u: uid || "", items: items || [] })); } catch(e){}
+function writeCollectionsCache(uid, items, w){
+  try { localStorage.setItem(COLLECTIONS_CACHE_KEY, JSON.stringify({ u: uid || "", items: items || [], w: w || [] })); return true; } catch(e){ return false; }
 }
 // The flag names WHOSE changes are waiting, so a different person signing in on
 // this phone can never send someone else's collections over their own.
-function collectionsDirtyFor(uid){
-  try { return !!uid && localStorage.getItem(COLLECTIONS_DIRTY_KEY) === uid; } catch(e){ return false; }
-}
-function setCollectionsDirty(uid){ try { localStorage.setItem(COLLECTIONS_DIRTY_KEY, uid || ""); } catch(e){} }
-function clearCollectionsDirty(){ try { localStorage.removeItem(COLLECTIONS_DIRTY_KEY); } catch(e){} }
+function collectionsDirtyFor(uid){ return toSendFor(COLLECTIONS_DIRTY_KEY, uid); }
+function setCollectionsDirty(uid, kept){ markToSend(COLLECTIONS_DIRTY_KEY, uid, kept); }
+function clearCollectionsDirty(){ markSent(COLLECTIONS_DIRTY_KEY); }
 
 function colEnd(c){ return (c && c.end) || todayISO(); }
 function colCovers(c, date){ return !!(c && c.start && date && date >= c.start && date <= colEnd(c)); }
