@@ -4576,9 +4576,46 @@ async function startCheckout(cfg, plan){
   });
   const data = await res.json().catch(()=> ({}));
   if (!res.ok || !data.url){
-    throw new Error(data.detail || ("Checkout failed (" + res.status + ")"));
+    const err = new Error(data.detail || ("Checkout failed (" + res.status + ")"));
+    if (res.status === 409) err.reason = data.reason || "";    // "active" or "past_due": they already have a plan
+    throw err;
   }
   location.href = data.url;
+}
+
+/* A PAYMENT THAT IS NOT HERE YET (1.691.1)
+   WHY: our server hears of a payment from Stripe or the store some seconds after the person comes back, at times minutes.
+   Until then the card showed the buy buttons again, to somebody who had just paid, and some would have paid twice.
+   RULE: from the return on, and until the server says Pro, the card says that it is being confirmed. One loop asks, whatever
+   cards are open: every 2 seconds for 20 seconds, then every 10, and after 3 minutes it stops and the card offers a way out.
+   It lives in sessionStorage, so a reload keeps it and a closed tab ends it, and it holds for one account only. */
+const PRO_WAIT_MS = 180000;
+let _proWait = null, _proPoll = null;
+function proWait(cfg){
+  if (!_proWait){ try { _proWait = JSON.parse(sessionStorage.getItem("mc_pro_wait") || "null"); } catch(e){} }
+  return _proWait && cfg && cfg.userId && _proWait.user === cfg.userId ? _proWait : null;
+}
+function setProWait(cfg, from){                 // from: "web", "store", "restore", "have", or "" to end it
+  _proWait = from ? { user: cfg.userId, from: from, at: Date.now() } : null;
+  try { if (_proWait) sessionStorage.setItem("mc_pro_wait", JSON.stringify(_proWait)); else sessionStorage.removeItem("mc_pro_wait"); } catch(e){}
+}
+function proWaitLate(w){ return Date.now() - w.at >= PRO_WAIT_MS; }
+// The status too: the owner who tests as Free has paid all the same.
+function proIsOn(d){ return !!d && (d.tier === "pro" || d.status === "active" || d.status === "trialing"); }
+function watchPro(cfg){                         // -> true once Pro is on, false when the 3 minutes are over
+  if (_proPoll) return _proPoll;
+  _proPoll = (async ()=>{
+    let w, on = false;
+    while (!on && (w = proWait(cfg))){
+      try { on = proIsOn(await fetchBillingStatus(cfg)); } catch(e){ logMsg("BILLING", "Plan check failed: " + (e && e.message)); }
+      if (on) setProWait(cfg, "");
+      else if (proWaitLate(w)) break;
+      else await new Promise(r => setTimeout(r, Date.now() - w.at < 20000 ? 2000 : 10000));
+    }
+    try { window.dispatchEvent(new Event("mc-plan-changed")); } catch(e){}
+    return on;
+  })().finally(()=> { _proPoll = null; });
+  return _proPoll;
 }
 
 async function openBillingPortal(cfg){
@@ -18780,10 +18817,13 @@ function App({openShare}){
     }
     setReady(true);
     if (window.__CHECKOUT_RESULT === "success"){
-      // Webhook flips the tier server-side within seconds of payment.
-      flash("Welcome to MenuCaptain Pro!");
+      // Stripe's message flips the plan on the server, mostly within seconds. Welcome them when it has (1.691.1).
       window.__CHECKOUT_RESULT = null;
+      setProWait(cfg, "web");
+      flash("Thank you! We're turning on Pro.");
     }
+    const waiting = proWait(cfg);               // also after a reload in the middle of it
+    if (waiting && !proWaitLate(waiting)) watchPro(cfg).then(on => { if (on) flash("Welcome to MenuCaptain Pro!"); });
     syncFromGitHub(cfg, cache);
     initPush(cfg);   // native-only; no-op on web
     // Load lists + meta. These are kept OUT of the main sync/merge engine
@@ -51996,6 +52036,9 @@ function ProCard({config}){
   const [codeText,setCodeText] = useState("");
   const [codeBusy,setCodeBusy] = useState(false);
   const [codeMsg,setCodeMsg]   = useState("");
+  const [wait,setWait] = useState(()=> proWait(config));   // paid, not confirmed yet (1.691.1)
+  const [due,setDue]   = useState(false);                  // the server just said: the card of their plan failed
+  const [checked,setChecked] = useState(false);            // they tapped Check again and it is still not here
 
   async function redeemCode(){
     const code = codeText.trim();
@@ -52016,10 +52059,17 @@ function ProCard({config}){
     const load = ()=>{
       setLoadErr(false);
       fetchBillingStatus(config)
-        .then(d=>{ if (alive) setBill(d); })
+        .then(d=>{
+          if (proIsOn(d) && !_proPoll && proWait(config)) setProWait(config, "");   // a running loop ends it itself, and welcomes them
+          if (alive){ setBill(d); setWait(proWait(config)); }
+        })
         .catch(e=>{ logMsg("BILLING","Status fetch failed: " + e.message); if (alive) setLoadErr(true); });
     };
     load();
+    const w = proWait(config);
+    if (w && !proWaitLate(w)) watchPro(config);
+    const onPlan = ()=>{ setWait(proWait(config)); load(); };
+    window.addEventListener("mc-plan-changed", onPlan);
     // WHY: returning from the Stripe sheet (portal/checkout) does not
     // remount this card. Refetch when the app becomes visible again so
     // changes made in the portal show up without an app restart - and
@@ -52031,6 +52081,7 @@ function ProCard({config}){
     return ()=>{
       alive = false;
       document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("mc-plan-changed", onPlan);
     };
     // eslint-disable-next-line
   },[loadTick]);
@@ -52060,23 +52111,11 @@ function ProCard({config}){
     // eslint-disable-next-line
   },[offerTick]);
 
-  // After a purchase or restore the store has said yes, but Pro is the SERVER's call (the webhook writes it).
-  // Ask the server every 2 seconds for up to 20 seconds, so the card and the app's gates flip together.
-  async function waitForServerPro(){
-    const until = Date.now() + 20000;
-    while (Date.now() < until && aliveRef.current){
-      try {
-        const d = await fetchBillingStatus(config);
-        if (aliveRef.current) setBill(d);
-        if (d && d.tier === "pro"){
-          try { window.dispatchEvent(new Event("mc-plan-changed")); } catch(e){}
-          return true;
-        }
-      } catch(e){ logMsg("IAP", "Plan check failed: " + rcErrText(e)); }
-      await new Promise(r=> setTimeout(r, 2000));
-    }
-    try { window.dispatchEvent(new Event("mc-plan-changed")); } catch(e){}
-    return false;
+  // After a purchase or restore the store has said yes, but Pro is the SERVER's call (the webhook writes it). See watchPro:
+  // until 1.691.1 this asked for 20 seconds and then showed the buy buttons again.
+  function waitForPro(from){
+    setProWait(config, from); setChecked(false); setWait(proWait(config));
+    watchPro(config);
   }
 
   async function storeBuy(slot){
@@ -52089,8 +52128,7 @@ function ProCard({config}){
       const r = await capPlugins().Purchases.purchasePackage({ aPackage: pkg });
       logMsg("IAP", "Store purchase done: " + slot);
       if (!rcHasPro(r && r.customerInfo)) logMsg("IAP", "Store says the purchase went through without Pro yet");
-      const ok = await waitForServerPro();
-      if (!ok && aliveRef.current) setStoreMsg("Thanks! Your purchase went through. Pro can take a minute to show here.");
+      waitForPro("store");
     } catch(e){
       if (rcCancelled(e)) logMsg("IAP", "Store purchase cancelled");
       else { logMsg("IAP", "Store purchase failed: " + rcErrText(e)); if (aliveRef.current) setErr(rcErrText(e)); }
@@ -52109,8 +52147,7 @@ function ProCard({config}){
       const r = await capPlugins().Purchases.restorePurchases();
       if (rcHasPro(r && r.customerInfo)){
         logMsg("IAP", "Restore found Pro");
-        const ok = await waitForServerPro();
-        if (!ok && aliveRef.current) setStoreMsg("Pro is restored. It can take a minute to show here.");
+        waitForPro("restore");
       } else {
         logMsg("IAP", "Restore found nothing");
         if (aliveRef.current) setStoreMsg("No Pro purchase found for this " + storeAccountName() + ".");
@@ -52134,10 +52171,25 @@ function ProCard({config}){
       // navigated away, so the timeout is harmless there.
       setTimeout(()=> setBusy(""), 1500);
     } catch(e){
-      setErr(e.message);
+      // Not a failure: they have a plan already, and nothing was charged (1.691.1).
+      if (e.reason === "active") waitForPro("have");
+      else if (e.reason === "past_due") setDue(true);
+      else setErr(e.message);
       setBusy("");
     }
   }
+
+  async function checkAgain(){
+    setBusy("check"); setChecked(false);
+    let d = null;
+    try { d = await fetchBillingStatus(config); } catch(e){ logMsg("BILLING","Plan check failed: " + e.message); }
+    if (!aliveRef.current) return;
+    setBusy("");
+    if (!proIsOn(d)){ setChecked(true); return; }
+    setProWait(config, ""); setWait(null); setBill(d);
+    try { window.dispatchEvent(new Event("mc-plan-changed")); } catch(e){}
+  }
+  function showPlans(){ setProWait(config, ""); setWait(null); setChecked(false); }
 
   const fmtDate = (iso)=>{
     if (!iso) return "";
@@ -52209,8 +52261,39 @@ function ProCard({config}){
     );
   }
 
+  // What they read while it is confirmed, by where they come from.
+  const WAITING = {
+    web: ["Confirming your payment", "This usually takes a few seconds. You don't need to pay again."],
+    store: ["Turning on Pro", "Thanks! Your purchase went through. Pro can take a minute to show here."],
+    restore: ["Turning on Pro", "Pro is restored. It can take a minute to show here."],
+    have: ["You already have Pro", "There is nothing to pay. It can take a minute to show here."],
+  };
   let body;
-  if (!bill){
+  if (wait && !proIsOn(bill)){
+    const words = WAITING[wait.from] || WAITING.web;
+    body = proWaitLate(wait) ? (
+      <div id="pro-late">
+        <div className="small" style={{fontWeight:600, marginBottom:4}}>Pro isn't on yet</div>
+        <div className="small" style={{color:"var(--text-dim)", lineHeight:1.45, marginBottom:12}}>
+          Please don't pay again. Check again in a few minutes. If it still isn't on, write to us in Settings, under Chat with us, and we'll fix it.
+        </div>
+        <button className="btn primary" style={{marginBottom:8}} disabled={!!busy} onClick={checkAgain}>
+          {busy === "check" ? <span className="spin" /> : null}
+          Check again
+        </button>
+        {checked ? <div className="small" role="status" style={{color:"var(--text-dim)", marginBottom:8}}>Not yet. Give it a few more minutes.</div> : null}
+        <button className="btn ghost" disabled={!!busy} onClick={showPlans}>Show the plans</button>
+      </div>
+    ) : (
+      <div id="pro-wait" role="status" style={{display:"flex", gap:12, alignItems:"flex-start"}}>
+        <span className="spin" style={{flex:"none", marginTop:2}} />
+        <div>
+          <div className="small" style={{fontWeight:600, marginBottom:4}}>{words[0]}</div>
+          <div className="small" style={{color:"var(--text-dim)", lineHeight:1.45}}>{words[1]}</div>
+        </div>
+      </div>
+    );
+  } else if (!bill){
     body = loadErr ? (
       <div>
         <div className="tiny muted" style={{marginBottom:8}}>Couldn't check your plan just now.</div>
@@ -52285,6 +52368,19 @@ function ProCard({config}){
         <button className="btn" disabled={!!busy} onClick={()=>go("portal")}>
           {busy === "portal" ? <span className="spin" /> : null}
           Manage subscription
+        </button>
+      </div>
+    );
+  } else if (!IS_NATIVE && (due || bill.status === "past_due")){
+    // 1.691.1: they still have a plan and only the last payment failed. The buy buttons here sold them a second one.
+    body = (
+      <div id="pro-due">
+        <div className="small" style={{color:"var(--text-dim)", lineHeight:1.45, marginBottom:12}}>
+          You have a Pro plan, but the last payment didn't go through. Update your card and Pro comes back. Please don't buy it again.
+        </div>
+        <button className="btn primary" disabled={!!busy} onClick={()=>go("portal")}>
+          {busy === "portal" ? <span className="spin" /> : null}
+          Update your card
         </button>
       </div>
     );
