@@ -649,7 +649,7 @@ tap a dish and its card has **I ordered this** and **Maybe**.
 button for it: the camera when your plate comes, **Scan check** when the check does, **Rate it** at the end. It moves by itself. Turn it on with **Capture this
 meal**, the switch at the top of the menu. It is on already when you come in from **Already at the restaurant?** on Home or
 photographed the menu that day, and your first **I ordered this** turns it on too. A **Maybe** alone only keeps your list, so at home you can pick maybes in peace. When you
-have rated the meal, **Share this meal** sends it to the people you were with. Tap the bar for your list and for what each step is. Nothing is required, and the **X** hides the steps for this meal;
+have rated the meal, **Share this meal** sends it to the people you were with. Tap the bar for your list and for what each step is. Nothing is required, and **Hide the steps for this meal** in that list takes them away;
 **Keep these steps on the menu**, in your list, brings them back.
 
 **Maybe** keeps a dish at hand for when the server comes: the menu shows **Maybe tonight**
