@@ -132,10 +132,11 @@
         .then(function(b){ clearTimeout(k); return b; }, function(e){ clearTimeout(k); throw e; });
     }
     // How much of the app's own text is here, and how many seconds the rest needs at the pace of the last five seconds.
-    function amount(x){ var n = 0; if (x && x.type === "text/babel") for (var c = x.firstChild; c; c = c.nextSibling) n += c.length; return n; }
+    // The text is in a block text/babel in the repo's page, and text/mc-app in the page that was translated before (tools/build_page.js).
+    function amount(x){ var n = 0; if (x && /^text\/(babel|mc-app)$/.test(x.type)) for (var c = x.firstChild; c; c = c.nextSibling) n += c.length; return n; }
     function left(n){
       var a = seen[0], pace = (n - a[1]) / Math.max(1, Date.now() - a[0]) * 1000;
-      return n && pace > 0 ? (copy.length - copy.indexOf('<script type="text' + '/babel"') - n) / pace : Infinity;
+      return n && pace > 0 ? (copy.length - copy.search(/<script type="text\/(babel|mc-app)"/) - n) / pace : Infinity;
     }
     function start(h){
       clearInterval(t); window.MC_SECOND = true;
@@ -3714,18 +3715,30 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
           integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO"
           crossorigin="anonymous"></script>
   <script>
-    /* Babel starts by itself as soon as the page is read, and nothing can be drawn until it is done. Give the browser one
-       frame first, so the wheel is on the screen. A hidden tab gets no frames, so a timer starts it too. The store apps
-       have no Babel: their code is ready made. */
-    if (window.Babel && Babel.disableScriptTags){
-      Babel.disableScriptTags();
+    /* Starting the app is heavy work, and nothing can be drawn until it is done. Give the browser one frame first, so the
+       wheel is on the screen. A hidden tab gets no frames, so a timer starts it too.
+       Two pages come this way. In the repo's page the code stands as it is written, and Babel translates it here. On
+       menucaptain.com it was translated before (tools/build_page.js): it waits in a block of a type no browser runs, so it
+       starts at the same moment. The store apps have neither: their code is a file of its own. */
+    (function(){
+      var babel = window.Babel && Babel.disableScriptTags;
+      if (babel) Babel.disableScriptTags();                       // or it starts by itself, before the first picture
       document.addEventListener("DOMContentLoaded", function(){
-        var begun = false;
-        function begin(){ if (!begun){ begun = true; Babel.transformScriptTags(); } }
+        var made = document.querySelector('script[type="text/mc-app"]'), begun = false;
+        if (!babel && !made) return;
+        function begin(){
+          if (begun) return;
+          begun = true;
+          if (!made) return Babel.transformScriptTags();
+          // As Babel does it: a new script with the text. The empty lines first make the line in an error the line in index.html.
+          var s = document.createElement("script");
+          s.text = new Array(+made.getAttribute("data-line")).join("\n") + made.text;
+          document.head.appendChild(s);
+        }
         requestAnimationFrame(function(){ setTimeout(begin, 0); });
         setTimeout(begin, 120);
       });
-    }
+    })();
   </script>
 
   <script type="text/babel" data-presets="react">
