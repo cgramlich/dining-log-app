@@ -7940,15 +7940,37 @@ function encodeListPayload(obj){
   try { if (window.LZString) return LZString.compressToEncodedURIComponent(json); } catch(e){}
   return b64urlEncode(json);  // fallback if the compressor is unavailable
 }
+/* A DAMAGED LINK (audit V2-05, 2027-01-02). Only the outer shape was checked, so {p:[null]} passed and then broke the page.
+   RULE: the rows are checked here, once, for all three kinds. A row that is no record is left out, and a word that is no word.
+   What can still be read is shown. When no row of the list or menu is left, the link is refused and the page says it is broken.
+   A key this does not know stays as it is: sendLaterPhotos writes a link back, maybe one from a newer app. `pn` is not touched:
+   its places count, one for each photo. */
+const SHARE_ROWS = { p:{ m:{ i:{} } }, s:{ i:{} }, ds:{ i:{} }, ate:{}, src:{} };
+const SHARE_WORDS = ["r", "c", "cu", "a", "l", "t", "n", "d", "p", "b", "u", "dt", "by", "byn", "msg", "top", "who", "kit", "wash", "line", "ab", "own", "hero", "ppl", "ph", "loved", "sig", "off"];
+function shareTidy(o, rows){
+  const out = Object.assign({}, o), flat = x => x != null && typeof x !== "object";
+  SHARE_WORDS.forEach(k => { const v = out[k]; if (k in rows || v == null || flat(v)) return;
+    if (Array.isArray(v)) out[k] = v.filter(flat); else delete out[k]; });
+  Object.keys(rows).forEach(k => { if (k in out){ const v = out[k];
+    if (Array.isArray(v)) out[k] = v.filter(x => x && typeof x === "object" && !Array.isArray(x)).map(x => shareTidy(x, rows[k]));
+    else delete out[k]; } });
+  return out;
+}
+// main: the rows without which there is nothing to show ("p" a list, "s" a menu), or "r", the name of the place of a visit.
+function shareChecked(o, main){
+  const t = shareTidy(o, SHARE_ROWS);
+  if (t.sp) t.sp = typeof t.sp === "object" && !Array.isArray(t.sp) ? shareTidy(t.sp, { src:{} }) : null;
+  return !t[main] || (Array.isArray(o[main]) && o[main].length && !t[main].length) ? null : t;
+}
 function decodeListPayload(s){
   // new links are lz-string compressed; older links were plain base64url
   try {
     if (window.LZString){
       const j = LZString.decompressFromEncodedURIComponent(s);
-      if (j){ const o = JSON.parse(j); if (o && Array.isArray(o.p)) return o; }
+      if (j){ const o = JSON.parse(j); if (o && Array.isArray(o.p)) return shareChecked(o, "p"); }
     }
   } catch(e){}
-  try { const o = JSON.parse(b64urlDecode(s)); return (o && Array.isArray(o.p)) ? o : null; }
+  try { const o = JSON.parse(b64urlDecode(s)); return (o && Array.isArray(o.p)) ? shareChecked(o, "p") : null; }
   catch(e){ return null; }
 }
 
@@ -7959,10 +7981,10 @@ function decodeMenuPayload(s){
   try {
     if (window.LZString){
       const j = LZString.decompressFromEncodedURIComponent(s);
-      if (j){ const o = JSON.parse(j); if (o && (o.k === "m" || o.k === "p") && Array.isArray(o.s)) return o; }
+      if (j){ const o = JSON.parse(j); if (o && (o.k === "m" || o.k === "p") && Array.isArray(o.s)) return shareChecked(o, "s"); }
     }
   } catch(e){}
-  try { const o = JSON.parse(b64urlDecode(s)); return (o && (o.k === "m" || o.k === "p") && Array.isArray(o.s)) ? o : null; }
+  try { const o = JSON.parse(b64urlDecode(s)); return (o && (o.k === "m" || o.k === "p") && Array.isArray(o.s)) ? shareChecked(o, "s") : null; }
   catch(e){ return null; }
 }
 
@@ -7972,10 +7994,10 @@ function decodeVisitPayload(s){
   try {
     if (window.LZString){
       const j = LZString.decompressFromEncodedURIComponent(s);
-      if (j){ const o = JSON.parse(j); if (o && o.k === "v" && o.r) return o; }
+      if (j){ const o = JSON.parse(j); if (o && o.k === "v" && o.r) return shareChecked(o, "r"); }
     }
   } catch(e){}
-  try { const o = JSON.parse(b64urlDecode(s)); return (o && o.k === "v" && o.r) ? o : null; }
+  try { const o = JSON.parse(b64urlDecode(s)); return (o && o.k === "v" && o.r) ? shareChecked(o, "r") : null; }
   catch(e){ return null; }
 }
 
@@ -59608,7 +59630,7 @@ class ErrorBoundary extends React.Component {
     const qm = (location.search || "").match(/[?&]list=([^&]+)/);
     if (qm) raw = qm[1];
     else { const h = location.hash || ""; if (h.indexOf("#list=") === 0) raw = h.slice(6); }
-    if (raw) published = decodeListPayload(raw);
+    if (raw) published = decodeListPayload(raw) || {};   // {}: the page says that the link is broken. It used to open the app without a word (V2-05)
   } catch(e){ published = null; }
   // Shared-menu links. Primary: ?ms=<slug> -> fetch the blob from the backend (no
   // URL-length limit). Legacy/inline: ?menu=<encoded> decodes directly.
@@ -59620,7 +59642,7 @@ class ErrorBoundary extends React.Component {
   let publishedMenu = null;
   try {
     const mm = (location.search || "").match(/[?&]menu=([^&]+)/);
-    if (mm) publishedMenu = decodeMenuPayload(mm[1]);
+    if (mm) publishedMenu = decodeMenuPayload(mm[1]) || {};
   } catch(e){ publishedMenu = null; }
   // Shared-visit links. Primary path: ?vs=<slug> -> fetch the blob from the
   // backend (no URL-length limit). Legacy/inline: ?visit=<encoded> decodes directly.
@@ -59636,7 +59658,7 @@ class ErrorBoundary extends React.Component {
   let publishedVisit = null;
   try {
     const vm = (location.search || "").match(/[?&]visit=([^&]+)/);
-    if (vm) publishedVisit = decodeVisitPayload(vm[1]);
+    if (vm) publishedVisit = decodeVisitPayload(vm[1]) || {};
   } catch(e){ publishedVisit = null; }
   // Group-order links (?g=<code>) render the no-account guest screen.
   // Codes must END cleanly: a value like "1.493.0" is a version, not a code.
