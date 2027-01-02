@@ -132,10 +132,11 @@
         .then(function(b){ clearTimeout(k); return b; }, function(e){ clearTimeout(k); throw e; });
     }
     // How much of the app's own text is here, and how many seconds the rest needs at the pace of the last five seconds.
-    function amount(x){ var n = 0; if (x && x.type === "text/babel") for (var c = x.firstChild; c; c = c.nextSibling) n += c.length; return n; }
+    // The text is in a block text/babel in the repo's page, and text/mc-app in the page that was translated before (tools/build_page.js).
+    function amount(x){ var n = 0; if (x && /^text\/(babel|mc-app)$/.test(x.type)) for (var c = x.firstChild; c; c = c.nextSibling) n += c.length; return n; }
     function left(n){
       var a = seen[0], pace = (n - a[1]) / Math.max(1, Date.now() - a[0]) * 1000;
-      return n && pace > 0 ? (copy.length - copy.indexOf('<script type="text' + '/babel"') - n) / pace : Infinity;
+      return n && pace > 0 ? (copy.length - copy.search(/<script type="text\/(babel|mc-app)"/) - n) / pace : Infinity;
     }
     function start(h){
       clearInterval(t); window.MC_SECOND = true;
@@ -3429,7 +3430,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .spl-slip-busy{ display:flex; align-items:center; justify-content:center; gap:10px; min-height:48px; }
     .spl-slip-read{ border:1px solid var(--line); padding:12px 14px; }
     .spl-slip-h{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:4px; }
-    .spl-slip-h .btn{ width:auto; margin:0; flex:none; }
+    .spl-slip-h .btn{ width:auto; margin:0; flex:none; min-height:44px; }
     .spl-slip-read .spl-disc-add{ display:block; margin-top:4px; min-height:36px; background:none; border:0; padding:0; cursor:pointer; }
     .spl-slip-warn{ color:var(--err-text); margin-top:6px; }
     .spl-surch-note{ flex:1; padding-top:30px; line-height:1.4; }
@@ -3714,18 +3715,30 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
           integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO"
           crossorigin="anonymous"></script>
   <script>
-    /* Babel starts by itself as soon as the page is read, and nothing can be drawn until it is done. Give the browser one
-       frame first, so the wheel is on the screen. A hidden tab gets no frames, so a timer starts it too. The store apps
-       have no Babel: their code is ready made. */
-    if (window.Babel && Babel.disableScriptTags){
-      Babel.disableScriptTags();
+    /* Starting the app is heavy work, and nothing can be drawn until it is done. Give the browser one frame first, so the
+       wheel is on the screen. A hidden tab gets no frames, so a timer starts it too.
+       Two pages come this way. In the repo's page the code stands as it is written, and Babel translates it here. On
+       menucaptain.com it was translated before (tools/build_page.js): it waits in a block of a type no browser runs, so it
+       starts at the same moment. The store apps have neither: their code is a file of its own. */
+    (function(){
+      var babel = window.Babel && Babel.disableScriptTags;
+      if (babel) Babel.disableScriptTags();                       // or it starts by itself, before the first picture
       document.addEventListener("DOMContentLoaded", function(){
-        var begun = false;
-        function begin(){ if (!begun){ begun = true; Babel.transformScriptTags(); } }
+        var made = document.querySelector('script[type="text/mc-app"]'), begun = false;
+        if (!babel && !made) return;
+        function begin(){
+          if (begun) return;
+          begun = true;
+          if (!made) return Babel.transformScriptTags();
+          // As Babel does it: a new script with the text. The empty lines first make the line in an error the line in index.html.
+          var s = document.createElement("script");
+          s.text = new Array(+made.getAttribute("data-line")).join("\n") + made.text;
+          document.head.appendChild(s);
+        }
         requestAnimationFrame(function(){ setTimeout(begin, 0); });
         setTimeout(begin, 120);
       });
-    }
+    })();
   </script>
 
   <script type="text/babel" data-presets="react">
@@ -3735,7 +3748,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.691.1";
+const APP_VERSION   = "1.691.2";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -20495,7 +20508,7 @@ function App({openShare}){
 
   // The signed receipt photographed in a split, kept as the visit's final receipt. The split is saved before this starts, so a
   // slow line never holds it up, and a visit never points at a photo that isn't there. A final receipt already on the visit stays.
-  async function keepSignedReceipt(vid, dataUrl){
+  async function keepSignedReceipt(vid, dataUrl, again){
     const has = () => (liveRef.current.visits || []).find(v => v.id === vid);
     if (has() && has().receipt && has().receipt.final_photo) return;
     try {
@@ -20505,10 +20518,11 @@ function App({openShare}){
       if (!has()) return;   // deleted meanwhile
       commit({ visits: (liveRef.current.visits || []).map(v => v.id !== vid ? v
         : Object.assign({}, v, { receipt: Object.assign({ photo: null }, v.receipt, { final_photo: path }) })) }, ["visits"]);
+      if (again) flash("The photo of the receipt is saved");
     } catch(err){
       logMsg("ERROR", "Signed receipt photo not kept: " + ((err && err.message) || err));
       // The longer bar with a button: the small message is gone in under three seconds.
-      flashAction("The split is saved, but not the photo of the receipt.", "Try again", ()=> keepSignedReceipt(vid, dataUrl));
+      flashAction("The split is saved, but not the photo of the receipt.", "Try again", ()=> keepSignedReceipt(vid, dataUrl, true));
     }
   }
 
@@ -20690,7 +20704,8 @@ function App({openShare}){
       logMsg("SAVE","Committed: " + filesToPush.join(", "));
     } catch(err){
       logMsg("ERROR","Commit failed (kept locally): " + err.message);
-      setSync({ status:"err", msg:"Not synced: " + err.message });
+      setSync({ status:"err", msg: /^Backend |fetch|load failed|network|timed? ?out|abort/i.test(err.message || "")
+        ? "Not in your account yet. It is saved on this phone." : "Not synced: " + err.message });
     }
   }
 
@@ -35844,7 +35859,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
               </div>
             </div>
             <div className="tiny faint" style={{textAlign:"center",marginTop:8}}>
-              Adds up to the check total{taxCents > 0 || tipCents > 0 || handTotal || (overriding && split.overageCents > 0) ? ", tax and tip included" : ""}.
+              Adds up to the check total{taxCents > 0 || tipCents > 0 || handTotal || (overriding && split.overageCents > 0) ? (surchCents > 0 ? ", tax, card surcharge and tip included" : ", tax and tip included") : ""}.
               {diffCents > 2 && subtotalCents > 0 && !(missingCents > 100) ? " " + money(diffCents) + " of it isn\u2019t an item, tax or tip." : ""}
             </div>
             <button className="btn" style={{marginTop:14}} onClick={shareSplit}>Share the split</button>
@@ -35894,7 +35909,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
             <button className="btn ghost" style={{marginTop:10}} onClick={()=> setExpenseOpen(true)}>Expense this</button>
             <button className="btn ghost" style={{marginTop:10}} onClick={()=> setStep("edit")}>Edit</button>
             <button className="btn ghost" style={{marginTop:10}} onClick={startOver}>Start over / re-scan</button>
-            <button className="btn ghost" style={{marginTop:10}} onClick={onClose}>Close without saving</button>
+            {savedToVisit ? null : <button className="btn ghost" style={{marginTop:10}} onClick={onClose}>Close without saving</button>}
           </div>
         )}
 
@@ -38967,7 +38982,7 @@ function PeopleTag({ value, onChange, roster, typed, text, onText }){
         </div>
       ) : null}
       <div className="spl-row">
-        <ClearInput value={q} placeholder="Add a name"
+        <ClearInput value={q} placeholder="Add a name" autoComplete="off"
           onChange={e=>{ setQ(e.target.value); setOpen(true); }}
           onFocus={()=> setOpen(true)}
           // Leaving the box closes the list. A moment's grace so that the tap
@@ -39124,7 +39139,7 @@ function draftLostNote(n){ return n === 1 ? " One photo you'd added wasn't kept,
 function visitDraftFromElsewhere(d){ return !!(d && d.tab && d.tab !== visitDraftTab()); }
 
 // The clash sheet's words for a visit's fields (1.632.0, #63; Media's check). VC_LABELS heads each box, VC_PHRASES
-// reads in the sentence ("You both changed the notes and the date."). Every field the sentence names gets a box with
+// reads in the sentence ("Changed in both places: the notes and the date."). Every field the sentence names gets a box with
 // both values, except the receipt, the split and the nutrition estimate, which are named only.
 const VC_LABELS = { notes: "Notes", rating: "Rating", dishes: "What you had", photos: "Photos", date: "Date",
   restaurant_id: "Place", restaurant_name: "Place", companions: "Who you were with", receipt: "Receipt",
@@ -39235,16 +39250,17 @@ function ToGoSheet({ dishes, roster, there, all, onSave, onClose }){
   const [who, setWho] = useState(()=> { const p = was.map(d => dishPeople(d)[0] || ""); return p.length && p.every(x => x === p[0]) ? p[0] : ""; });
   const [asked, setAsked] = useState(false);       // a name was chosen in this sheet
   const [more, setMore] = useState([]);            // dishes typed here
-  const [typed, setTyped] = useState(""), [name, setName] = useState("");
+  const [typed, setTyped] = useState(""), [name, setName] = useState(""), [nag, setNag] = useState(false);
   const [whole, setWhole] = useState(!!all);
   const everyone = roster || [];
   const list = (dishes || []).filter(d => d && d.name).map(d => ({ name: d.name, price: d.price })).concat(more.map(n => ({ name: n })));
-  const isNew = k => !(k in old), fresh = on.some(isNew), chosen = name.trim() ? typedWho() : who;
+  const isNew = k => !(k in old), fresh = on.some(isNew), chosen = (name.trim() && typedWho()) || who;
   /* 1.691.1 (Chris, 2027-01-01: "just a few boxes to pick from, and that's it?"). Six names and a bare box for somebody else: a friend
      who was not among the six had to be typed in full, and whoever was on the visit was missing. RULE: a few names to tap, and
-     one box that finds everyone as you type. A name typed and not tapped counts at Save, as in Who was there. */
+     one box that finds everyone as you type. A name typed and not tapped counts at Save, as in Who was there, but not while it
+     fits several people (1.691.2: "a" and Save made a person called a). */
   function found(){ const q = foldName(name); return everyone.filter(n => foldName(n).indexOf(q) >= 0); }
-  function typedWho(){ const q = foldName(name), f = found(); return everyone.find(n => foldName(n) === q) || (f.length === 1 ? f[0] : name.trim()); }
+  function typedWho(){ const q = foldName(name), f = found(); return everyone.find(n => foldName(n) === q) || (f.length === 1 ? f[0] : f.length ? "" : name.trim()); }
   const whoOf = k => !isNew(k) && (fresh || !asked) ? old[k] : chosen;
   const pick = n => { setWho(n); setName(""); setAsked(true); };
   const flip = n => { const k = dishKeyOf(n); setOn(x => x.indexOf(k) >= 0 ? x.filter(y => y !== k) : x.concat([k])); };
@@ -39252,6 +39268,7 @@ function ToGoSheet({ dishes, roster, there, all, onSave, onClose }){
   const people = name.trim() ? found().slice(0, 12) : [who].concat(Object.keys(old).map(k => old[k]), everyone).filter((n, i, a) => n && a.findIndex(x => dishKeyOf(x) === dishKeyOf(n)) === i).slice(0, 8);
   const isWho = n => !!chosen && dishKeyOf(chosen) === dishKeyOf(n), atTable = (there || []).some(n => dishKeyOf(n) === dishKeyOf(chosen));
   const save = ()=>{
+    if (!whole && name.trim() && !typedWho()){ setNag(true); return; }      // it fits several people: ask, don't guess
     const last = typed.trim(), names = more.concat(last && !list.some(d => dishKeyOf(d) === dishKeyOf(last)) ? [last] : []), keys = on.concat(last ? [dishKeyOf(last)] : []);
     const to = {}; keys.forEach(k => { to[k] = last && k === dishKeyOf(last) ? chosen : whoOf(k); });
     onSave({ keys: whole ? [] : keys, add: whole ? names : names.filter(n => keys.indexOf(dishKeyOf(n)) >= 0), who: to, all: whole });
@@ -39278,8 +39295,9 @@ function ToGoSheet({ dishes, roster, there, all, onSave, onClose }){
             {people.map(n => <button key={n} type="button" className={"who-c" + (isWho(n) ? " on" : "")} aria-pressed={isWho(n)} onClick={()=> pick(n)}>{n}</button>)}
             {name.trim() && !everyone.some(n => foldName(n) === foldName(name)) ? <button type="button" className={"who-c" + (chosen === name.trim() ? " on" : "")} aria-pressed={chosen === name.trim()} onClick={()=> pick(name.trim())}>{"Add \u201c" + name.trim() + "\u201d"}</button> : null}
           </div>
-          <div style={{marginTop:10}}><ClearInput value={name} onChange={e=>{ setName(e.target.value); setAsked(true); }} placeholder="Find a friend, or type a name" aria-label="Find a friend, or type a name" /></div>
-          {chosen && !atTable ? <div className="tiny faint" style={{marginTop:8}}>{"This doesn\u2019t say that " + chosen + " was at the table with you."}</div> : null}
+          <div style={{marginTop:10}}><ClearInput value={name} onChange={e=>{ setName(e.target.value); setAsked(true); setNag(false); }} placeholder="Find a friend, or type a name" aria-label="Find a friend, or type a name" autoComplete="off" /></div>
+          {name.trim() && !typedWho() ? <div className={"tiny" + (nag ? "" : " faint")} role={nag ? "alert" : undefined} style={{marginTop:8, color:nag ? "var(--err-text)" : undefined}}>Tap the one you mean.</div>
+            : chosen && !atTable ? <div className="tiny faint" style={{marginTop:8}}>{"This doesn\u2019t say that " + chosen + " was at the table with you."}</div> : null}
         </>)}
         <button type="button" className="sc-row togo-all" role="switch" aria-checked={whole} onClick={()=> setWhole(!whole)}><span>All of it was to go<small>Nobody ate there</small></span><span className={"togo-sw" + (whole ? " on" : "")} aria-hidden="true"><i /></span></button>
         <button type="button" className="btn primary sc-go" onClick={save}>Save</button>
@@ -42459,7 +42477,7 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
             <div className="grip" />
             <div className="vc-title">Changed somewhere else too</div>
             <div className="small muted vc-why">
-              After you opened this visit, it was saved in another tab or on another device. You both changed{" "}
+              After you opened this visit, it was saved in another tab or on another device. Changed in both places:{" "}
               {visitClashLabels(clash.fields).join(", ").replace(/, ([^,]*)$/, " and $1")}.</div>
             {visitClashBoxes(clash.fields).map(f => (
               <div key={f} className={"vc-pair" + (VC_STACKED.indexOf(f) >= 0 ? " vc-stack" : "")}>
@@ -47970,7 +47988,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                 already excludes it the same way. */}
             {(data && data.menu_snapshot && Array.isArray(data.menu_snapshot.sections)
               && data.menu_snapshot.sections.length && !data.menu_snapshot.quick_options) ? (
-              <button className="btn ghost sm" style={{width:"100%", marginBottom:10}}
+              <button className="btn ghost sm" style={{width:"100%", marginTop:10, marginBottom:10}}
                 onClick={()=> setMenuPeek(true)}>
                 <span className="row" style={{gap:6, justifyContent:"center"}}>
                   <Icon name="book" size={15} />
@@ -58044,12 +58062,14 @@ function SettingsView({onGetStarted, onSignOut, signingOut, homeMeals, config, p
 // Password input with show/hide toggle.
 // WHY a component: three password fields across two screens; avoid repeating
 // the toggle logic and the inline-SVG eye icon in each place.
-function PwInput({value, onChange, placeholder, id}){
+// onEnter: what Return does in the box (1.691.2: on the sign-in page it did nothing).
+function PwInput({value, onChange, placeholder, id, onEnter}){
   const [show, setShow] = React.useState(false);
   return (
     <div style={{position:"relative"}}>
       <input id={id} className="input" type={show ? "text" : "password"}
         value={value} onChange={onChange}
+        onKeyDown={onEnter ? e=>{ if (e.key === "Enter"){ e.preventDefault(); onEnter(); } } : undefined}
         autoCapitalize="none" autoComplete="current-password"
         placeholder={placeholder}
         style={{paddingRight:42}} />
@@ -58597,7 +58617,7 @@ function SetupScreen({initial, onSave, onClose, asOverlay}){
         {"  ·  "}
         <a href="https://menucaptain.com/terms.html" target="_blank" rel="noopener">Terms</a>
         <br/>
-        &copy; 2026 MilSpo Life LLC
+        &copy; 2027 MilSpo Life LLC
       </div>
       <div style={{height:24}} />
     </div>
@@ -58694,6 +58714,7 @@ function SetupScreen({initial, onSave, onClose, asOverlay}){
           {mode !== "forgot" ? (
             <label className="fld"><span className="lbl">Password</span>
               <PwInput value={password} onChange={e=>setPassword(e.target.value)}
+                onEnter={()=>{ if (!busy) primary.fn(); }}
                 placeholder={mode === "signup" ? "at least 6 characters" : "your password"} />
             </label>
           ) : null}
@@ -58720,7 +58741,7 @@ function SetupScreen({initial, onSave, onClose, asOverlay}){
             <a href="https://menucaptain.com/privacy.html" target="_blank" rel="noopener">Privacy</a>
             {" \u00b7 "}
             <a href="https://menucaptain.com/terms.html" target="_blank" rel="noopener">Terms</a>
-            <br/>&copy; 2026 MilSpo Life LLC
+            <br/>&copy; 2027 MilSpo Life LLC
           </div>
         </div>
         {/* The read-back (tn2b): before anything is created, the address large, in Outfit (not the serif) so

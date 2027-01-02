@@ -85,7 +85,7 @@ a patch bump does trigger the banner. Bump `sw.js` VERSION to match.
   repos in `~`). Keep console/log output ASCII-safe (no emoji); the PC's CMD could not render it.
 
 ## Verify before delivering
-- Single-file React via Babel standalone: run the JSX through Babel
+- Single-file React, translated before it is sent (`tools/build_page.js`): run the JSX through Babel
   standalone in Node to confirm it transforms cleanly BEFORE delivering.
   Then content-grep to confirm each intended change is present.
 - For automated edits, assert each anchor string appears EXACTLY ONCE
