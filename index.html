@@ -36721,13 +36721,17 @@ const NEARME_RADIUS_SLACK_MI = 0.05;
 // rank=DISTANCE, and text search which takes no radius) can return spots past the
 // selected radius; keep only those within it. Graceful: if nothing's within, fall
 // back to the nearest few + a note, so the screen is never empty.
-function withinChosenRadius(withDist, meters){
+// `area` (audit MC-37, 2027-01-02) = the middle of the map after "Search this area". RULE: a place is kept or dropped
+// by its distance from the point that was SEARCHED. _dist is the distance from me, and that is only what the list
+// shows: six miles from home it threw away all 20 places Google had sent for that part of the map.
+function withinChosenRadius(withDist, meters, area){
   const mi = (meters || 0) / 1609.34;
   if (!mi) return { list: withDist, note: "" };
-  const within = withDist.filter(p => p._dist == null || p._dist <= mi + NEARME_RADIUS_SLACK_MI);   // same slack Google is asked for
+  const off = p => area ? distanceMiles(area.lat, area.lng, p.lat, p.lng) : p._dist;
+  const within = withDist.filter(p => off(p) == null || off(p) <= mi + NEARME_RADIUS_SLACK_MI);   // same slack Google is asked for
   if (within.length) return { list: within, note: "" };
-  return { list: withDist.slice(0, 8),
-    note: withDist.length ? ("Nothing within " + radiusLabelFor(meters) + ". These are the nearest spots.") : "" };
+  return { list: (area ? withDist.slice().sort((a, b) => off(a) - off(b)) : withDist).slice(0, 8),
+    note: withDist.length ? ((area ? "Nothing in this part of the map" : "Nothing within " + radiusLabelFor(meters)) + ". These are the nearest spots.") : "" };
 }
 // The "No matches" line names only the filters that are actually ON (1.625.0,
 // MC-TECH-014: it used to suggest 4-star+ even when 4-star+ was off, and never
@@ -37013,7 +37017,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
   const [searchQ, setSearchQ]       = useState("");       // "search a restaurant near me" box
   const [searchMode, setSearchMode] = useState(false);    // current results came from a text search
   const [nearCapped, setNearCapped] = useState(false);   // #97.2: Google sent its full 20 (the hint keys on this, not the filtered count)
-  const [wideSearch, setWideSearch] = useState(null);     // null | { capped } : last results searched the whole radius
+  const [wideSearch, setWideSearch] = useState(null);     // null | { capped, radius } : last results searched the whole radius
   // RULE (1.625.0, MC-TECH-014, Chris by card): price, 4-star+ and Top rated are
   // answered by Google over the WHOLE radius (one member search, up to 60
   // places). Without them, plain browsing keeps the single cheaper Nearby call.
@@ -37148,9 +37152,9 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
         _idx: i,
         _dist: distanceMiles(distFrom.lat, distFrom.lng, p.lat, p.lng),
       })).sort((a,b)=> (a._dist==null?1e9:a._dist) - (b._dist==null?1e9:b._dist));
-      { const rr = withinChosenRadius(withDist, radius); setResults(rr.list); setRadiusNote(rr.note); }
+      { const rr = withinChosenRadius(withDist, radius, center === base ? null : center); setResults(rr.list); setRadiusNote(rr.note); }
       setSearchMode(false);
-      setWideSearch(needsWide ? { capped: !!data.capped } : null);
+      setWideSearch(needsWide ? { capped: !!data.capped, radius } : null);
       setNearCapped(!needsWide && (data.places || []).length >= 20);
       setSearchCenter(center);
       setFetchedAt(Date.now());
@@ -37621,8 +37625,8 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
         {geoState === "ok" && !loading && !searchMode && wideSearch && results.length > 0 && !dirty && (
           <div className="tiny faint" style={{padding:"0 14px 8px", lineHeight:1.45}}>
             {wideSearch.capped
-              ? "Searched all of " + radiusLabelFor(radiusM) + ": showing the first 60 matches (Google's cap). A smaller radius finds the rest."
-              : "Searched all of " + radiusLabelFor(radiusM) + " for your filters."}
+              ? "Searched all of " + radiusLabelFor(wideSearch.radius) + ": showing the first 60 matches (Google's cap). A smaller radius finds the rest."
+              : "Searched all of " + radiusLabelFor(wideSearch.radius) + " for your filters."}
           </div>
         )}
 
