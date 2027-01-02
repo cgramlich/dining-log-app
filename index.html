@@ -5021,6 +5021,15 @@ function dropKeys(keys){ keys.forEach(k => { try { localStorage.removeItem(k); }
 function signedKeys(fn){
   SIGNED_KEYS.forEach(k => { try { const o = JSON.parse(localStorage.getItem(k) || "null"); if (o && typeof o === "object") fn(k, o); } catch(e){} });
 }
+/* WHAT THE PHONE REFUSED (1.691.1). A full phone or a private window can refuse a write. Each writer swallowed that, and the screen said
+   "Saved on this phone" all the same. RULE: whatever promises that something is on this phone asks notKept() first. */
+const _notKept = {};
+function keepOnPhone(key, text){
+  try { localStorage.setItem(key, text); delete _notKept[key]; return true; }
+  catch(e){ if (!_notKept[key]) logMsg("WARN", key + " not kept on this phone: " + (e && e.message)); _notKept[key] = true; return false; }
+}
+function notKept(key){ return !!_notKept[key]; }
+const NOT_KEPT_LINE = "This phone couldn't keep your last change. Leave MenuCaptain open until it saves.";
 // Lists of things that wait on this phone, each with its person. Kept in memory when the phone refuses to write them.
 const _waitMem = {};
 function waitAll(key){
@@ -5028,8 +5037,8 @@ function waitAll(key){
   try { const a = JSON.parse(localStorage.getItem(key) || "[]"); return Array.isArray(a) ? a.filter(Boolean) : []; } catch(e){ return []; }
 }
 function waitPut(key, list){
-  try { localStorage.setItem(key, JSON.stringify(list)); delete _waitMem[key]; return true; }
-  catch(e){ _waitMem[key] = list; return false; }
+  if (keepOnPhone(key, JSON.stringify(list))){ delete _waitMem[key]; return true; }
+  _waitMem[key] = list; return false;
 }
 // Only the signed-in person's. One without a name was put there by an older tab, so by the person who is signed in.
 function waitMine(key){ const me = deviceUser(); return waitAll(key).filter(x => !x.u || x.u === me); }
@@ -9626,8 +9635,9 @@ const VJ_HELD = new Set();          // local ids an open form still holds: App a
 // 1.691.1: a clip carries its person too. Another person's clip stays here, unseen and unsent, until they sign in again.
 function vjList(){ return waitMine(VJ_KEY); }
 function vjWrite(list){
-  if (!waitSave(VJ_KEY, list)) logMsg("VIDEO", "job list not saved");
+  const kept = waitSave(VJ_KEY, list);
   try { window.dispatchEvent(new Event("mc-video-jobs")); } catch(e){}
+  return kept;
 }
 function vjGet(lid){ return vjList().find(j => j.lid === lid) || null; }
 function vjPatch(lid, patch){
@@ -9663,8 +9673,10 @@ async function vjBlob(mode, lid, blob){
       const tx = db.transaction("clips", mode === "get" ? "readonly" : "readwrite");
       const st = tx.objectStore("clips");
       const q = mode === "get" ? st.get(lid) : mode === "put" ? st.put(blob, lid) : st.delete(lid);
-      q.onsuccess = ()=> res(mode === "get" ? (q.result || null) : true);
-      q.onerror = ()=> rej(q.error || new Error("IndexedDB"));
+      // 1.691.1: kept = the transaction is through. A full phone says yes to the put and then drops it.
+      if (mode === "get") q.onsuccess = ()=> res(q.result || null);
+      else tx.oncomplete = ()=> res(true);
+      q.onerror = tx.onabort = ()=> rej(q.error || tx.error || new Error("IndexedDB"));
     });
   } catch(e){
     logMsg("VIDEO", "kept copy " + mode + " failed: " + ((e && e.message) || "?"));
@@ -9725,11 +9737,11 @@ function clipTrimWords(){
 // Start a clip: keep the copy, write the job, begin sending. Returns the job.
 async function startVideoJob(cfg, file, info){
   const lid = uid("vj");
-  await vjBlob("put", lid, file);
+  const kept = await vjBlob("put", lid, file);
   const job = { lid: lid, sid: "", u: deviceUser(), visitId: info.visitId, place: info.place || "", date: info.date || "",
                 status: "sending", pct: 0, dur: info.dur || null, poster: info.poster || "",
                 bytes: file.size || 0, created: Date.now(), at: Date.now() };
-  vjWrite(vjList().concat([job]));
+  if (!vjWrite(vjList().concat([job])) || !kept) vjPatch(lid, { mem: true });     // it goes only while the app stays open, and the notice says so
   logMsg("VIDEO", "clip picked for " + info.visitId + " (" + Math.round((file.size || 0) / 1024) + " KB, "
     + (info.dur ? info.dur.toFixed(1) + " s" : "length unknown") + ")");
   runVideoJob(cfg, lid);
@@ -10085,28 +10097,33 @@ function idbOpen(){
   });
   return _idbPromise;
 }
-async function idbGetBlob(path){
+// The blob, null = not there, undefined = the phone couldn't say (1.691.1): only "not there" may let go of something that waits.
+async function idbReadBlob(path){
   const db = await idbOpen();
-  if (!db) return null;
+  if (!db) return undefined;
   return new Promise((resolve) => {
     try {
       const tx  = db.transaction(IDB_STORE, "readonly");
       const req = tx.objectStore(IDB_STORE).get(path);
       req.onsuccess = () => resolve(req.result ? req.result.blob : null);
-      req.onerror   = () => resolve(null);
-    } catch(e){ resolve(null); }
+      req.onerror   = () => resolve(undefined);
+    } catch(e){ resolve(undefined); }
   });
 }
+async function idbGetBlob(path){ return (await idbReadBlob(path)) || null; }
+// True only when it is really kept. A full phone takes the put and then drops the whole transaction: that is onabort, and without it
+// the scan waited for ever for an answer.
 async function idbPutBlob(path, blob){
   const db = await idbOpen();
-  if (!db) return;
+  if (!db) return false;
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(IDB_STORE, "readwrite");
       tx.objectStore(IDB_STORE).put({ path:path, blob:blob, cachedAt:Date.now() });
-      tx.oncomplete = () => resolve();
-      tx.onerror    = () => resolve();
-    } catch(e){ resolve(); }
+      tx.oncomplete = () => resolve(true);
+      tx.onerror    = () => resolve(false);
+      tx.onabort    = () => resolve(false);
+    } catch(e){ resolve(false); }
   });
 }
 
@@ -11923,8 +11940,9 @@ const _scanStop = {};
 // 1.691.1: each waiting scan carries its person, and only that person sees it or sends it (see WHOSE IS WHAT THIS PHONE KEEPS).
 function pendingScansList(){ return waitMine(PENDING_SCANS_KEY); }
 function pendingScansSave(list){
-  waitSave(PENDING_SCANS_KEY, list);
+  const kept = waitSave(PENDING_SCANS_KEY, list);
   try { window.dispatchEvent(new Event("mc-pending-scans")); } catch(e){}
+  return kept;
 }
 function pendingScanTouch(id, patch){
   pendingScansSave(pendingScansList().map(p => p.id === id ? Object.assign({}, p, patch) : p));
@@ -11936,15 +11954,14 @@ async function idbDeleteKey(key){
     try {
       const tx = db.transaction(IDB_STORE, "readwrite");
       tx.objectStore(IDB_STORE).delete(key);
-      tx.oncomplete = () => resolve();
-      tx.onerror    = () => resolve();
+      tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
     } catch(e){ resolve(); }
   });
 }
 async function pendingScanSaveRec(rec){
-  _pendingMem[rec.id] = rec;
-  try { await idbPutBlob("pending-scan:" + rec.id, new Blob([JSON.stringify(rec)], { type:"application/json" })); }
-  catch(e){ /* kept in memory for as long as the app is open */ }
+  _pendingMem[rec.id] = rec;          // also when the phone refuses it: for as long as the app is open
+  try { return await idbPutBlob("pending-scan:" + rec.id, new Blob([JSON.stringify(rec)], { type:"application/json" })); }
+  catch(e){ return false; }
 }
 // 1.686.0 (#119): the scan's own id. The server starts one job for it, however often a weak signal makes the phone send it.
 function scanJobId(){
@@ -11954,15 +11971,20 @@ function scanJobId(){
 }
 async function pendingScanCreate(rec){
   if (!rec.job_id) rec.job_id = scanJobId();
-  await pendingScanSaveRec(rec);
-  pendingScansSave(pendingScansList().filter(p => p.id !== rec.id).concat([
-    { id:rec.id, u:deviceUser(), place:rec.place || "", n:rec.dataUrls.length, sent:0, at:Date.now() }]));
+  let kept = await pendingScanSaveRec(rec);
+  const list = (ok)=> pendingScansSave(pendingScansList().filter(p => p.id !== rec.id).concat([
+    Object.assign({ id:rec.id, u:deviceUser(), place:rec.place || "", n:rec.dataUrls.length, sent:0, at:Date.now() }, ok ? null : { mem:true })]));
+  if (!list(kept) && kept){ kept = false; list(false); }
+  if (!kept) logMsg("WARN", "the phone couldn't keep the photos of a scan: they wait in memory");
+  return kept;                        // false: the screens say to leave MenuCaptain open
 }
 async function pendingScanGet(id){
   if (_pendingMem[id]) return _pendingMem[id];
-  const b = await idbGetBlob("pending-scan:" + id);
-  if (!b) return null;
-  try { const rec = JSON.parse(await b.text()); _pendingMem[id] = rec; return rec; }
+  const b = await idbReadBlob("pending-scan:" + id);
+  if (!b) return b;                   // null = gone, undefined = the phone couldn't read it just now
+  let text;
+  try { text = await b.text(); } catch(e){ return undefined; }
+  try { const rec = JSON.parse(text); _pendingMem[id] = rec; return rec; }
   catch(e){ return null; }
 }
 // Forget a saved scan. deleteStaged: also remove the copies already sent ahead
@@ -12024,7 +12046,10 @@ function sendPendingScan(cfg, id, onProgress){
     if (!rec){
       const end = _scanEnd[id];
       if (end && end.err) throw end.err;
-      return end ? { job: end.job } : { gone:true };
+      if (end) return { job: end.job };
+      if (rec === null) return { gone:true };
+      const p = pendingScansList().find(x => x.id === id) || {};
+      return { waiting:true, sent: p.sent || 0, of: p.n || 1 };
     }
     rec.staged = rec.staged || [];
     const n = rec.dataUrls.length;
@@ -14233,9 +14258,9 @@ function readWineCache(uid){
     return (o && uid && o.u === uid && o.book && typeof o.book === "object") ? o.book : {};
   } catch(e){ return {}; }
 }
-// w: which wines still have to reach the account (1.691.1). The writers say whether the phone took it.
+// w: which wines still have to reach the account (1.691.1).
 function writeWineCache(uid, book, w){
-  try { localStorage.setItem(WINE_CACHE_KEY, JSON.stringify({ u: uid || "", book: book || {}, w: w || [] })); return true; } catch(e){ return false; }
+  return keepOnPhone(WINE_CACHE_KEY, JSON.stringify({ u: uid || "", book: book || {}, w: w || [] }));
 }
 // Names WHOSE changes wait, like collections: another person signing in on
 // this phone never sends someone else's wines over their own.
@@ -15820,10 +15845,9 @@ function loadCache(){
     return JSON.parse(raw);
   } catch(e){ logMsg("ERROR","loadCache failed: " + e.message); return null; }
 }
-function saveCache(payload){
-  try { localStorage.setItem(DATA_KEY, JSON.stringify(payload)); }
-  catch(e){ logMsg("ERROR","saveCache failed: " + e.message); }
-}
+function saveCache(payload){ return keepOnPhone(DATA_KEY, JSON.stringify(payload)); }
+// For a sync: the phone's copy, or null (= what this page holds) when the phone refused the last one and its copy is older.
+function cacheForSync(){ return notKept(DATA_KEY) ? null : loadCache(); }
 
 /* DIET MARKS, drawn (1.652.0). The letters are cut out of the circle (evenodd), so one drawing works on white, black
    and the chalkboard. The open V (vegan) is a ring with the letter drawn in. */
@@ -19221,6 +19245,10 @@ function App({openShare}){
         if (r && r.job && r.job.id){
           logMsg("SCAN", "A saved scan was sent and is being read on the server");
           refreshScanJobs();
+        } else if (r && r.gone){
+          // 1.691.1: its bar said "waiting for signal" for ever, and Try now did nothing.
+          await pendingScanDrop(config, list[i].id);
+          flash("The photos of " + (list[i].place ? "the menu for " + list[i].place : "a menu scan") + " are no longer on this phone. Scan it again.");
         }
       } catch(e){
         flash(((list[i].place ? "The menu for " + list[i].place : "A saved menu scan") + " couldn't be sent: " + (e.message || "")).trim());
@@ -19505,7 +19533,8 @@ function App({openShare}){
   // went offline: the change sat on the phone until the next edit or launch. Now the message says which it is, and
   // an online failure is tried again after 15 s, 1 min and 4 min (and whenever the app comes back to the front).
   // Road not taken: a shorter timeout on every save, which would fail big visit saves on a slow connection.
-  function keptOnPhoneLine(){
+  function keptOnPhoneLine(key){
+    if (notKept(key)) return NOT_KEPT_LINE;
     return (typeof navigator !== "undefined" && navigator.onLine === false)
       ? "Saved on this phone. It will sync when you're back online."
       : "Saved on this phone. The server didn't answer, so it will try again shortly.";
@@ -19546,7 +19575,7 @@ function App({openShare}){
         logMsg("COLLECTIONS", "Saved " + sent.length + " collection(s)");
       } catch(e){
         logMsg("WARN", "collections save failed, kept on this phone: " + e.message);
-        if (!quiet && !(keptRetry.current.collections && keptRetry.current.collections.n)) flash(keptOnPhoneLine());
+        if (!quiet && !(keptRetry.current.collections && keptRetry.current.collections.n)) flash(keptOnPhoneLine(COLLECTIONS_CACHE_KEY));
         retryKept("collections", ()=> sendCollections(cfg));
       }
     });
@@ -19619,7 +19648,7 @@ function App({openShare}){
       }
       if (!failed){ keptSettled("home"); return; }
       logMsg("WARN", "home meal save failed, kept on this phone: " + failed.message);
-      if (!(keptRetry.current.home && keptRetry.current.home.n)) flash(keptOnPhoneLine());
+      if (!(keptRetry.current.home && keptRetry.current.home.n)) flash(keptOnPhoneLine(HOME_CACHE_KEY));
       retryKept("home", ()=> sendHomeMeals(cfg));
     });
     return homeQ.current;
@@ -19663,7 +19692,7 @@ function App({openShare}){
       }
       if (!failed){ keptSettled("plans"); return; }
       logMsg("WARN", "plan save failed, kept on this phone: " + failed.message);
-      if (!(keptRetry.current.plans && keptRetry.current.plans.n)) flash(keptOnPhoneLine());
+      if (!(keptRetry.current.plans && keptRetry.current.plans.n)) flash(keptOnPhoneLine(PLAN_CACHE_KEY));
       retryKept("plans", ()=> sendPlans(cfg));
     });
     return planQ.current;
@@ -19731,7 +19760,7 @@ function App({openShare}){
         logMsg("WINES", "Saved " + ((sent.wines || []).length) + " wine(s)");
       } catch(e){
         logMsg("WARN", "wines save failed, kept on this phone: " + e.message);
-        if (!quiet && !(keptRetry.current.wines && keptRetry.current.wines.n)) flash(keptOnPhoneLine());
+        if (!quiet && !(keptRetry.current.wines && keptRetry.current.wines.n)) flash(keptOnPhoneLine(WINE_CACHE_KEY));
         retryKept("wines", ()=> sendWines(cfg));
       }
     });
@@ -20334,7 +20363,7 @@ function App({openShare}){
     }
   }
 
-  function retrySync(){ syncFromGitHub(config, loadCache()); }
+  function retrySync(){ syncFromGitHub(config, cacheForSync()); }
 
   /* ---- derived helpers ------------------------------------- */
   function restaurantById(id){ return restaurants.find(r => r.id === id) || null; }
@@ -20425,7 +20454,7 @@ function App({openShare}){
                   ? ((vidNote.place || (vidVisit && vidVisit.restaurant_name) || "Your visit")
                      + (vidNote.date ? ", " + fmtDayShort(vidNote.date) : "") + ". Tap to see it.")
                   : vidNote.status === "preparing" ? "You can close the app now."
-                  : vidNote.status === "waiting" ? "Waiting for signal. It picks up where it left off."
+                  : vidNote.status === "waiting" ? "Waiting for signal. " + (vidNote.mem ? "Leave MenuCaptain open until it's sent." : "It picks up where it left off.")
                   : (vidNote.status === "failed" || vidNote.status === "lost") ? (vidNote.place ? vidNote.place + ". " : "") + "Try again from the visit, or here."
                   : (vidNote.pct || 0) + "% sent. Keep MenuCaptain open until it's done."}
               </div>
@@ -20639,12 +20668,12 @@ function App({openShare}){
   const barsWithNotices = isNewLook();
   const barsTop = (
     <>
-        {/* update available - tap to cache-bust reload */}        {update && (          <div className="syncbar update" onClick={()=> applyUpdate(update.version)}            style={{cursor:"pointer"}}>            <span className="dot" style={{background:"var(--accent)"}} />            <span>Update available (v{update.version})</span>            <button onClick={(e)=>{ e.stopPropagation(); applyUpdate(update.version); }}>              Refresh            </button>          </div>        )}        {/* offline: reads come from the saved copy; explain why saves wait */}        {offline && (          <div className="syncbar warn">            <span className="dot" style={{background:"var(--amber)"}} />            <span>Offline. Showing your saved data{pendingCount > 0 ? "; changes will sync when you're back online" : ""}</span>          </div>        )}        {/* Scans saved on this phone, waiting for signal (see sendPendingScan). */}        {overlayType !== "scanMenu" && pendingScans.slice(0, 3).map(p => (          <div key={p.id} className="syncbar warn scanbar pending-scan">            <span className="dot" style={{background:"var(--amber)"}} />            <span style={{flex:1, minWidth:0}}>              {(p.place ? "Menu for " + p.place : "Your menu scan") + " is waiting for signal"                + (p.sent ? " (" + p.sent + " of " + p.n + " photos sent)" : "")}            </span>            <button onClick={()=> resendPendingScans()}>Try now</button>            <button aria-label="Stop sending this menu" style={{marginLeft:2, padding:"0 2px", color:"var(--text-faint)"}}              onClick={()=> stopPendingScan(p)}>&#x2715;</button>          </div>        ))}        {/* Background menu scans (see startScanJob). Hidden while the scan            screen itself is open: it says the same thing, better. */}        {overlayType !== "scanMenu" && scanJobs.filter(j => scanJobsHidden.indexOf(j.id) === -1).slice(0, 3).map(j => (          j.status === "done" ? (            <div key={j.id} className="syncbar update scanbar" style={{cursor:"pointer"}} onClick={()=> reviewScanJob(j)}>              <span className="dot" style={{background:"var(--accent)"}} />              <span style={{flex:1, minWidth:0}}>{j.place_name ? "Your menu for " + j.place_name + " is ready" : "Your scanned menu is ready"}</span>              <button onClick={(e)=>{ e.stopPropagation(); reviewScanJob(j); }}>Review</button>              <button aria-label="Not now" style={{marginLeft:2, padding:"0 2px", color:"var(--text-faint)"}}                onClick={(e)=>{ e.stopPropagation(); setScanJobsHidden(h => h.concat([j.id])); }}>&#x2715;</button>            </div>          ) : j.status === "error" ? (            <div key={j.id} className="syncbar err scanbar">              <span className="dot" style={{background:"var(--danger)"}} />              <span style={{flex:1, minWidth:0}}>{"A menu scan didn't finish. " + (j.error || "Please scan it again.")}</span>              <button onClick={()=>{ collectScanJob(config, j.id); setScanJobs(list => list.filter(x => x.id !== j.id)); }}>OK</button>            </div>          ) : (            <div key={j.id} className="syncbar busy scanbar"><WheelSpin />              {j.place_name ? "Reading the menu for " + j.place_name + "..." : "Reading your menu..."}            </div>          )        ))}
+        {/* update available - tap to cache-bust reload */}        {update && (          <div className="syncbar update" onClick={()=> applyUpdate(update.version)}            style={{cursor:"pointer"}}>            <span className="dot" style={{background:"var(--accent)"}} />            <span>Update available (v{update.version})</span>            <button onClick={(e)=>{ e.stopPropagation(); applyUpdate(update.version); }}>              Refresh            </button>          </div>        )}        {/* offline: reads come from the saved copy; explain why saves wait */}        {offline && (          <div className="syncbar warn">            <span className="dot" style={{background:"var(--amber)"}} />            <span>{pendingCount > 0 && notKept(DATA_KEY) ? "Offline. " + NOT_KEPT_LINE : "Offline. Showing your saved data" + (pendingCount > 0 ? "; changes will sync when you're back online" : "")}</span>          </div>        )}        {/* Scans saved on this phone, waiting for signal (see sendPendingScan). */}        {overlayType !== "scanMenu" && pendingScans.slice(0, 3).map(p => (          <div key={p.id} className="syncbar warn scanbar pending-scan">            <span className="dot" style={{background:"var(--amber)"}} />            <span style={{flex:1, minWidth:0}}>              {(p.place ? "Menu for " + p.place : "Your menu scan") + " is waiting for signal"                + (p.sent ? " (" + p.sent + " of " + p.n + " photos sent)" : "") + (p.mem ? ". Leave MenuCaptain open until it's sent." : "")}            </span>            <button onClick={()=> resendPendingScans()}>Try now</button>            <button aria-label="Stop sending this menu" style={{marginLeft:2, padding:"0 2px", color:"var(--text-faint)"}}              onClick={()=> stopPendingScan(p)}>&#x2715;</button>          </div>        ))}        {/* Background menu scans (see startScanJob). Hidden while the scan            screen itself is open: it says the same thing, better. */}        {overlayType !== "scanMenu" && scanJobs.filter(j => scanJobsHidden.indexOf(j.id) === -1).slice(0, 3).map(j => (          j.status === "done" ? (            <div key={j.id} className="syncbar update scanbar" style={{cursor:"pointer"}} onClick={()=> reviewScanJob(j)}>              <span className="dot" style={{background:"var(--accent)"}} />              <span style={{flex:1, minWidth:0}}>{j.place_name ? "Your menu for " + j.place_name + " is ready" : "Your scanned menu is ready"}</span>              <button onClick={(e)=>{ e.stopPropagation(); reviewScanJob(j); }}>Review</button>              <button aria-label="Not now" style={{marginLeft:2, padding:"0 2px", color:"var(--text-faint)"}}                onClick={(e)=>{ e.stopPropagation(); setScanJobsHidden(h => h.concat([j.id])); }}>&#x2715;</button>            </div>          ) : j.status === "error" ? (            <div key={j.id} className="syncbar err scanbar">              <span className="dot" style={{background:"var(--danger)"}} />              <span style={{flex:1, minWidth:0}}>{"A menu scan didn't finish. " + (j.error || "Please scan it again.")}</span>              <button onClick={()=>{ collectScanJob(config, j.id); setScanJobs(list => list.filter(x => x.id !== j.id)); }}>OK</button>            </div>          ) : (            <div key={j.id} className="syncbar busy scanbar"><WheelSpin />              {j.place_name ? "Reading the menu for " + j.place_name + "..." : "Reading your menu..."}            </div>          )        ))}
     </>
   );
   const barsSync = (
     <>
-        {/* sync status banner */}        {sync.status === "busy" && (          <div className="syncbar busy"><WheelSpin />{sync.msg || "Working..."}</div>        )}        {sync.status === "err" && !offline && (          <div className="syncbar err">            <span className="dot" style={{background:"var(--danger)"}} />            <span>{sync.msg}</span>            <button onClick={retrySync}>Retry</button>          </div>        )}        {sync.status === "ok" && pendingCount > 0 && (          <div className="syncbar warn">            <span className="dot" style={{background:"var(--amber)"}} />            <span>{pendingCount} change(s) not yet synced</span>            <button onClick={retrySync}>Sync now</button>          </div>        )}
+        {/* sync status banner */}        {sync.status === "busy" && (          <div className="syncbar busy"><WheelSpin />{sync.msg || "Working..."}</div>        )}        {sync.status === "err" && !offline && (          <div className="syncbar err">            <span className="dot" style={{background:"var(--danger)"}} />            <span>{pendingCount > 0 && notKept(DATA_KEY) ? NOT_KEPT_LINE : sync.msg}</span>            <button onClick={retrySync}>Retry</button>          </div>        )}        {sync.status === "ok" && pendingCount > 0 && (          <div className="syncbar warn">            <span className="dot" style={{background:"var(--amber)"}} />            <span>{notKept(DATA_KEY) ? NOT_KEPT_LINE : pendingCount + " change(s) not yet synced"}</span>            <button onClick={retrySync}>Sync now</button>          </div>        )}
     </>
   );
   const shownNotices = barsWithNotices ? (<>{barsTop}{barsSync}{notices}</>) : notices;
@@ -22125,7 +22154,7 @@ function App({openShare}){
             // Another account: start again, so that nothing of this one is saved into it (claimDevice clears at the start).
             if (cfg.userId !== config.userId){ saveConfig(cfg); stopKeeping(); window.location.reload(); return; }
             saveConfig(cfg); setConfig(cfg); setOverlay(null);
-            flash("Settings saved"); syncFromGitHub(cfg, loadCache());
+            flash("Settings saved"); syncFromGitHub(cfg, cacheForSync());
           }} />
       )}
 
@@ -23051,7 +23080,7 @@ function readCollectionsCache(uid){
   } catch(e){ return []; }
 }
 function writeCollectionsCache(uid, items, w){
-  try { localStorage.setItem(COLLECTIONS_CACHE_KEY, JSON.stringify({ u: uid || "", items: items || [], w: w || [] })); return true; } catch(e){ return false; }
+  return keepOnPhone(COLLECTIONS_CACHE_KEY, JSON.stringify({ u: uid || "", items: items || [], w: w || [] }));
 }
 // The flag names WHOSE changes are waiting, so a different person signing in on
 // this phone can never send someone else's collections over their own.
@@ -23852,9 +23881,7 @@ function readHomeCache(uid){
   } catch(e){}
   return { meals: [], pend: {} };
 }
-function writeHomeCache(uid, st){
-  try { localStorage.setItem(HOME_CACHE_KEY, JSON.stringify({ u: uid || "", meals: st.meals, pend: st.pend })); } catch(e){}
-}
+function writeHomeCache(uid, st){ return keepOnPhone(HOME_CACHE_KEY, JSON.stringify({ u: uid || "", meals: st.meals, pend: st.pend })); }
 function sortHomeMeals(list){
   return (list || []).filter(m => m && m.id).slice().sort((a, b) =>
     (b.date || "").localeCompare(a.date || "") || (b.created_at || 0) - (a.created_at || 0));
@@ -24667,7 +24694,7 @@ function readPlanCache(uid){
   } catch(e){}
   return { plans: [], pend: {} };
 }
-function writePlanCache(uid, st){ try { localStorage.setItem(PLAN_CACHE_KEY, JSON.stringify({ u: uid || "", plans: st.plans, pend: st.pend })); } catch(e){} }
+function writePlanCache(uid, st){ return keepOnPhone(PLAN_CACHE_KEY, JSON.stringify({ u: uid || "", plans: st.plans, pend: st.pend })); }
 function sortPlans(list){
   return (list || []).filter(p => p && p.id && p.date).slice().sort((a, b) =>
     a.date.localeCompare(b.date) || (a.time || "99").localeCompare(b.time || "99") || (a.created_at || 0) - (b.created_at || 0));
@@ -42240,6 +42267,7 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
   // tracks "processing M of N" status during onFiles so the UI can show
   // visible feedback while photos are being resized after iOS hands them over
   const [processing, setProcessing] = useState(null);  // {done, total} | null
+  const [scanKept, setScanKept] = useState(true);       // false: the phone refused the photos, so leaving loses them (1.691.1)
   const [pdfNotes, setPdfNotes] = useState([]);         // a PDF with more pages than were read says so, under the pictures
 
   async function onFiles(e){
@@ -42286,9 +42314,10 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
     const here = presetRestaurantId ? restaurants.find(r => r.id === presetRestaurantId) : null;
     const id = "sc" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     savedScanId.current = id;
-    await pendingScanCreate({ id: id, dataUrls: dataUrls, place: (here && here.name) || "",
+    const kept = await pendingScanCreate({ id: id, dataUrls: dataUrls, place: (here && here.name) || "",
       extra: { place_name: (here && here.name) || null,
                meta: { restaurant_id: presetRestaurantId || "", menu_id: presetMenuId || "", add_to: presetMenuId ? "" : (addToMenuId || "") } } });
+    setScanKept(kept);
     sendSaved(id);
   }
   // quiet: a try nobody tapped. The waiting screen stays as it is, with its buttons, until there is news.
@@ -43262,11 +43291,11 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
               : "The signal is too weak to send your " + (sendProgress[1] === 1 ? "photo" : "photos") + " right now."}</div>
             <div className="card" style={{margin:"18px auto 0", maxWidth:420, padding:"12px 14px", textAlign:"left",
                  border:"1px solid rgba(var(--accent-rgb),0.45)"}}>
-              <div className="small" style={{fontWeight:600}}>Your photos are saved on this phone</div>
+              <div className="small" style={{fontWeight:600}}>{scanKept ? "Your photos are saved on this phone" : "Leave MenuCaptain open until they're sent"}</div>
               <div className="tiny faint" style={{marginTop:4, lineHeight:1.5}}>
+                {scanKept ? "" : "This phone couldn't keep your photos, so you would have to take them again if you close MenuCaptain. "}
                 They send by themselves as soon as MenuCaptain has signal, then the menu is read as usual
-                and a bar at the top of MenuCaptain takes you to it. Leave MenuCaptain open, or just open
-                it again later.
+                and a bar at the top of MenuCaptain takes you to it.{scanKept ? " Leave MenuCaptain open, or just open it again later." : ""}
               </div>
               <button className="btn primary" style={{marginTop:12, width:"100%"}} onClick={close}>Done for now</button>
               <div className="row" style={{gap:8, marginTop:8}}>
@@ -43307,11 +43336,13 @@ function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMen
               <div className="card" style={{margin:"18px auto 0", maxWidth:420, padding:"11px 14px", textAlign:"left",
                    border:"1px solid rgba(231,178,76,0.4)"}}>
                 <div className="small" style={{fontWeight:600}}>
-                  {phase === "sending" ? "Your photos are saved on this phone"
+                  {phase === "sending" ? (scanKept ? "Your photos are saved on this phone" : "Leave MenuCaptain open until they're sent")
                     : phase === "opening" ? "Keep MenuCaptain open for a moment" : "Keep MenuCaptain open until it's done"}
                 </div>
                 <div className="tiny faint" style={{marginTop:3}}>
-                  {phase === "sending"
+                  {phase === "sending" && !scanKept
+                    ? "This phone couldn't keep your photos, so you would have to take them again if you close MenuCaptain. Once they're sent, the menu keeps being read without you."
+                    : phase === "sending"
                     ? "If you leave before they're sent, they finish sending next time MenuCaptain is open. Once they're sent, the menu keeps being read without you."
                     : phase === "opening"
                     ? "Once the page is open, you can leave and the menu keeps being read."
