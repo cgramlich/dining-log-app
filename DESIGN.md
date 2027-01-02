@@ -304,9 +304,11 @@ Values for light mode; in dark mode use the same names from the `dark` set.
 - **Icons:** one set, thin 1.25 px strokes on a 24 px grid, drawn at 22 px, in ink or dim.
 - **Rings:** a count or initials sit in a 1.5 px brass ring: 24 px for a count; 26 to 46 px for initials,
   depending on where they appear.
-- **Dish drawings:** the plate alone, cut round, on the page's own ground. No tile and no wash behind it. A
-  small brush icon (18 px, dim) under the plate marks it as a drawing, with alt text "Illustration of
-  <dish>". Not the pencil, which means Edit.
+- **Pictures MenuCaptain made for a dish with no photo:** a small brush icon (18 px, dim) under the picture
+  (`MadeMark`), everywhere one shows, and no word. Its text for a screen reader: "Created by MenuCaptain. Not
+  the restaurant's own photo." Never "painted", "drawing" or "illustration" where a member reads it: the
+  pictures change from paintings to photos in one moment on the server. Not the pencil, which means Edit.
+  The paintings: the plate alone, cut round on the dish card, no tile and no wash behind it.
 - **AI features:** marked with the helm, MenuCaptain's own mark. Never a sparkle.
 
 ```yaml
