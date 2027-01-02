@@ -6208,7 +6208,7 @@ had: not in your loved dishes, not in "last time you had". Leave the question al
 you turn off **Count shared dishes as mine** in Settings. One you marked Loved always counts.
 
 **Took something home?** Under your dishes, tap **Took something home?** and choose what went home and for whom: for yourself, for later, or for
-somebody who wasn't there. It stays one visit and one check. The visit then says **To go for** and their name, and nobody is added to the people at your
+somebody who wasn't there. Tap a name, or type a few letters to find a friend. It stays one visit and one check. The visit then says **To go for** and their name, and nobody is added to the people at your
 table. Split the check, and what you took home starts on you. Was the whole order takeout? Turn on **All of it was to go**.
 
 **Scan the check.** Tap **Scan the check** at the top of What you had, and photograph the itemized receipt. **From the check** opens with
@@ -39215,8 +39215,18 @@ function WhoChips({ dish, names, onTap }){
     </div>
   );
 }
+// Everyone a dish can go home to: first who got one before, newest first, then the people you know. Also somebody who is on the
+// visit: they ate there and took this one along, or were put on the visit before To go existed.
+function toGoPeople(visits, roster){
+  const out = [], put = n => { const t = String(n || "").trim(); if (t && !out.some(x => dishKeyOf(x) === dishKeyOf(t))) out.push(t); };
+  (visits || []).slice().sort((a, b) => String((b && b.date) || "").localeCompare(String((a && a.date) || "")))
+    .forEach(v => visitAllDishes(v).forEach(d => { if (d && d.togo) dishPeople(d).forEach(put); }));
+  (roster || []).forEach(p => put(p && p.name));
+  return out;
+}
 // What went home, and for whom. It works on the dishes of the visit and can add one that is not on it yet.
-function ToGoSheet({ dishes, roster, all, onSave, onClose }){
+// roster: names, best first (toGoPeople). there: the names on the visit.
+function ToGoSheet({ dishes, roster, there, all, onSave, onClose }){
   const was = (dishes || []).filter(d => d && d.togo);
   const [on, setOn] = useState(()=> was.map(d => dishKeyOf(d)));
   // For whom, per dish. A name chosen here goes to the dishes marked here. What was saved before keeps its own name, and is
@@ -39225,15 +39235,22 @@ function ToGoSheet({ dishes, roster, all, onSave, onClose }){
   const [who, setWho] = useState(()=> { const p = was.map(d => dishPeople(d)[0] || ""); return p.length && p.every(x => x === p[0]) ? p[0] : ""; });
   const [asked, setAsked] = useState(false);       // a name was chosen in this sheet
   const [more, setMore] = useState([]);            // dishes typed here
-  const [typed, setTyped] = useState(""), [name, setName] = useState(""), [naming, setNaming] = useState(false);
+  const [typed, setTyped] = useState(""), [name, setName] = useState("");
   const [whole, setWhole] = useState(!!all);
+  const everyone = roster || [];
   const list = (dishes || []).filter(d => d && d.name).map(d => ({ name: d.name, price: d.price })).concat(more.map(n => ({ name: n })));
-  const isNew = k => !(k in old), fresh = on.some(isNew), chosen = naming ? name.trim() || who : who;
+  const isNew = k => !(k in old), fresh = on.some(isNew), chosen = name.trim() ? typedWho() : who;
+  /* 1.691.1 (Chris, 2027-01-01: "just a few boxes to pick from, and that's it?"). Six names and a bare box for somebody else: a friend
+     who was not among the six had to be typed in full, and whoever was on the visit was missing. RULE: a few names to tap, and
+     one box that finds everyone as you type. A name typed and not tapped counts at Save, as in Who was there. */
+  function found(){ const q = foldName(name); return everyone.filter(n => foldName(n).indexOf(q) >= 0); }
+  function typedWho(){ const q = foldName(name), f = found(); return everyone.find(n => foldName(n) === q) || (f.length === 1 ? f[0] : name.trim()); }
   const whoOf = k => !isNew(k) && (fresh || !asked) ? old[k] : chosen;
-  const pick = n => { setWho(n); setNaming(false); setAsked(true); };
+  const pick = n => { setWho(n); setName(""); setAsked(true); };
   const flip = n => { const k = dishKeyOf(n); setOn(x => x.indexOf(k) >= 0 ? x.filter(y => y !== k) : x.concat([k])); };
   const add = ()=>{ const n = typed.trim(); if (!n) return; if (!list.some(d => dishKeyOf(d) === dishKeyOf(n))) setMore(m => m.concat([n])); setOn(x => x.concat([dishKeyOf(n)])); setTyped(""); };
-  const people = [who].concat(Object.keys(old).map(k => old[k]), (roster || []).map(p => p.name)).filter((n, i, a) => n && a.findIndex(x => dishKeyOf(x) === dishKeyOf(n)) === i).slice(0, 6);
+  const people = name.trim() ? found().slice(0, 12) : [who].concat(Object.keys(old).map(k => old[k]), everyone).filter((n, i, a) => n && a.findIndex(x => dishKeyOf(x) === dishKeyOf(n)) === i).slice(0, 8);
+  const isWho = n => !!chosen && dishKeyOf(chosen) === dishKeyOf(n), atTable = (there || []).some(n => dishKeyOf(n) === dishKeyOf(chosen));
   const save = ()=>{
     const last = typed.trim(), names = more.concat(last && !list.some(d => dishKeyOf(d) === dishKeyOf(last)) ? [last] : []), keys = on.concat(last ? [dishKeyOf(last)] : []);
     const to = {}; keys.forEach(k => { to[k] = last && k === dishKeyOf(last) ? chosen : whoOf(k); });
@@ -39257,12 +39274,12 @@ function ToGoSheet({ dishes, roster, all, onSave, onClose }){
           </div>
           <div className="sc-q" style={{marginTop:18}}>For whom?</div>
           <div className="who-row" role="group" aria-label="For whom?">
-            <button type="button" className={"who-c" + (!who && !naming ? " on" : "")} aria-pressed={!who && !naming} onClick={()=> pick("")}>Me, for later</button>
-            {people.map(n => <button key={n} type="button" className={"who-c" + (who === n && !naming ? " on" : "")} aria-pressed={who === n && !naming} onClick={()=> pick(n)}>{n}</button>)}
-            <button type="button" className={"who-c" + (naming ? " on" : "")} aria-pressed={naming} onClick={()=>{ setNaming(true); setAsked(true); }}>Someone else</button>
+            {name.trim() ? null : <button type="button" className={"who-c" + (who ? "" : " on")} aria-pressed={!who} onClick={()=> pick("")}>Me, for later</button>}
+            {people.map(n => <button key={n} type="button" className={"who-c" + (isWho(n) ? " on" : "")} aria-pressed={isWho(n)} onClick={()=> pick(n)}>{n}</button>)}
+            {name.trim() && !everyone.some(n => foldName(n) === foldName(name)) ? <button type="button" className={"who-c" + (chosen === name.trim() ? " on" : "")} aria-pressed={chosen === name.trim()} onClick={()=> pick(name.trim())}>{"Add \u201c" + name.trim() + "\u201d"}</button> : null}
           </div>
-          {naming ? <ClearInput value={name} onChange={e=> setName(e.target.value)} placeholder="Name" aria-label="Name" autoFocus /> : null}
-          {who || naming ? <div className="tiny faint" style={{marginTop:8}}>{"This doesn\u2019t say that " + (naming ? name.trim() || "they" : who) + (naming && !name.trim() ? " were" : " was") + " at the table with you."}</div> : null}
+          <div style={{marginTop:10}}><ClearInput value={name} onChange={e=>{ setName(e.target.value); setAsked(true); }} placeholder="Find a friend, or type a name" aria-label="Find a friend, or type a name" /></div>
+          {chosen && !atTable ? <div className="tiny faint" style={{marginTop:8}}>{"This doesn\u2019t say that " + chosen + " was at the table with you."}</div> : null}
         </>)}
         <button type="button" className="sc-row togo-all" role="switch" aria-checked={whole} onClick={()=> setWhole(!whole)}><span>All of it was to go<small>Nobody ate there</small></span><span className={"togo-sw" + (whole ? " on" : "")} aria-hidden="true"><i /></span></button>
         <button type="button" className="btn primary sc-go" onClick={save}>Save</button>
@@ -41984,7 +42001,7 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
           )}
           {restId ? <button type="button" className="sc-row togo-ask" onClick={()=> setToGoOpen(true)}><Icon name="bag" size={20} />
             <span>{allToGo ? "All of it was to go" : dishes.some(d => d && d.togo) ? "What went home" : "Took something home?"}{allToGo || dishes.some(d => d && d.togo) ? null : <small>For somebody, or for later</small>}</span><Icon name="chev" size={16} color="var(--n-dim)" /></button> : null}
-          {toGoOpen ? <ToGoSheet dishes={dishes} roster={peopleRoster.filter(p => p && p.name && !(companions || []).some(c => dishKeyOf(c) === dishKeyOf(p)))} all={allToGo} onSave={saveToGo} onClose={()=> setToGoOpen(false)} /> : null}
+          {toGoOpen ? <ToGoSheet dishes={dishes} roster={toGoPeople(visits, peopleRoster)} there={(companions || []).map(c => (c && c.name) || personDisplay(c))} all={allToGo} onSave={saveToGo} onClose={()=> setToGoOpen(false)} /> : null}
         </div>
 
         {/* Meal nutrition - estimate from a photo. Sits just below the dishes so
