@@ -2,7 +2,7 @@
 <!--
   MENUCAPTAIN - single-file mobile web app
   Build: v1.0
-  Stack: React 18 + Babel Standalone (CDN). Open the file or host it: it runs as it is. menucaptain.com sends it translated (tools/build_page.js).
+  Stack: React 18 + Babel Standalone (CDN). No build step. Open the file or host it.
   Data : GitHub repo (3 JSON files under data/) is the source of truth.
          localStorage holds a cache for instant load and offline reading.
   OCR  : Anthropic API (Claude vision) digitizes photographed menus.
@@ -39139,7 +39139,7 @@ function draftLostNote(n){ return n === 1 ? " One photo you'd added wasn't kept,
 function visitDraftFromElsewhere(d){ return !!(d && d.tab && d.tab !== visitDraftTab()); }
 
 // The clash sheet's words for a visit's fields (1.632.0, #63; Media's check). VC_LABELS heads each box, VC_PHRASES
-// reads in the sentence ("Both times this changed: the notes and the date."). Every field the sentence names gets a box with
+// reads in the sentence ("Changed in both places: the notes and the date."). Every field the sentence names gets a box with
 // both values, except the receipt, the split and the nutrition estimate, which are named only.
 const VC_LABELS = { notes: "Notes", rating: "Rating", dishes: "What you had", photos: "Photos", date: "Date",
   restaurant_id: "Place", restaurant_name: "Place", companions: "Who you were with", receipt: "Receipt",
@@ -39250,7 +39250,7 @@ function ToGoSheet({ dishes, roster, there, all, onSave, onClose }){
   const [who, setWho] = useState(()=> { const p = was.map(d => dishPeople(d)[0] || ""); return p.length && p.every(x => x === p[0]) ? p[0] : ""; });
   const [asked, setAsked] = useState(false);       // a name was chosen in this sheet
   const [more, setMore] = useState([]);            // dishes typed here
-  const [typed, setTyped] = useState(""), [name, setName] = useState("");
+  const [typed, setTyped] = useState(""), [name, setName] = useState(""), [nag, setNag] = useState(false);
   const [whole, setWhole] = useState(!!all);
   const everyone = roster || [];
   const list = (dishes || []).filter(d => d && d.name).map(d => ({ name: d.name, price: d.price })).concat(more.map(n => ({ name: n })));
@@ -39268,6 +39268,7 @@ function ToGoSheet({ dishes, roster, there, all, onSave, onClose }){
   const people = name.trim() ? found().slice(0, 12) : [who].concat(Object.keys(old).map(k => old[k]), everyone).filter((n, i, a) => n && a.findIndex(x => dishKeyOf(x) === dishKeyOf(n)) === i).slice(0, 8);
   const isWho = n => !!chosen && dishKeyOf(chosen) === dishKeyOf(n), atTable = (there || []).some(n => dishKeyOf(n) === dishKeyOf(chosen));
   const save = ()=>{
+    if (!whole && name.trim() && !typedWho()){ setNag(true); return; }      // it fits several people: ask, don't guess
     const last = typed.trim(), names = more.concat(last && !list.some(d => dishKeyOf(d) === dishKeyOf(last)) ? [last] : []), keys = on.concat(last ? [dishKeyOf(last)] : []);
     const to = {}; keys.forEach(k => { to[k] = last && k === dishKeyOf(last) ? chosen : whoOf(k); });
     onSave({ keys: whole ? [] : keys, add: whole ? names : names.filter(n => keys.indexOf(dishKeyOf(n)) >= 0), who: to, all: whole });
@@ -39294,8 +39295,8 @@ function ToGoSheet({ dishes, roster, there, all, onSave, onClose }){
             {people.map(n => <button key={n} type="button" className={"who-c" + (isWho(n) ? " on" : "")} aria-pressed={isWho(n)} onClick={()=> pick(n)}>{n}</button>)}
             {name.trim() && !everyone.some(n => foldName(n) === foldName(name)) ? <button type="button" className={"who-c" + (chosen === name.trim() ? " on" : "")} aria-pressed={chosen === name.trim()} onClick={()=> pick(name.trim())}>{"Add \u201c" + name.trim() + "\u201d"}</button> : null}
           </div>
-          <div style={{marginTop:10}}><ClearInput value={name} onChange={e=>{ setName(e.target.value); setAsked(true); }} placeholder="Find a friend, or type a name" aria-label="Find a friend, or type a name" autoComplete="off" /></div>
-          {name.trim() && !typedWho() ? <div className="tiny faint" style={{marginTop:8}}>Tap the one you mean.</div>
+          <div style={{marginTop:10}}><ClearInput value={name} onChange={e=>{ setName(e.target.value); setAsked(true); setNag(false); }} placeholder="Find a friend, or type a name" aria-label="Find a friend, or type a name" autoComplete="off" /></div>
+          {name.trim() && !typedWho() ? <div className={"tiny" + (nag ? "" : " faint")} role={nag ? "alert" : undefined} style={{marginTop:8, color:nag ? "var(--err-text)" : undefined}}>Tap the one you mean.</div>
             : chosen && !atTable ? <div className="tiny faint" style={{marginTop:8}}>{"This doesn\u2019t say that " + chosen + " was at the table with you."}</div> : null}
         </>)}
         <button type="button" className="sc-row togo-all" role="switch" aria-checked={whole} onClick={()=> setWhole(!whole)}><span>All of it was to go<small>Nobody ate there</small></span><span className={"togo-sw" + (whole ? " on" : "")} aria-hidden="true"><i /></span></button>
@@ -42476,7 +42477,7 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
             <div className="grip" />
             <div className="vc-title">Changed somewhere else too</div>
             <div className="small muted vc-why">
-              After you opened this visit, it was saved in another tab or on another device. Both times this changed:{" "}
+              After you opened this visit, it was saved in another tab or on another device. Changed in both places:{" "}
               {visitClashLabels(clash.fields).join(", ").replace(/, ([^,]*)$/, " and $1")}.</div>
             {visitClashBoxes(clash.fields).map(f => (
               <div key={f} className={"vc-pair" + (VC_STACKED.indexOf(f) >= 0 ? " vc-stack" : "")}>
