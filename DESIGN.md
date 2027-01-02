@@ -308,7 +308,7 @@ Values for light mode; in dark mode use the same names from the `dark` set.
   (`MadeMark`), everywhere one shows, and no word. Its text for a screen reader: "Created by MenuCaptain. Not
   the restaurant's own photo." Never "painted", "drawing" or "illustration" where a member reads it: the
   pictures change from paintings to photos in one moment on the server. Not the pencil, which means Edit.
-  The paintings: the plate alone, cut round on the dish card, no tile and no wash behind it.
+  Square on the dish card and in the rows, like every photo (it was a circle on the card until 1.691.0).
 - **AI features:** marked with the helm, MenuCaptain's own mark. Never a sparkle.
 
 ```yaml
