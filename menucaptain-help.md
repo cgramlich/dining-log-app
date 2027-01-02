@@ -819,7 +819,7 @@ had: not in your loved dishes, not in "last time you had". Leave the question al
 you turn off **Count shared dishes as mine** in Settings. One you marked Loved always counts.
 
 **Took something home?** Under your dishes, tap **Took something home?** and choose what went home and for whom: for yourself, for later, or for
-somebody who wasn't there. It stays one visit and one check. The visit then says **To go for** and their name, and nobody is added to the people at your
+somebody who wasn't there. Tap a name, or type a few letters to find a friend. It stays one visit and one check. The visit then says **To go for** and their name, and nobody is added to the people at your
 table. Split the check, and what you took home starts on you. Was the whole order takeout? Turn on **All of it was to go**.
 
 **Scan the check.** Tap **Scan the check** at the top of What you had, and photograph the itemized receipt. **From the check** opens with
