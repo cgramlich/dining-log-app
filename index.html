@@ -18390,6 +18390,8 @@ function App({openShare}){
   const [visits, setVisits]           = useState([]);
   const [locations, setLocations]     = useState([]);      // array of city names
   const [lists, setLists]             = useState([]);      // saved published lists
+  const listsRef = useRef(null);                           // the newest of them, null until the server's were read (see saveLists)
+  const listSaveQ = useRef(Promise.resolve());
   // Collections (1.527.0): a trip, or any set of visits. Shown at once from this
   // phone's copy, then refreshed from the server (see COLLECTIONS).
   const [collections, setCollections] = useState(()=> readCollectionsCache((loadConfig() || {}).userId));
@@ -19364,7 +19366,8 @@ function App({openShare}){
     (async ()=>{
       try {
         const lr = await ghGetFile(cfg, "data/lists.json");
-        setLists(Array.isArray(lr.data) ? lr.data : []);
+        // Changed here while this answer was on its way: the save has read the list itself, and it is newer.
+        if (!listsRef.current){ listsRef.current = Array.isArray(lr.data) ? lr.data : []; setLists(listsRef.current); }
       } catch(e){ logMsg("WARN","lists load failed: " + e.message); }
       try {
         if (collectionsDirtyFor(cfg.userId)){
@@ -19891,9 +19894,24 @@ function App({openShare}){
 
   /* ---- saved lists + meta (direct persistence, not the sync engine) ---- */
   // Answers whether the server has it, so nobody says "Updated" about a list that was not saved.
-  async function saveLists(next){
-    setLists(next);
-    try { await ghPutFile(config, "data/lists.json", next, null); logMsg("LISTS","Saved " + next.length + " lists"); return true; }
+  /* RULE: `change` is made on the newest list, never on the one a screen was drawn with. Refreshing a list takes seconds, and a star
+     tapped or a list deleted meanwhile came back. One save goes after another, or the older of two could land last. And where the
+     server's lists were not read yet, they are read first: a save is the whole file, so it would have thrown the others away.
+     30 seconds without an answer counts as no: this file is small, and the next save must be able to go. */
+  async function saveLists(change){
+    const make = ()=>{ listsRef.current = change(listsRef.current); setLists(listsRef.current); };
+    const known = !!listsRef.current;
+    if (known) make();
+    const send = async ()=>{
+      if (!known){
+        if (!listsRef.current){ const lr = await ghGetFile(config, "data/lists.json"); if (!listsRef.current) listsRef.current = Array.isArray(lr.data) ? lr.data : []; }
+        make();
+      }
+      await ghPutFile(config, "data/lists.json", listsRef.current, null);
+    };
+    const go = listSaveQ.current.then(()=> Promise.race([send(), sleep(30000).then(()=>{ throw new Error("no answer"); })]));
+    listSaveQ.current = go.catch(()=>{});
+    try { await go; logMsg("LISTS","Saved " + listsRef.current.length + " lists"); return true; }
     catch(e){ logMsg("ERROR","lists save failed: " + e.message); flash("Your lists couldn't be saved. Check your signal and try again."); return false; }
   }
   // 1.681.0: meta.json is ONE record (colour, friends' names, Venmo names, Home photo, Get started). A save made from a copy that
@@ -20359,17 +20377,15 @@ function App({openShare}){
   // so re-publishing the same list updates it instead of adding a duplicate.
   function handleListPublished(rec){
     if (!rec || !rec.url) return;
-    const idx = (lists || []).findIndex(l => l.url === rec.url);
-    let next;
-    if (idx >= 0){
-      next = lists.slice();
+    saveLists(now => {
+      const idx = now.findIndex(l => l.url === rec.url);
+      logMsg("LISTS", (idx >= 0 ? "Updated" : "Added") + " published list: " + (rec.title || "(untitled)"));
+      if (idx < 0) return now.concat([rec]);
+      const next = now.slice();
       next[idx] = Object.assign({}, next[idx], rec,
         { created_at: next[idx].created_at, updated_at: new Date().toISOString() });
-    } else {
-      next = (lists || []).concat([rec]);
-    }
-    saveLists(next);
-    logMsg("LISTS", (idx >= 0 ? "Updated" : "Added") + " published list: " + (rec.title || "(untitled)"));
+      return next;
+    });
   }
   // My Lists actions. Refresh rebuilds a saved list from the user's CURRENT
   // places (via stored place_ids) and re-publishes; the slug is content-hashed,
@@ -20384,13 +20400,13 @@ function App({openShare}){
       const longUrl  = shareBase() + "?list=" + enc;
       const short    = await publishListPage(config, payload, enc);
       const finalUrl = short || longUrl;
-      const next = (lists || []).map(l => l.id === rec.id ? Object.assign({}, l, {
+      const saved = await saveLists(now => now.map(l => l.id === rec.id ? Object.assign({}, l, {
         place_ids: selected.map(r => r.id),
         encoded: enc, url: finalUrl, count: selected.length,
         names: selected.slice(0, 8).map(r => r.name),
         updated_at: new Date().toISOString(),
-      }) : l);
-      if (!(await saveLists(next))) return null;
+      }) : l));
+      if (!saved) return null;
       logMsg("LISTS", "Refreshed list: " + (rec.title || "(untitled)"));
       return finalUrl;
     } catch(e){
@@ -20400,12 +20416,10 @@ function App({openShare}){
     }
   }
   function toggleListFav(rec){
-    const next = (lists || []).map(l => l.id === rec.id ? Object.assign({}, l, { fav: !l.fav }) : l);
-    saveLists(next);
+    saveLists(now => now.map(l => l.id === rec.id ? Object.assign({}, l, { fav: !l.fav }) : l));
   }
   function deleteSavedList(rec){
-    const next = (lists || []).filter(l => l.id !== rec.id);
-    saveLists(next);
+    saveLists(now => now.filter(l => l.id !== rec.id));
   }
   // Called by the Share the Love card. Counts taps (a confirmed send cannot be
   // detected from the share sheet); increments meta.app_shares.
