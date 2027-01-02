@@ -1,0 +1,72 @@
+# Sends the site. A push to main builds it (tools/build_page.js translates the app's code once, so no phone has to) and GitHub Pages
+# gets the result.
+#
+# RULES
+# - A build that stops sends nothing. What is live stays live.
+# - It sends only when the Pages setting of this repo says "GitHub Actions". While the setting says "deploy from a branch", GitHub
+#   sends the repo as it is by itself. Then this only builds, as a test. So no push is ever sent twice, whichever way the setting
+#   stands, and turning it back is the whole way back.
+# - One at a time, and one that has started is never cut off. Of those that wait, only the newest runs.
+# - The actions are GitHub's own, each fixed to one commit. To take a newer one, change the number and the version behind it.
+name: Site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:        # by hand: the first time after the setting is changed, or to send again
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: read           # to read the setting, nothing more
+    outputs:
+      send: ${{ steps.setting.outputs.send }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: node tools/build_page.js
+      - name: Read the Pages setting
+        id: setting
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          type=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
+          echo "The Pages setting is: $type"
+          if [ "$type" = workflow ]; then
+            echo "send=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "send=no" >> "$GITHUB_OUTPUT"
+            echo "::notice::Built, not sent. GitHub sends the repo as it is, because the Pages setting is '$type'."
+          fi
+      - name: Keep the result
+        if: steps.setting.outputs.send == 'yes'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+          include-hidden-files: true   # .claude and .nojekyll are on the site today too
+
+  send:
+    needs: build
+    if: needs.build.outputs.send == 'yes' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write          # to send
+      id-token: write       # to show GitHub Pages that it comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
