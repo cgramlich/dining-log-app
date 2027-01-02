@@ -120,7 +120,7 @@ function buildPage(html, tag, Babel) {
   if (to < 0) stop("the text/babel block has no end.");
   if (tag.at > at || tag.at < html.indexOf(REST_MARK)) stop("Babel's script tag must stand between the opening screen and the code.");
   const source = html.slice(from, to), firstLine = lines(html.slice(0, at)) + 1;
-  const version = (source.match(VERSION) || [])[1];
+  const [versionLine, version] = source.match(VERSION) || [];
   if (!version) stop('the code has no line const APP_VERSION = "1.2.3". Phones find a new version by it.');
 
   let code, plain, again;
@@ -137,6 +137,9 @@ function buildPage(html, tag, Babel) {
     let i = 0; while (again[i] === plain[i]) i++;
     stop("the code with its line numbers is not the same program. First difference near: " + JSON.stringify(plain.slice(Math.max(0, i - 80), i + 80)));
   }
+
+  // The line with the version stays letter by letter (Babel takes its extra spaces out): people, tests and tools search for it.
+  code = code.replace(VERSION, () => versionLine);
 
   // The browser ends the block at the first "</script", also inside a text. In a text "<\/script" says the same.
   code = code.replace(/<\/(script)/gi, "<\\/$1");
