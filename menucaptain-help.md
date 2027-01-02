@@ -646,10 +646,11 @@ You do not have to open the visit form to record what you ordered. On any menu,
 tap a dish and its card has **I ordered this** and **Maybe**.
 
 **Your meal, step by step.** When you're at the restaurant, a bar along the bottom of the menu shows five small steps:
-**Choose, Order, Photos, Check, Rate**. The one you are on is marked, and the line under them says what comes **Next**, with the
-button for it: the camera when your plate comes, **Scan check** when the check does, **Rate it** at the end. It moves by itself. It starts when you come in from **Already
-at the restaurant?** on Home, when you photograph the menu that day, or when you pick a first dish. Reading a menu at home, you
-don't see it. Tap the bar for your list and for what each step is. Nothing is required, and the **X** hides the steps for this meal;
+**Menu, Order, Photos, Check, Rate**. The one you are on is marked, and the line under them says what comes **Next**, with the
+button for it: the camera when your plate comes, **Scan check** when the check does, **Rate it** at the end. It moves by itself. Turn it on with **Capture this
+meal**, the switch at the top of the menu. It is on already when you come in from **Already at the restaurant?** on Home or
+photographed the menu that day, and your first **I ordered this** turns it on too. A **Maybe** alone only keeps your list, so at home you can pick maybes in peace. When you
+have rated the meal, **Share this meal** sends it to the people you were with. Tap the bar for your list and for what each step is. Nothing is required, and the **X** hides the steps for this meal;
 **Keep these steps on the menu**, in your list, brings them back.
 
 **Maybe** keeps a dish at hand for when the server comes: the menu shows **Maybe tonight**
@@ -816,6 +817,10 @@ and every dish belongs to the whole table. Tap **Everyone had their own** and ea
 friend, more than one, or **Shared**. A dish somebody else had keeps their name on the visit, and it never counts as something you
 had: not in your loved dishes, not in "last time you had". Leave the question alone and nothing changes. Shared dishes count as yours too, unless
 you turn off **Count shared dishes as mine** in Settings. One you marked Loved always counts.
+
+**Took something home?** Under your dishes, tap **Took something home?** and choose what went home and for whom: for yourself, for later, or for
+somebody who wasn't there. It stays one visit and one check. The visit then says **To go for** and their name, and nobody is added to the people at your
+table. Ask them later how it was, and write it on the dish. Was the whole order takeout? Turn on **All of it was to go**.
 
 **Scan the check.** Tap **Scan the check** at the top of What you had, and photograph the itemized receipt. **From the check** opens with
 what it found, in three parts. **Already on your visit**: the dishes you marked, now with a price, with your photo, note
@@ -1123,7 +1128,8 @@ friends, and either of you can send a new request to connect again. Once connect
 visit straight to a friend from any Share sheet. A friend sees your name, what you share with them, and
 your totals on the **Leaderboard** (you can turn that off there). They never see your visits on their own. Did you join with a friend's link? They are offered at the top of **Friends** as your first one,
 and nothing is sent until you tap **Add**. 
-The **Leaderboard** is one list of you and your friends, by the number of places each of you has saved. Every person has a bar, and yours is the dark
+The **Leaderboard** shows you and your friends, by the number of places each of you has saved. The first three stand on a podium with a gold, silver or bronze trophy, and everyone is in the
+list under it. Only your friends see your numbers, and never which places. Every person has a bar, and yours is the dark
 one (the light one at night). A tie shares the same number. Anything a friend sends you
 appears in **Sharing**, under **Shared with you**, with a banner on Home so you
 never miss it. **Sharing** is on the **You** tab and under the **+** button; it

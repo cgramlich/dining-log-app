@@ -282,6 +282,10 @@ Values for light mode; in dark mode use the same names from the `dark` set.
 - **Pop-ups:** 8 px on the corners that show.
 - **Pop-ups move:** pulled down they close, from the bar or from anywhere on them, and a tap beside them closes them too. The page
   behind never scrolls (decided 2027-01-01, `sheetDrag`).
+- **The podium** on Leaderboard: gold, silver and bronze trophies stand on the three steps, the first a little larger on the solid
+  step (decided 2027-01-01). These three metals are for the trophies only. A tie has the same trophy and the same height.
+- **A switch row** (Capture this meal): an icon, the name, one dim line that says what it does now, the switch at the right. Never a
+  second button for the same thing.
 - **Waiting:** the gold wheel turns in a bar and on a page you wait on. Only inside a button is it the small circle.
 - **Pictures we supply** (the two doors on Home, the passport, the bottle, the table): our own, in `home/`, the same for everyone.
   Never a real winery, restaurant or person. Never a member's own photo of people where a guest can see it.
