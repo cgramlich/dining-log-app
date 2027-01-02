@@ -35,7 +35,8 @@ const IS_BUILT = /<script type="text\/mc-app" data-line="\d+">/;
 const VERSION = /const APP_VERSION\s*=\s*"([\d.]+)"/;              // the app's update check and the server read the page with this
 
 class Stop extends Error {}
-const stop = (why) => { throw new Stop(why); };
+const stop = (why) => { throw new Stop("BUILD STOPPED: " + why); };
+const differ = (what) => { throw new Stop("NOT THE SAME: " + what); };
 const lines = (text) => text.split("\n").length - 1;
 const sha = (bytes, kind, as) => crypto.createHash(kind).update(bytes).digest(as);
 const count = (text, re) => (text.match(re) || []).length;
@@ -223,7 +224,7 @@ async function check(made, where) {
       if (!e.isDirectory() && !made.files.has(n)) bad.push("  " + n + ": is not part of the build");
     }
   }
-  if (bad.length) stop(bad.length + " of " + list.length + " files at " + where + " differ from the build of " + made.version + ":\n" + bad.sort().join("\n"));
+  if (bad.length) differ(bad.length + " of " + list.length + " files at " + where + " differ from the build of " + made.version + ":\n" + bad.sort().join("\n"));
   console.log("SAME: all " + list.length + " files at " + where + " equal the build of " + made.version + ".");
 }
 
@@ -246,6 +247,6 @@ async function main(args) {
 }
 
 main(process.argv.slice(2)).catch((e) => {
-  console.error("BUILD STOPPED: " + (e instanceof Stop ? e.message : e.stack));
+  console.error(e instanceof Stop ? e.message : "BUILD STOPPED: " + e.stack);
   process.exit(1);
 });
