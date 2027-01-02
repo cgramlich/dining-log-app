@@ -488,6 +488,13 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       border-bottom:1px solid var(--n-faint); padding:9px 0; }
     :root[data-look="new"] .input:focus, :root[data-look="new"] textarea.input:focus{ border-bottom-color:var(--n-ink); }
     :root[data-look="new"] .fld .lbl{ font-size:13px; letter-spacing:0; text-transform:none; color:var(--n-dim); }
+    .lb-pod{ display:flex; align-items:flex-end; gap:6px; margin:6px 0 22px; text-align:center; } .lb-step{ flex:1 1 0; min-width:0; max-width:180px; } .lb-pod:has(.lb-step:nth-child(2):last-child){ justify-content:center; }
+    .lb-nm{ font-family:var(--serif); font-size:19px; line-height:1.15; margin-bottom:7px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+    .lb-blk{ height:72px; display:flex; flex-direction:column; justify-content:center; gap:4px; background:var(--n-soft); } .lb-blk b{ font:400 34px/1 var(--serif); } .lb-blk span{ font-size:12.5px; }
+    .lb-step.p2 .lb-blk{ height:96px; } .lb-step.p1 .lb-blk{ height:128px; background:var(--n-solid); color:var(--n-onsolid); }
+    /* A captured meal (1.691.0): its start and its end. */
+    .cap-row{ width:100%; } .cap-top{ border-top:1px solid var(--n-line); border-bottom:1px solid var(--n-line); margin-bottom:14px; }
+    .mdone-p{ display:grid; gap:4px; margin:16px 0 4px; grid-template-columns:repeat(3, 1fr); } .mdone-p.n1{ grid-template-columns:1fr; } .mdone-p.n2{ grid-template-columns:1fr 1fr; } .mdone-p > *{ width:100%; aspect-ratio:1; object-fit:cover; } .mdone-p.n1 > *{ aspect-ratio:16/10; } .mdone-x{ margin-top:8px; }
     /* To go (1.691.0): what went home, on a visit and in its sheet. */
     .togo-l{ display:flex; align-items:center; gap:7px; } .togo-l svg{ flex:none; } .togo-tap{ min-height:44px; padding:0; background:none; border:0; color:var(--n-ink); font:400 14.5px/1.3 'Outfit',sans-serif; cursor:pointer; }
     .togo .sc-n{ margin-top:2px; } .togo-list{ margin-top:10px; } .togo .sc-row small{ flex:none; } .togo-box{ flex:none !important; width:22px; height:22px; display:flex; align-items:center; justify-content:center; border:1.25px solid var(--n-ink); } .togo-box.on{ background:var(--n-solid); color:var(--n-onsolid); }
@@ -20998,6 +21005,11 @@ function App({openShare}){
           </div>
         </div>
       ) : null}
+      {overlay && overlay.type === "mealDone" && overlay.visit && (
+        <MealDone cfg={config} visit={overlay.visit} place={restaurantById(overlay.visit.restaurant_id)}
+          onShare={()=> setOverlay({ type:"shareVisitSheet", visit: (liveRef.current.visits || []).find(v => v && v.id === overlay.visit.id) || overlay.visit })}
+          onClose={()=> setOverlay(overlay.returnTo || null)} />
+      )}
       {overlay && overlay.type === "shareVisitSheet" && overlay.visit && (
         <VisitShareSheet cfg={config} visit={overlay.visit}
           restaurant={restaurantById(overlay.visit.restaurant_id)}
@@ -21679,7 +21691,7 @@ function App({openShare}){
             let next;
             if (overlay.type === "editVisit"){
               next = visits.map(v => v.id===rec.id ? rec : v);
-              flash("Visit updated");
+              if (!overlay.tonight) flash("Visit updated");
             } else {
               next = [rec].concat(visits);
               // Saving a new visit is the moment you would share it: the photos
@@ -21734,7 +21746,8 @@ function App({openShare}){
             // fills gaps the menu scan missed, records what was paid).
             const menusWithPaid = backfillPaidPrices(rec.restaurant_id, visitAllDishes(rec), menus, todayISO());
             if (menusWithPaid) commit({ menus:menusWithPaid }, ["menus"]);
-            setOverlay(overlay.returnTo || null);
+            // 1.691.0: a meal captured at the table ends with an offer to share it. It was the one save that said only "Visit updated".
+            setOverlay(overlay.type === "editVisit" && overlay.tonight ? { type:"mealDone", visit: rec, returnTo: overlay.returnTo || null } : overlay.returnTo || null);
           }}
           onDelete={overlay.type==="editVisit" ? ()=>{
             const gone = visits.find(v => v.id === overlay.visit.id) || overlay.visit;
@@ -28840,6 +28853,22 @@ function MenuTabsRow({ tabs, current, place, onPick }){
    "When you're at the place": it starts when you came in by "Already at the restaurant?", photographed this menu today,
    or picked a first dish. A menu read at home a week before stays quiet. The X hides the steps for this meal only. */
 const NIGHT_STEPS = ["Choose", "Order", "Photos", "Check", "Rate"];
+// The end of a captured meal: it is saved, and here it can be shared. Nothing goes out from this card: Share opens the sheet that says what is sent.
+function MealDone({ cfg, visit, place, onShare, onClose }){
+  const ps = visitAllDishes(visit).map(d => d && d.photo).filter(Boolean).concat((visit.photos || []).map(p => typeof p === "string" ? p : p && p.path).filter(Boolean)).filter((p, i, a) => a.indexOf(p) === i).slice(0, 3);
+  return (
+    <div className="sheet-bg" onClick={onClose}>
+      <div className="sheet mdone" onClick={e=> e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Your meal is saved">
+        <div className="grip" />
+        <div className="sc-n">{"Saved: " + ((place && place.name) || visit.restaurant_name || "your meal")}</div>
+        <div className="sc-s">It&rsquo;s in your History. Want to share it with the people you were with?</div>
+        {ps.length ? <div className={"mdone-p n" + ps.length}>{ps.map(p => <PhotoImg key={p} cfg={cfg} path={p} alt="" />)}</div> : null}
+        <button type="button" className="btn primary sc-go" onClick={onShare}>Share this meal</button>
+        <button type="button" className="btn ghost sc-go mdone-x" onClick={onClose}>Not now</button>
+      </div>
+    </div>
+  );
+}
 function NightSteps({ at }){
   return (
     <ol className="ns" aria-label="Your meal, step by step">
@@ -29207,7 +29236,14 @@ function MenuDetail({askNow, plan, planning, openTray, onPlanMaybes, onOpenPlan,
   }, []);
   const tHere = !!(tRid && !tAhead && ((tn.here || {})[tRid] || (tn.snap || {})[tRid]));
   const tNoSteps = !!((tn.nosteps || {})[tRid]);         // the X, for this meal (this evening, this phone)
-  const tBarOn = !!(tRid && onHadThis && (tOrdered.length || tMaybes.length || (tHere && !tNoSteps) || (tAhead && planning))) && !tTyping && !tEditing;
+  /* WHEN THE STEPS START (1.691.0, Chris 2027-01-01: "it's clearly when someone is planning on capturing the entire experience from menu thru
+     ordering thru pics and sharing experience"). Four starts: the door on Home, a menu photographed today, a first dish ordered, or the
+     tap "Capture this meal". RULE: a Maybe alone does not start them. People tap Maybe at home too, and the phone cannot know that somebody
+     is about to order. A Maybe keeps the list, and the bar offers the start. Road not taken: asking for the location on every menu. */
+  const tMeal = !!(tOrdered.length || tHere || (tn.cap || {})[tRid]);
+  const tStart = ()=> tUpdate(x => Object.assign({}, x, { cap: Object.assign({}, x.cap || {}, { [tRid]: 1 }), nosteps: Object.assign({}, x.nosteps || {}, { [tRid]: 0 }) }));
+  const tCanStart = !!(tRid && onHadThis && !tMeal && !tAhead && !planning);
+  const tBarOn = !!(tRid && onHadThis && (tOrdered.length || tMaybes.length || (tMeal && !tNoSteps) || (tAhead && planning))) && !tTyping && !tEditing;
   const tAllShot = !!(tOrdered.length && tOrdered.every(d => d.photo));
   // Tonight's steps (see NightSteps). A skipped Photos step is remembered for the evening, on this phone.
   const tLive = !!(tVisit && tableVisitLive(tVisit));
@@ -29220,10 +29256,10 @@ function MenuDetail({askNow, plan, planning, openTray, onPlanMaybes, onOpenPlan,
     : tStep === 2 ? "take a photo when your plate" + (tOrdered.length > 1 ? "s come." : " comes.")
     : tStep === 3 ? "got the check? Scan it to add the prices" + ((tVisit.companions || []).length ? " and everyone\u2019s dishes." : ".")
     : tStep === 4 ? "say how it was." : "";
-  const tSteps = tBarOn && !tAhead && !tNoSteps && tStep < 5;
+  const tSteps = tBarOn && tMeal && !tAhead && !tNoSteps && tStep < 5;
   const tUnshot = tOrdered.filter(d => !d.photo);
   // The bar's second line: one short thing to do, never cut off at 390 px.
-  const tBarNext = tStep === 0 ? "Next: tap a dish you might want"
+  const tBarNext = !tMeal ? "At the table? Capture this meal" : tStep === 0 ? "Next: tap a dish you might want"
     : tStep === 1 ? "Next: tap here when you\u2019ve ordered"
     : tStep === 2 ? (tUnshot.length === tOrdered.length ? "Next: take a photo when your plate" + (tOrdered.length > 1 ? "s come" : " comes")
       : tOrdered.length - tUnshot.length + " of " + tOrdered.length + " plates photographed")
@@ -29943,6 +29979,9 @@ function MenuDetail({askNow, plan, planning, openTray, onPlanMaybes, onOpenPlan,
             onClose={()=> setWineOpen(false)} />
         ) : null}
         <div hidden={origOn}>
+        {/* The start for somebody who opened this menu from Places at the table. With a Maybe the bar below has it, so never twice. */}
+        {isNewLook() && tCanStart && !tMaybes.length ? <button type="button" className="sc-row cap-row cap-top" onClick={tStart}><Icon name="camera" size={20} />
+          <span>At the table? Capture this meal</span><Icon name="chev" size={16} color="var(--n-dim)" /></button> : null}
         {/* ---- help me order (AI) ---- */}
         {!showAsk ? (
           <div className="card ask ask-compact">
@@ -30275,6 +30314,8 @@ function MenuDetail({askNow, plan, planning, openTray, onPlanMaybes, onOpenPlan,
             <button type="button" className="btn ghost tt-rate" onClick={tScanCheck}>Scan check</button>
           ) : (tStep === 3 || tStep === 4) && onRateTonight ? (
             <button type="button" className="btn ghost tt-rate" onClick={()=> onRateTonight(tVisit)}>Rate it</button>
+          ) : tCanStart ? (
+            <button type="button" className="btn ghost tt-rate" aria-label="Capture this meal, step by step" onClick={tStart}>Start</button>
           ) : (
             <span className="tt-chev" aria-hidden="true"><Chevron open={true} size={20} color="var(--n-ink)" /></span>
           )}
@@ -30290,8 +30331,8 @@ function MenuDetail({askNow, plan, planning, openTray, onPlanMaybes, onOpenPlan,
               <h2>{tOrdered.length ? "Your order " + tonightWord() : tMaybes.length ? "Thinking about" : "Your meal, step by step"}</h2>
               {tStep === 1 ? <span className="tt-hint">Order aloud, then tap</span> : null}
             </div>
-            <NightSteps at={tStep} />
-            {tNext ? (
+            {tMeal ? <NightSteps at={tStep} /> : null}
+            {tNext && tMeal ? (
               <div className="ns-next"><span><b>Next:</b> {tNext}</span>
                 {tStep === 2 ? <button type="button" className="ns-skip" onClick={()=> tUpdate(x => Object.assign({}, x,
                   { nophotos: Object.assign({}, x.nophotos || {}, { [tRid]: 1 }) }))}>Skip photos</button> : null}
@@ -30307,7 +30348,9 @@ function MenuDetail({askNow, plan, planning, openTray, onPlanMaybes, onOpenPlan,
                   ["Rate", "Say what you\u2019d have again."]].map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}
               </dl>
             ) : null}
-            {tNoSteps && tStep < 5 ? (
+            {tCanStart ? <button type="button" className="sc-row cap-row" onClick={()=>{ tStart(); setTTray(false); }}><Icon name="camera" size={20} />
+              <span>Capture this meal<small>Your order, photos, the check and how it was, one step at a time</small></span><Icon name="chev" size={16} color="var(--n-dim)" /></button> : null}
+            {tNoSteps && tMeal && tStep < 5 ? (
               <button type="button" className="ns-skip ns-back" onClick={()=>{ tShowSteps(true); setTTray(false); }}>Keep these steps on the menu</button>
             ) : null}
             {tOrdered.length && tLive && onTonightPeople ? (
@@ -53741,6 +53784,15 @@ function LeaderboardScreen({config, profile, onProfileChange, onClose, onHome}){
           </div>
         ) : (
           <>
+          {bars && rows.length > 1 && most > 0 ? (
+            /* The podium (1.691.0, the designer's, back by Chris's choice): second, first, third. RULE: a tie shares its place and its height, so
+               nobody wins one. The bars of everyone follow under it. */
+            <div className="lb-pod" aria-hidden="true">{[1, 0, 2].filter(i => rows[i]).map(i => (
+              <div key={rows[i].username || i} className={"lb-step p" + Math.min(3, placeOf(i))}>
+                <div className="lb-nm">{rows[i].is_me ? "You" : connLabel(rows[i]).primary}</div>
+                <div className="lb-blk"><b>{placeOf(i)}</b><span>{rows[i].places + (rows[i].places === 1 ? " place" : " places")}</span></div>
+              </div>))}</div>
+          ) : null}
           <div className="card lb-list" style={{padding:"2px 0"}}>
             {rows.map((r,i)=>{
               const l = connLabel(r);
