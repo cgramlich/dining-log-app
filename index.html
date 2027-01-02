@@ -5150,7 +5150,7 @@ function waitPut(key, list){
 // Only the signed-in person's. One without a name was put there by an older tab, so by the person who is signed in.
 function waitMine(key){ const me = deviceUser(); return waitAll(key).filter(x => !x.u || x.u === me); }
 function waitSave(key, mine){ const me = deviceUser(); return waitPut(key, waitAll(key).filter(x => x.u && x.u !== me).concat(mine)); }
-const WAIT_KEYS = ["mc_pending_scans", "mc_video_jobs"];
+const WAIT_KEYS = ["mc_pending_scans", "mc_video_jobs", "mc_staged_left"];
 // Everything without a name gets one. `whose` is a name, or a function that says it for each.
 function stampWaiting(whose){
   WAIT_KEYS.forEach(k => { const l = waitAll(k); if (l.some(x => !x.u)) waitPut(k, l.map(x => x.u ? x : Object.assign({}, x, { u: typeof whose === "function" ? whose(k, x) : whose }))); });
@@ -12341,6 +12341,29 @@ async function pendingScanGet(id){
   try { const rec = JSON.parse(text); _pendingMem[id] = rec; return rec; }
   catch(e){ return null; }
 }
+/* COPIES SENT AHEAD THAT ARE NOT GONE YET (audit F17, 2027-01-02). Stop says "Its photos will be removed from MenuCaptain", but the
+   answer of the delete was not looked at, and nothing else removes them. RULE: a copy stays on this list, with its person, until the
+   server says it is gone. Tried again at launch, when the app comes back to the front and when the phone is online. After a week the
+   phone gives up: a copy that can't be deleted must not be asked for for ever. */
+const STAGED_LEFT_KEY = "mc_staged_left";
+let _stagedBusy = false;
+async function dropStagedCopies(cfg, paths){
+  const left = ()=> waitMine(STAGED_LEFT_KEY), old = left(), now = Date.now(), tried = new Set();
+  const more = (paths || []).filter(p => !old.some(x => x.p === p)).map(p => ({ u:deviceUser(), p:p, at:now }));
+  if (!old.length && !more.length) return;
+  waitSave(STAGED_LEFT_KEY, old.filter(x => now - x.at < 7 * 24 * 3600 * 1000).concat(more));
+  if (_stagedBusy) return;                 // the round that runs takes the new ones along
+  _stagedBusy = true;
+  try {
+    for (let x; (x = left().find(y => !tried.has(y.p)));){
+      tried.add(x.p);
+      const res = await fetchWithin(apiBase(cfg) + "/api/photos?path=" + encodeURIComponent(x.p), { method:"DELETE", headers: await authHeaders(cfg) }, 30000);
+      if (res.ok || res.status === 404) waitSave(STAGED_LEFT_KEY, left().filter(y => y.p !== x.p));
+      else logMsg("WARN", "A photo sent ahead is not deleted yet (" + res.status + ")");
+    }
+  } catch(e){ logMsg("WARN", "Photos sent ahead are not deleted yet (" + ((e && e.message) || "no signal") + ")"); }
+  finally { _stagedBusy = false; }
+}
 // Forget a saved scan. deleteStaged: also remove the copies already sent ahead
 // (a job that started has the server delete them; one that never will, we do).
 // stop: the person said so, so a send that is on its way ends too.
@@ -12352,13 +12375,7 @@ async function pendingScanDrop(cfg, id, opts){
   pendingScansSave(pendingScansList().filter(p => p.id !== id));
   // Stopped after the photos went out, and no answer came: the server may be reading it. It lets that reading go.
   if (rec && rec.asked && rec.job_id && cfg && _scanStop[id]) collectScanJob(cfg, rec.job_id);
-  if (opts && opts.deleteStaged && rec && cfg){
-    const paths = (rec.staged || []).filter(Boolean);
-    for (let i = 0; i < paths.length; i++){
-      try { await fetch(apiBase(cfg) + "/api/photos?path=" + encodeURIComponent(paths[i]),
-                        { method:"DELETE", headers: await authHeaders(cfg) }); } catch(e){}
-    }
-  }
+  if (opts && opts.deleteStaged && rec && cfg) await dropStagedCopies(cfg, (rec.staged || []).filter(Boolean));
 }
 function fetchWithin(url, opts, ms){
   const AC = window.AbortController;
@@ -19712,9 +19729,10 @@ function App({openShare}){
   }, []);
   useEffect(()=>{
     if (!ready || needSetup || !configComplete(config)) return;
-    resendPendingScans();
-    const onOnline = ()=> resendPendingScans();
-    const onVis = ()=>{ if (document.visibilityState === "visible") resendPendingScans(); };
+    const again = ()=>{ resendPendingScans(); dropStagedCopies(config); };
+    again();
+    const onOnline = again;
+    const onVis = ()=>{ if (document.visibilityState === "visible") again(); };
     window.addEventListener("online", onOnline);
     document.addEventListener("visibilitychange", onVis);
     return ()=>{ window.removeEventListener("online", onOnline); document.removeEventListener("visibilitychange", onVis); };
