@@ -2045,7 +2045,10 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     :root[data-look="new"] .aq-in{ color:var(--n-ink); }
     :root[data-look="new"] .dish-why, :root[data-look="new"] .mi-why, :root[data-look="new"] .aq-lbl, :root[data-look="new"] .aq-row-s, :root[data-look="new"] .aq-wait, :root[data-look="new"] .aq-fine{ color:var(--n-dim); }
     :root[data-look="new"] .aq-go{ background:var(--n-solid); color:var(--n-onsolid); border-radius:4px; }
+    /* The example is fainter than a second line (Chris, 2027-01-01: "It almost looks like it's actual text that's been entered"). Only at night: by day
+       --n-dim is at 4.7 to 1 already, and --n-faint is at 2.7, too pale to read. By day the word Try does the work (see AskLogEntry). */
     :root[data-look="new"] .aq-in::placeholder{ color:var(--n-dim); }
+    :root[data-look="new"][data-mode="dark"] .aq-in::placeholder{ color:var(--n-faint); color:color-mix(in srgb, var(--n-dim) 35%, var(--n-faint)); }
     :root[data-look="new"] .aq-go.hint{ background:transparent; color:var(--aq); padding:0 9px; min-height:44px; }
     .aq-in::placeholder{ text-overflow:ellipsis; } .aq-in:placeholder-shown{ text-overflow:ellipsis; }
     :root[data-look="new"] .aq-ideas .chip.pick{ border-color:var(--n-line); }
@@ -24984,13 +24987,13 @@ function askLogIdeas(visits, homeMeals){
     const w = elseTokens((d && d.name) || ""); kinds.forEach(k => { if (w.indexOf(k) !== -1) n[k] = (n[k] || 0) + 1; }); }));
   const top = kinds.filter(k => n[k] >= 2).sort((a, b)=> n[b] - n[a])[0];
   if (top) put("What was my best " + top + " this year?", "Best " + top + " this year?");
-  else if (vs.some(v => v.date.slice(0, 4) === year && (v.dishes || []).some(d => d && d.verdict === "loved"))) put("What did I love this year?");
+  else if (vs.some(v => v.date.slice(0, 4) === year && (v.dishes || []).some(d => d && d.verdict === "loved"))) put("What did I love this year?", "What did I love?");
   const first = x => String(x).split(" ")[0];
   const had = vs.map(v => (v.table || []).map(d => dishPeople(d)[0]).filter(Boolean)[0]).filter(Boolean)[0];
   const withWho = vs.map(v => (v.companions || []).map(p => personDisplay(p)).filter(x => x && x[0] !== "@")[0]).filter(Boolean)[0];
   if (had) put("What did " + first(had) + " have last time?", "What did " + first(had) + " have?");
   else if (withWho) put("When and where did I last eat with " + first(withWho) + "?", "Last meal with " + first(withWho) + "?");
-  if (out.length < 3 && vs.length >= 3) put("Which place do I go to most?");
+  if (out.length < 3 && vs.length >= 3) put("Which place do I go to most?", "Where do I go most?");
   return out.slice(0, 3);
 }
 
@@ -25001,7 +25004,7 @@ function AskLogBar({ id, value, onChange, onAsk, placeholder, label, hint, busy 
   return (
     <form className="aq-bar" onSubmit={e=>{ e.preventDefault(); if (document.activeElement) document.activeElement.blur(); go(); }}>
       <Icon name="sparkle" size={20} />
-      <input id={id} className="aq-in" type="text" value={value} enterKeyHint="send" maxLength={300} aria-label={label || placeholder} placeholder={hint ? hint.t : placeholder}
+      <input id={id} className="aq-in" type="text" value={value} enterKeyHint="send" maxLength={300} aria-label={label || placeholder} placeholder={hint ? (hint.say || hint.t) : placeholder}
         onChange={e=> onChange(e.target.value)} />
       {String(value || "").trim() ? <button type="submit" className="aq-go" disabled={busy}>Ask</button>
         : hint ? <button type="button" className="aq-go hint" aria-label={"Ask: " + hint.t} onClick={()=> onAsk(hint.q)}>Ask{isNewLook() ? " \u2192" : ""}</button> : null}
@@ -25027,9 +25030,20 @@ function HistPics({ cfg, photos, clips, onOpen }){
 function AskLogEntry({ visits, homeMeals, onAsk, ideas }){
   const [t, setT] = useState("");
   const list = React.useMemo(()=> askLogIdeas(visits, homeMeals), [visits, homeMeals]);
-  // One example, another one each day, and one that fits the box on a small phone ("When did I last have the ..." does not).
-  const what = "Ask about anything you've eaten", room = window.innerWidth < 360 ? 19 : 27, fits = list.filter(x => x.t.length <= room), from = fits.length ? fits : list;
-  const hint = isNewLook() && from.length ? from[new Date().getDate() % from.length] : null;
+  // One example, another one each day: Try \u201cWhat did Gus have?\u201d. RULE: the box itself is measured, not the screen, because a phone with the
+  // clock at the side (iPhone Duo) gives the page less room than its width says. Where Try does not fit (a 320 phone), the question stands alone.
+  const what = "Ask about anything you've eaten", [room, setRoom] = useState(null);
+  React.useLayoutEffect(()=>{
+    const look = ()=>{ const i = document.getElementById("aq-ask"); if (!i) return; const c = getComputedStyle(i); setRoom({ w: i.clientWidth, font: c.fontWeight + " " + c.fontSize + " " + c.fontFamily }); };
+    look(); window.addEventListener("resize", look); return ()=> window.removeEventListener("resize", look);
+  }, []);
+  const hint = React.useMemo(()=>{
+    if (!isNewLook() || !list.length) return null;
+    const x = room ? document.createElement("canvas").getContext("2d") : null; if (x) x.font = room.font;
+    const fit = k => list.map(h => Object.assign({}, h, { say: k(h.t) })).filter(h => !x || x.measureText(h.say).width <= room.w - 3);
+    const tries = fit(t => "Try \u201c" + t + "\u201d"), from = tries.length ? tries : fit(t => t), all = from.length ? from : list;
+    return all[new Date().getDate() % all.length];
+  }, [list, room]);
   return (
     <div className="aq-entry">
       {/* New look (design/history-order): one line, with an example question inside the box in place of the buttons. */}
