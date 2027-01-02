@@ -487,7 +487,7 @@ photo always comes first.
 
 **Pictures for dishes with no photo.** When a dish has no photo at all, MenuCaptain
 shows a picture of that kind of dish, with a small brush under it. MenuCaptain created it
-to show what the dish usually looks like. It is not the restaurant's own photo. A dish new
+to show what the dish usually looks like. It is not the restaurant's own photo, and a tap on the brush says so. A dish new
 to MenuCaptain gets its picture as soon as its menu is read, usually within a minute, and
 every menu with that dish shares it. Drinks lists don't get these pictures. If one looks
 wrong, tap **Picture doesn't look like this dish?** on the dish's card and it goes on the
@@ -1164,7 +1164,7 @@ stays hidden from you. Undo it any time under Settings, Blocked people.
 
 **Getting paid back.** Add **Your Venmo** to your profile and your friends'
 apps learn it automatically, so when someone splits a check with you they can
-send your share in one tap, no more asking for handles. Only people whose
+ask you for your share in one tap, and when you send a friend their part of the check, they can pay you in one tap. Only people whose
 requests you have accepted can see it, and you can clear it any time.
 
 **Your invite link.** Under Add by username, **Copy my invite link** copies your own link. Send it to anyone:
@@ -1677,6 +1677,17 @@ total is higher than everything on the check, the difference gets its own line, 
 Tap **See the split summary** and you get each person's total, and what it is made of: their items, and their part of any
 discount, the tax, the fees and the tip. Every line adds up exactly to the real check. **Share**
 hands a plain-text breakdown to your phone so you can drop it in the group chat.
+
+**Send each friend their part.** Under the summary, **Send it to friends** lists who was at the table. A friend in
+MenuCaptain is ticked already: tap **Send**, and they get a notice and see what they had, their part of the tax and tip,
+what they owe and the check's total. They see your name and nobody else's, and not what the others had or owe. Somebody who isn't in
+MenuCaptain gets it with **Share it as a text**. Sending saves the split first. Change the split later and send it again:
+your friend's page shows the new amount. **Take back** closes it for them, there or in **Sharing**.
+
+**When a friend sends you your part.** It waits on **Home** and in **Sharing**. **Pay on Venmo** opens Venmo with
+the amount and your friend's Venmo filled in, if they added it to their profile. You check it and pay there: MenuCaptain
+moves no money. **Save to my history** logs the meal with what you had and your part of the check, and then you can add
+photos and stars. Logged it already? You can add the amount to that visit, and your photos and stars stay as they are.
 
 **Save split** keeps it: give the split a name and it lands under **You ->
 Your splits**, where you can tap it to reopen and edit it later, or delete it.
