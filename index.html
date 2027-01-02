@@ -12473,6 +12473,12 @@ function joinVisitDishes(v){
       if (["name", "who", "also", "ours", "togo"].indexOf(k) < 0 && (mine == null || mine === "" || (Array.isArray(mine) && !mine.length))) fill[k] = d[k]; });
     out[i] = Object.assign({}, out[i], fill);
     if (out[i].ours || (d.togo && !out[i].togo)) return;
+    if (out[i].togo && !d.togo){                 // one went home, one was eaten there: the one at the table is what the visit tells
+      const y = Object.assign({}, out[i]), ps = dishPeople(d); delete y.togo;
+      if (y.who){ delete y.also; y.who = ps.shift() || d.who; }
+      if (ps.length) y.also = ps;
+      out[i] = y; return;
+    }
     const also = dishPeople(out[i]).concat(dishPeople(d)).filter((n, k, a) => a.indexOf(n) === k);
     if (also.length) out[i] = Object.assign({}, out[i], { also: also });
   });
@@ -28888,7 +28894,7 @@ function MealDone({ cfg, visit, place, onShare, onClose }){
       <div className="sheet mdone" onClick={e=> e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Your meal is saved">
         <div className="grip" />
         <div className="sc-n">{"Saved: " + ((place && place.name) || visit.restaurant_name || "your meal")}</div>
-        <div className="sc-s">It&rsquo;s in your History. Want to share it with the people you were with?</div>
+        <div className="sc-s">{"It\u2019s in your History. Want to share it" + (visitPeopleNames(visit) ? " with the people you were with?" : "?")}</div>
         {ps.length ? <div className={"mdone-p n" + ps.length}>{ps.map(p => <PhotoImg key={p} cfg={cfg} path={p} alt="" />)}</div> : null}
         <button type="button" className="btn primary sc-go" onClick={onShare}>Share this meal</button>
         <button type="button" className="btn ghost sc-go mdone-x" onClick={onClose}>Not now</button>
@@ -38539,7 +38545,7 @@ function ToGoSheet({ dishes, roster, all, onSave, onClose }){
   const pick = n => { setWho(n); setNaming(false); setAsked(true); };
   const flip = n => { const k = dishKeyOf(n); setOn(x => x.indexOf(k) >= 0 ? x.filter(y => y !== k) : x.concat([k])); };
   const add = ()=>{ const n = typed.trim(); if (!n) return; if (!list.some(d => dishKeyOf(d) === dishKeyOf(n))) setMore(m => m.concat([n])); setOn(x => x.concat([dishKeyOf(n)])); setTyped(""); };
-  const people = [who].concat((roster || []).map(p => p.name)).filter((n, i, a) => n && a.findIndex(x => dishKeyOf(x) === dishKeyOf(n)) === i).slice(0, 6);
+  const people = [who].concat(Object.keys(old).map(k => old[k]), (roster || []).map(p => p.name)).filter((n, i, a) => n && a.findIndex(x => dishKeyOf(x) === dishKeyOf(n)) === i).slice(0, 6);
   const save = ()=>{
     const last = typed.trim(), names = more.concat(last && !list.some(d => dishKeyOf(d) === dishKeyOf(last)) ? [last] : []), keys = on.concat(last ? [dishKeyOf(last)] : []);
     const to = {}; keys.forEach(k => { to[k] = last && k === dishKeyOf(last) ? chosen : whoOf(k); });
@@ -41171,7 +41177,9 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
                     <button type="button" className="dish-why" aria-label={"Why did you skip " + d.name + "?"} onClick={()=> toggleNote(d.name)}>
                       <Icon name="note" size={15} />Why?</button>
                   ) : null}
-                  {d.who ? null : <div className="dish-sub">
+                  {/* What went home: how did they like it? The note is the only thing to add, the rest is about a plate you had. */}
+                  {d.who ? (d.togo ? <div className="dish-sub"><button className="dish-cam" onClick={()=> toggleNote(d.name)}>
+                      <Icon name="note" size={13} color="var(--accent)" />{d.note ? "Edit note" : "Add a note"}</button></div> : null) : <div className="dish-sub">
                     {!showCal ? null : dishNutBusy[d.name] ? (
                       <span className="dish-cam" style={{cursor:"default"}}>
                         <span className="spin" />Estimating...
