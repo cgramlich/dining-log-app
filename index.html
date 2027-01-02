@@ -58168,16 +58168,21 @@ function SettingsView({onGetStarted, onSignOut, signingOut, homeMeals, config, p
     if (delText.trim().toUpperCase() !== "DELETE" || delBusy) return;
     setDelBusy(true); setDelErr("");
     logMsg("DELETE","Account deletion requested by user");
+    // Audit F12, 2027-01-02. It said "Nothing was deleted" when the line broke, but the server may have finished before that.
+    // RULE: say only what is known. A second try is safe and settles it: the server answers "deleted" for what is already gone.
+    const maybe = "No clear answer came back, so your account may already be deleted. Wait a minute, then tap the button again to make sure.";
+    let sent = false;
     try {
       const headers = await authHeaders(config);
       headers["Content-Type"] = "application/json";
+      sent = navigator.onLine !== false;
       const res = await fetch(apiBase(config) + "/api/account/delete", {
         method:"POST", headers, body: JSON.stringify({ confirm:"DELETE" }),
       });
       const data = await res.json().catch(()=> ({}));
       if (!res.ok){
-        const msg = (data && data.detail) || ("Delete failed (" + res.status + ")");
-        logMsg("ERROR","Account delete refused: " + msg);
+        const msg = (data && typeof data.detail === "string" && data.detail) || (res.status >= 500 ? maybe : "That didn't work. Wait a minute, then try again.");
+        logMsg("ERROR","Account delete refused (" + res.status + "): " + msg);
         setDelErr(msg); setDelBusy(false); return;
       }
       logMsg("DELETE","Account deleted on the server - wiping this device");
@@ -58186,7 +58191,7 @@ function SettingsView({onGetStarted, onSignOut, signingOut, homeMeals, config, p
       leaveDevice("deleted");   // clears everything of this person and reloads to sign-in
     } catch(err){
       logMsg("ERROR","Account delete network failure: " + err.message);
-      setDelErr("Network error. Nothing was deleted. Try again.");
+      setDelErr(sent ? maybe : "We couldn't connect, so nothing was sent. Check your connection, then try again.");
       setDelBusy(false);
     }
   }
