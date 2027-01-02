@@ -485,15 +485,14 @@ beside its name, marked "Your photo". When the menu came in from the restaurant'
 website with pictures, theirs shows instead, marked "Restaurant's photo". Your own
 photo always comes first.
 
-**Drawings for dishes with no photo.** When a dish has no photo at all, MenuCaptain
-shows a painted drawing of that kind of dish, marked "Illustration". It is drawn
-from a menu's description, so it shows what the dish usually looks like, not this
-restaurant's plate. A dish new to MenuCaptain is drawn as soon as its menu is read,
-usually within a minute, and every menu with that dish shares the drawing. Drinks
-lists don't get drawings. If one looks wrong, tap **Drawing doesn't look like
-this?** on the dish's card and it goes on the list to be redrawn. Rather see only real
-photos? Turn off **Drawings for dishes with no photo** in Settings, under Menus (it's kept on
-this phone).
+**Pictures for dishes with no photo.** When a dish has no photo at all, MenuCaptain
+shows a picture of that kind of dish, with a small brush under it. MenuCaptain created it
+to show what the dish usually looks like. It is not the restaurant's own photo. A dish new
+to MenuCaptain gets its picture as soon as its menu is read, usually within a minute, and
+every menu with that dish shares it. Drinks lists don't get these pictures. If one looks
+wrong, tap **Picture doesn't look like this dish?** on the dish's card and it goes on the
+list for a new one. Rather see only real photos? Turn off **Pictures for dishes with no
+photo** in Settings, under Menus (it's kept on this phone).
 
 **Tap a dish for its card.** Tapping any dish opens its card: the picture (tap it
 to see it full size), the whole description, and your history with the dish
@@ -1474,8 +1473,8 @@ person their own order, and the phone remembers it so they can change it later. 
 it first asks **Is this you, Taylor?**, and **No, add my own** starts a separate order, so nobody's order is replaced. To enter an order for someone yourself,
 tap **Order for them** beside their name on your screen.
 
-**Pictures and what you had before.** Dishes on the link show the restaurant's photo or a food drawing when there
-is one (a drawing is marked **Drawing**). Tap a picture to see the dish large, with **Add to my order** right there. For the rest, **See what this looks like** shows similar dishes from the web. At the top, **Loved · Last
+**Pictures and what you had before.** Dishes on the link show the restaurant's photo, or a picture created by
+MenuCaptain (with a small brush under it). Tap a picture to see the dish large, with **Add to my order** right there. For the rest, **See what this looks like** shows similar dishes from the web. At the top, **Loved · Last
 time · Not again** shows what that person had here before: from their own log if they're signed in to MenuCaptain,
 otherwise from what that phone ordered through earlier links; a dish had more than once says how often and when last.
 Once you mark the order placed, guests without the app see **After your meal: how was it?** and can tap **Loved** or
