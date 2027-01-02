@@ -1691,7 +1691,7 @@ discount, the tax, the fees and the tip. Every line adds up exactly to the real 
 hands a plain-text breakdown to your phone so you can drop it in the group chat.
 
 **Send each friend their part.** Under the summary, **Send it to friends** lists who was at the table. A friend in
-MenuCaptain is ticked already: tap **Send**, and they get a notice and see what they had, their part of the tax and tip,
+MenuCaptain is already chosen: tap **Send**, and they get a notice and see what they had, their part of the tax and tip,
 what they owe and the check's total. They see your name and nobody else's, and not what the others had or owe. Somebody who isn't in
 MenuCaptain gets it with **Share it as a text**. Sending saves the split first. Change the split later and send it again:
 your friend's page shows the new amount. **Take back** closes it for them, there or in **Sharing**.
@@ -1699,7 +1699,7 @@ your friend's page shows the new amount. **Take back** closes it for them, there
 **When a friend sends you your part.** It waits on **Home** and in **Sharing**. **Pay on Venmo** opens Venmo with
 the amount and your friend's Venmo filled in, if they added it to their profile. You check it and pay there: MenuCaptain
 moves no money. **Save to my history** logs the meal with what you had and your part of the check, and then you can add
-photos and stars. Logged it already? You can add the amount to that visit, and your photos and stars stay as they are.
+photos and stars. The check stays in **Sharing** until you tap **Dismiss**, so you can save first and pay later. Logged it already? You can add the amount to that visit, and your photos and stars stay as they are.
 
 **Save split** keeps it: give the split a name and it lands under **You ->
 Your splits**, where you can tap it to reopen and edit it later, or delete it.
