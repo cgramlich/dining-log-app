@@ -33222,10 +33222,12 @@ function splitHowText(how, n){
 }
 function computeManualSplit(lines, people, assign, tip, receiptTotal, discount){
   const names = (people || []).filter(n => (n || "").trim());
-  const toCents = d => Math.round((Number(d) || 0) * 100);
+  // 1.691.1: no number is 0, and so is one without an end: an amount like that made the last loop below run for ever.
+  const toCents = d => { const c = Math.round((Number(d) || 0) * 100); return isFinite(c) ? c : 0; };
 
-  // each person's share of the itemized (priced) lines
-  const lineCents = {};
+  // each person's share of the itemized (priced) lines. Keyed by what somebody typed as a name, so never a plain {}: that one
+  // already has a "constructor" and a "__proto__", and with a person called that the sums were no numbers any more.
+  const lineCents = Object.create(null);
   names.forEach(n => { lineCents[n] = 0; });
 
   let lineSubtotalCents = 0;
@@ -33237,7 +33239,7 @@ function computeManualSplit(lines, people, assign, tip, receiptTotal, discount){
     // else everyone. Never drop a line - empty/stale assignment falls back to
     // the whole table (the visible "Shared" behavior).
     let who = (assign && assign[ln.id] ? assign[ln.id] : [])
-      .filter(n => lineCents.hasOwnProperty(n));
+      .filter(n => n in lineCents);
     if (!who.length) who = names.slice();
     if (!who.length) return;
     const base = Math.floor(cents / who.length);
@@ -33262,7 +33264,7 @@ function computeManualSplit(lines, people, assign, tip, receiptTotal, discount){
   // distributed proportionally to each person's line share so rows still sum
   // to the grand total. No priced lines -> split the whole thing evenly.
   const overageCents = grandCents - lineSubtotalCents;
-  const shareCents = {};
+  const shareCents = Object.create(null);
   names.forEach(n => { shareCents[n] = 0; });
 
   if (overageCents !== 0 && names.length){
@@ -33282,7 +33284,8 @@ function computeManualSplit(lines, people, assign, tip, receiptTotal, discount){
         if ((shareCents[big] + drift) * overageCents >= 0 && lineCents[big] + shareCents[big] + drift >= 0) shareCents[big] += drift;
         else {
           const step = drift > 0 ? 1 : -1, off = n => (shareCents[n] - overageCents * lineCents[n] / lineSubtotalCents) * step;
-          for (let k = 0; k !== drift; k += step){
+          // Each rounding is at most half a cent off, so there are never more cents to move than people.
+          for (let k = 0; k !== drift && Math.abs(k) < names.length; k += step){
             const at = names.reduce((a, n) => off(n) < off(a) - 1e-9 ? n : a, names[0]);
             shareCents[at] += step;
           }
@@ -53431,7 +53434,7 @@ function splitWhoHadWhat(split){
   const lines = (inp && inp.lines) || [];
   const assign = (inp && inp.assign) || {};
   const names = (inp && inp.people) || [];
-  const byName = {};
+  const byName = Object.create(null);   // keyed by a typed name, see computeManualSplit
   lines.forEach(ln => {
     const nm = String((ln && ln.name) || "").trim();
     if (!nm) return;
