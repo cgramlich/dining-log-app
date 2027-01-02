@@ -8179,7 +8179,7 @@ async function publishAndSharePlace(cfg, restaurant, menuList, setBusy, setErr, 
 // response BODY, not the URL, so a big visit (menu + photos) can't trip the
 // server's URL-length limit (414). Returns the encoded string.
 async function fetchSharedVisit(slug){
-  const res = await fetch(apiBase(null) + "/api/share/v/" + encodeURIComponent(slug));
+  const res = await askWithin(apiBase(null) + "/api/share/v/" + encodeURIComponent(slug));
   if (!res.ok){
     const why = await res.json().catch(()=> null);
     if (why && why.off) throw Object.assign(new Error("The person who sent it turned off the link. Ask them for a new one."), { off: why.home ? "menu" : "visit" });   // 1.672.0
@@ -8193,7 +8193,7 @@ async function fetchSharedVisit(slug){
 // Same, for a shared MENU (?ms=<slug>): the blob rides in the response body, so a
 // place with several menus can't trip the URL-length limit the old ?menu= hit.
 async function fetchSharedMenu(slug){
-  const res = await fetch(apiBase(null) + "/api/share/m/" + encodeURIComponent(slug));
+  const res = await askWithin(apiBase(null) + "/api/share/m/" + encodeURIComponent(slug));
   if (!res.ok){
     throw new Error(res.status === 404
       ? "This shared menu is no longer available."
@@ -12347,6 +12347,15 @@ function fetchWithin(url, opts, ms){
   const t = ctl ? setTimeout(()=> ctl.abort(), ms) : null;
   return fetch(url, ctl ? Object.assign({}, opts, { signal: ctl.signal }) : opts)
     .finally(()=> { if (t) clearTimeout(t); });
+}
+/* A request that somebody stands and waits for, on a screen with no other way out: signing in, the username card, a shared page,
+   a guest's order, a vote. On a dead line no answer ever comes, and the wheel turned until they gave up. RULE: after 30 seconds it
+   ends in words they can act on. The wait is for the first sign of an answer, so a big menu on a slow line is never cut off. Not
+   for anything with photos in it, and not for reading with AI, which may take minutes. Road not taken: a limit on every request. */
+function askWithin(url, opts, ms){
+  return fetchWithin(url, opts, ms || 30000).catch(e => {
+    throw e && e.name === "AbortError" ? new Error("No answer came. Check your signal and try again.") : e;
+  });
 }
 // Worth trying again later: no answer at all, or an answer that may change.
 function scanRetryable(e){
@@ -45934,7 +45943,7 @@ async function voteBallot(cfg, code, name, token, approved, base, sit){
   const body = { guest_name:name, guest_token:token, approved:approved || [] };
   if (base) body.base_updated_at = base;
   if (sit) body.not_voting = true;      // 1.675.0: "I'm not voting" is an answer, so the host stops waiting for it
-  const res = await fetch(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + "/ballot", {
+  const res = await askWithin(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + "/ballot", {
     method:"POST", headers, body: JSON.stringify(body),
   });
   const data = await res.json().catch(()=> ({}));
@@ -45946,7 +45955,7 @@ async function voteBallot(cfg, code, name, token, approved, base, sit){
 async function voteClaim(cfg, code, token){
   let res;
   try {
-    res = await fetch(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + "/ballot/claim", {
+    res = await askWithin(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + "/ballot/claim", {
       method:"POST", headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
       body: JSON.stringify({ guest_token: token }),
     });
@@ -46184,7 +46193,7 @@ async function groupFetch(cfg, code, token){
   const headers = {};
   if (cfg) { try { Object.assign(headers, await authHeaders(cfg)); } catch(e){} }
   const q = token ? "?t=" + encodeURIComponent(token) : "";
-  const res = await fetch(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + q, { method:"GET", headers });
+  const res = await askWithin(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + q, { method:"GET", headers });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error("fetch failed: " + res.status);
   return res.json();
@@ -46194,7 +46203,7 @@ async function groupSubmit(cfg, code, name, token, picks){
   // the order to their identity instead of the anonymous device token.
   const headers = { "Content-Type":"application/json" };
   if (cfg) { try { Object.assign(headers, await authHeaders(cfg)); } catch(e){} }
-  const res = await fetch(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + "/submit", {
+  const res = await askWithin(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + "/submit", {
     method:"POST", headers,
     body: JSON.stringify({ guest_name:name, guest_token:token, picks:picks }),
   });
@@ -46221,7 +46230,7 @@ async function groupPass(cfg, code, name, token, passed){
   // is the undo (rejoin). Mirrors groupSubmit's auth handling for signed-in guests.
   const headers = { "Content-Type":"application/json" };
   if (cfg) { try { Object.assign(headers, await authHeaders(cfg)); } catch(e){} }
-  const res = await fetch(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + "/pass", {
+  const res = await askWithin(apiBase(cfg) + "/api/group/" + encodeURIComponent(code) + "/pass", {
     method:"POST", headers,
     body: JSON.stringify({ guest_name:name, guest_token:token, passed: passed !== false }),
   });
@@ -54293,7 +54302,7 @@ async function checkUsername(cfg, username){
   return res.json();   // { username, available, reason }
 }
 async function updateMyProfile(cfg, username, displayName, venmoHandle){
-  const res = await fetch(apiBase(cfg) + "/api/profile/me", {
+  const res = await askWithin(apiBase(cfg) + "/api/profile/me", {
     method:"PUT",
     headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
     body: JSON.stringify({ username, display_name: String(displayName || "").replace(/<\/?[a-z!][^<>]*>/gi, "").replace(/\s+/g, " ").trim(),
@@ -58852,7 +58861,7 @@ function ResetPasswordScreen({accessToken, refreshToken, expiresIn}){
     setBusy(true);
     try {
       logMsg("AUTH","Applying new password from recovery link");
-      const res = await fetch(SUPABASE_URL + "/auth/v1/user", {
+      const res = await askWithin(SUPABASE_URL + "/auth/v1/user", {
         method:"PUT",
         headers:{
           "Content-Type":"application/json",
@@ -58988,7 +58997,7 @@ function SetupScreen({initial, onSave, onClose, asOverlay}){
     const base = (((initial && initial.apiBase) || API_BASE_DEFAULT)).replace(/\/+$/, "");
     try {
       logMsg("AUTH","Signing in " + email.trim());
-      const res = await fetch(SUPABASE_URL + "/auth/v1/token?grant_type=password", {
+      const res = await askWithin(SUPABASE_URL + "/auth/v1/token?grant_type=password", {
         method:"POST",
         headers:{ "Content-Type":"application/json", "apikey":SUPABASE_PUBLISHABLE_KEY },
         body:JSON.stringify({ email:email.trim(), password:password }),
@@ -59043,7 +59052,7 @@ function SetupScreen({initial, onSave, onClose, asOverlay}){
     const base = (((initial && initial.apiBase) || API_BASE_DEFAULT)).replace(/\/+$/, "");
     try {
       logMsg("AUTH","Creating account for " + email.trim());
-      const res = await fetch(SUPABASE_URL + "/auth/v1/signup", {
+      const res = await askWithin(SUPABASE_URL + "/auth/v1/signup", {
         method:"POST",
         headers:{ "Content-Type":"application/json", "apikey":SUPABASE_PUBLISHABLE_KEY },
         body:JSON.stringify({ email:email.trim(), password:password }),
@@ -59089,7 +59098,7 @@ function SetupScreen({initial, onSave, onClose, asOverlay}){
       // sign in with what was just entered, and only if that fails ask them to.
       logMsg("AUTH","Account created without a session - signing in directly");
       try {
-        const r2 = await fetch(SUPABASE_URL + "/auth/v1/token?grant_type=password", {
+        const r2 = await askWithin(SUPABASE_URL + "/auth/v1/token?grant_type=password", {
           method:"POST",
           headers:{ "Content-Type":"application/json", "apikey":SUPABASE_PUBLISHABLE_KEY },
           body:JSON.stringify({ email:email.trim(), password:password }),
@@ -59122,7 +59131,7 @@ function SetupScreen({initial, onSave, onClose, asOverlay}){
     setBusy(true);
     try {
       logMsg("AUTH","Requesting password reset for " + email.trim());
-      await fetch(SUPABASE_URL + "/auth/v1/recover", {
+      await askWithin(SUPABASE_URL + "/auth/v1/recover", {
         method:"POST",
         headers:{ "Content-Type":"application/json", "apikey":SUPABASE_PUBLISHABLE_KEY },
         body:JSON.stringify({ email:email.trim() }),
