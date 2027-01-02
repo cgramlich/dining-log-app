@@ -3735,7 +3735,7 @@ body{ padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-
 const { useState, useEffect, useRef, useCallback } = React;
 
 /* ---- constants ------------------------------------------------ */
-const APP_VERSION   = "1.691.0";
+const APP_VERSION   = "1.691.1";
 // True when running inside the Capacitor store build (the native shell
 // injects window.Capacitor into its webview; browsers never have it). Used to
 // hide PWA-isms - like Add-to-Home-Screen - that make no sense in a real app.
@@ -5701,7 +5701,8 @@ you back to it. **Cancel** asks the same, there and on a check split you've work
 
 **Edited in two places at once?** If you change a visit in one tab (or on your
 phone) while it is also open somewhere else, saving keeps both sets of changes.
-Only when the same thing was changed in both, say the notes, does the app stop
+A dish, a photo or a person added on each phone all stay.
+Only when the same dish, or the same notes, changed in both, does the app stop
 and show you the two versions: **Keep mine**, **Use the one saved elsewhere**,
 or **Back to editing**. Everything else either of you changed is kept.
 
@@ -6945,7 +6946,7 @@ device and pick it up on another.
 owes what. Tap **Scan the receipt** and the app reads the real total, assigns
 each line to whoever ordered it, and spreads tax and tip across everyone, so
 the per-person amounts add up to the actual check. Anything it can't match to a
-person is split evenly and labeled. Before the bill arrives it shows an estimate
+person is split evenly and labeled. Anyone who isn't ordering is left out. Tax and tip are already in each amount. Before the bill arrives it shows an estimate
 from menu prices (before tax), and you can switch to an even split any time.
 
 -----
@@ -7270,7 +7271,8 @@ on by itself, and Home says until when.
 
 Upgrading, switching plans, and canceling all happen from the Plan card in
 Settings. Payments are handled securely by Stripe; the app never sees your
-card details. If you cancel, Pro keeps working until the end of the period you
+card details. After you pay, the Plan card says that your payment is being confirmed. You don't need to pay again.
+If your card fails later, the Plan card shows **Update your card**. If you cancel, Pro keeps working until the end of the period you
 paid for, and the card shows the exact date.
 
 `}Logging visits, rating dishes, planning a visit, meals at home, places, the map, History, Year in Food, the
@@ -7361,7 +7363,7 @@ ${IS_NATIVE ? "" : `- **MenuCaptain opens slowly.** The gold wheel turns while i
   it when it suits you. The very first time, there is no saved copy yet, so it has to wait.
 `}- **Your data looks out of date on this device.** Open Settings and tap
   "Sync now." If something still looks wrong, sign out and back in. Your
-  data lives in your account, so nothing is lost.
+  data lives in your account. If something has not reached it yet, MenuCaptain tells you before you sign out.
 - **A dish photo estimate didn't show up on the menu.** The dish name has to
   match a menu item exactly. Adding the dish by tapping it from the menu
   guarantees the match; a free-typed name that doesn't match will still get an
@@ -31544,7 +31546,7 @@ function ShareOwnerBackfillCard({ config }){
    step it looks again, every 10 seconds, until that step is finished or the page is closed.
    Road not taken: one button that does everything. The owner looks at the samples and at the first 100 before the rest
    is paid for. */
-const DP_NAMES = { samples:"Draw 12 samples", first:"First 100", rest:"All the others", collect:"Collect",
+const DP_NAMES = { samples:"Make 12 sample photos", first:"Make the first 100 photos", rest:"Make all the other photos", collect:"Collect",
                    refused:"Look at the refused ones", show:"Show the photos to everyone", back:"Back to the paintings" };
 const dpN = v => Number(v || 0).toLocaleString("en-US");
 const dpUsd = v => "$" + (Math.ceil(Number(v || 0) * 100 - 1e-6) / 100).toFixed(2);      // up, never down: it names the most
@@ -31621,7 +31623,7 @@ function DishPhotosCard({ config, onChanged }){
   }
   function askSamples(){
     setErr("");
-    setAsk({ k:"samples", title:"Draw " + st.samples + " samples?", yes:"Yes, draw " + st.samples,
+    setAsk({ k:"samples", title:"Make " + st.samples + " sample photos?", yes:"Yes, make " + st.samples,
       text:st.samples + " pictures, at most " + dpUsd(st.samples * st.prices.single_most) + ". Members don't see them.",
       go:()=> run("samples", async ()=>{
         await illusOwnerCall(config, "trial", { seen:(tr && tr.trial && tr.trial.drawn_at) || "" });
@@ -31686,7 +31688,7 @@ function DishPhotosCard({ config, onChanged }){
   const cents = (Pr.batch_most * 100).toFixed(1), again = parts[0].some(j => j.status === "planned");
   const steps = [
     { k:"samples", on:!live, go:askSamples, say:"About " + dpUsd(st.samples * Pr.single_about) + ". Members don't see them.",
-      did:trial ? dpN(pics.filter(x => x.url).length) + " drawn. Cost " + dpUsd(trial.cost_usd) + "." + (pics.some(x => x.error) ? " " + pics.filter(x => x.error).length + " did not work." : "") : "",
+      did:trial ? dpN(pics.filter(x => x.url).length) + " made. Cost " + dpUsd(trial.cost_usd) + "." + (pics.some(x => x.error) ? " " + pics.filter(x => x.error).length + " did not work." : "") : "",
       more:pics.length ? <button type="button" className="dp-link" aria-expanded={!!(look && look.k === "samples")} onClick={()=> show("samples")}>{look && look.k === "samples" ? "Hide the samples" : "See the samples"}</button> : null },
     { k:"first", on:!firstOver && (again || (!dpOpen(parts[0]).length && D.missing > 0)), go:()=> askOrder("first", again ? 0 : 100), say:"About " + dpUsd((firstOver ? 100 : Math.min(100, D.missing || 100)) * Pr.batch_about) + ". It proves that the real order works before the rest is paid for.", did:dpDid(parts[0]) },
     { k:"rest", on:firstOver && (D.missing > 0 || jobs.some(j => j.status === "planned")), go:()=> askOrder("rest", null), say:D.missing ? dpPics(D.missing) + " to order, about " + dpUsd(D.missing * Pr.batch_about) + ". It can take a day or longer." : "Every dish is ordered.", did:dpDid(parts[1]) },
@@ -31696,20 +31698,20 @@ function DishPhotosCard({ config, onChanged }){
     { k:"show", on:ready, go:askShow, say:"Free. All photos show together, on every phone within half an hour.", did:live ? "Everyone sees the photos." : ready ? "" : "First all pictures must be in." },
     { k:"back", on:live, go:askBack, say:"Free, at any time.", did:live ? "" : "Everyone sees the paintings." },
   ];
-  const busyWords = { start:"The server is ordering the pictures.", collect:"The server is collecting the pictures.", tail:"The server is drawing the last few." };
+  const busyWords = { start:"The server is ordering the pictures.", collect:"The server is collecting the pictures.", tail:"The server is making the last few." };
   const grid = look && look.k === "samples" ? pics : (look && look.items) || [];
   return (
     <div className="card dp">
       {head}
-      <div className="dp-t">Every dish picture is drawn again as a photo. Members see no change until you show the photos to everyone.</div>
+      <div className="dp-t">Every dish gets a photo in place of its painting. Members see no change until you show the photos to everyone.</div>
       <div className="dp-nums">
         {[["Done", D.new_picture], ["Waiting", D.ordered], ["Refused", D.refused], ["Not ordered", D.missing]].map(([w, n]) => <div key={w}><b>{dpN(n)}</b><span>{w}</span></div>)}
       </div>
       <div className="dp-t">Spent {dpUsd(M.spent_usd)} of {dpUsd(M.budget_usd)}.{M.held_usd ? " " + dpUsd(M.held_usd) + " is set aside for open orders." : ""} Left {dpLeft(M.left_usd)}.</div>
       <div role="status">
-        {doing === "samples" ? <div className="dp-t"><span className="spin" /> Drawing the samples. It takes about a minute.</div>
+        {doing === "samples" ? <div className="dp-t"><span className="spin" /> Making the sample photos. It takes about a minute.</div>
           : doing && doing !== "look" ? <div className="dp-t"><span className="spin" /> One moment...</div>
-          : atWork ? <div className="dp-t"><span className="spin" /> {(st.busy ? busyWords[st.busy] : "The server is drawing the samples.") || "The server is at work."} This page looks again every 10 seconds.</div>
+          : atWork ? <div className="dp-t"><span className="spin" /> {(st.busy ? busyWords[st.busy] : "The server is making the sample photos.") || "The server is at work."} This page looks again every 10 seconds.</div>
           : null}
       </div>
       {err ? <div className="dp-err" role="alert">{err}</div> : null}
