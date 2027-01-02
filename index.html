@@ -4819,8 +4819,13 @@ function googleMetaFrom(c){
 }
 
 // ---- Duplicate-place detection -----------------------------------------
-// Normalize a place name for loose comparison (case/punctuation-insensitive).
-function normPlaceName(s){ return (s || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+/* Normalize a place name for "is this the same place?": capitals, accents, signs and double spaces are set aside.
+   RULE (#134, 2027-01-02): the letters and digits of EVERY alphabet count, and so do the marks that are part of a letter (Thai,
+   Hindi). Only a to z was kept, so two Japanese names that both end in "East" were one place: Just add opened the other one, and
+   a vote took it for a choice already made. Nothing is saved under this key. For a name in Latin letters it is what it was, with
+   accents now set aside everywhere, as Just add and the vote did already. */
+function normPlaceName(s){ return foldText(s).replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim(); }
+const otherAlphabet = key => /[^\u0000-\u024f]/.test(key);      // of a name that normPlaceName made
 // Does the user already have this Google candidate saved? Returns
 // { place, hard } - hard=true is a certain match (same Google place_id); a soft
 // match is same name AND same city (or within ~0.15mi, or neither has a city to
@@ -4838,7 +4843,8 @@ function findExistingPlace(restaurants, c){
   const soft = rs.find(r => {
     if (!r || normPlaceName(r.name) !== cn) return false;
     const rcity = normPlaceName(r.location);
-    if (ccity && rcity) return ccity === rcity;
+    // "Tokyo" and the same city in Japanese letters do not speak against each other: then the map decides, as before.
+    if (ccity && rcity && (ccity === rcity || otherAlphabet(ccity) === otherAlphabet(rcity))) return ccity === rcity;
     if (r.lat != null && r.lng != null && c.lat != null && c.lng != null){
       const d = distanceMiles(r.lat, r.lng, c.lat, c.lng);
       return d != null && d < 0.15;
@@ -28047,7 +28053,8 @@ function RestaurantDetail({plan, onPlan, onOpenPlan, restaurant, menus, visits, 
   // 1.690.0: after "This one" the details come by themselves (before, a second button had to be found), and a different name
   // is offered. RULE: a name is never changed without a yes, because people give places their own names.
   async function pickLink(c){
-    const differs = !!c.name && normPlaceName(c.name) !== normPlaceName(r.name);
+    const plain = s => String(s || "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();   // an accent is a difference here: Google's spelling is worth the offer
+    const differs = !!c.name && plain(c.name) !== plain(r.name);
     const name = differs && await ask({ title: "Use Google\u2019s name?", why: "You have \u201c" + r.name + "\u201d. Google calls it \u201c" + c.name + "\u201d.",
       yes: "Use Google\u2019s name", no: "Keep mine", dismiss: false }) ? c.name : "";
     fillAfterLink.current = true;
@@ -37446,7 +37453,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
   }
 
   // ---- dedup against the user's saved places ----
-  function normName(s){ return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+  const normName = normPlaceName;      // #134: a copy of it here dropped the same letters, for two places on one street
   function hardMatch(placeId){
     if (!placeId) return null;
     return findPlaceByGoogleId(restaurants, placeId);
@@ -43371,8 +43378,14 @@ function scanWhere(jobId, v){
   } catch(e){}
   return v === undefined ? null : v;
 }
-// Does the name printed on the menu say the same as the place you chose? "Tavern" and "Kristin's Tavern" do.
-function sameHouse(a, b){ const x = normPlaceName(a), y = normPlaceName(b); return !x || !y || x === y || x.indexOf(y) !== -1 || y.indexOf(x) !== -1; }
+// Does the name printed on the menu say the same as the place you chose? "Tavern" and "Kristin's Tavern" do. When only one of the two
+// has letters of another alphabet, those are left out: a menu often prints one of a place's two names.
+function sameHouse(a, b){
+  let x = normPlaceName(a), y = normPlaceName(b);
+  if (otherAlphabet(x) !== otherAlphabet(y)) [x, y] = [x, y].map(k => k.replace(/[^a-z0-9]+/g, " ").trim());
+  else if (otherAlphabet(x)) [x, y] = [x, y].map(k => k.replace(/ /g, ""));      // Japanese and Chinese names are written with and without spaces
+  return !x || !y || x === y || x.indexOf(y) !== -1 || y.indexOf(x) !== -1;
+}
 function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMenuId, addToMenuId,
                        resumeJob, photoFirst, onClose, onSave, onOpenPlace}){
   // 1.659.0 Add pages: the saved menu new pages join (a tester, 2026-12-19). Its dishes, photos, loves and notes stay;
@@ -49056,10 +49069,10 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
    A saved place keeps its own id; a Google place you have saved becomes that saved place, so the ballot
    never holds the same restaurant twice; anything else is "g:" + its Google id, as the fair-spot rows are. */
 // A place from a typed name alone: { rec, had }. had: it is one of theirs already, however the apostrophe is typed (an iPhone types
-// a curly one). A name with no Latin letters is compared as it is.
+// a curly one). A name of signs only is compared as it is.
 function placeByName(typed, restaurants){
   const n = String(typed || "").trim().replace(/\s+/g, " "); if (!n) return null;
-  const key = (x)=> normPlaceName(foldText(x || "")) || foldText(x || ""), had = (restaurants || []).find(r => r && key(r.name) === key(n));
+  const key = (x)=> normPlaceName(x) || foldText(x || ""), had = (restaurants || []).find(r => r && key(r.name) === key(n));
   return had ? { rec: had, had: true }
     : { rec: { id: uid("rest"), name: n, cuisine: "", location: "", address: "", phone: "", website: "", notes: "", favorite: false, added_date: todayISO() }, had: false };
 }
@@ -49077,7 +49090,7 @@ function voteByHand(c){ return !c.place_id && String(c.id).indexOf("g:") === 0; 
 function voteSame(a, b){
   if (!a || !b) return false;
   if (a.id === b.id) return true;
-  const k = c => normPlaceName(foldText(c.name || "")) || foldText(c.name || "");
+  const k = c => normPlaceName(c.name) || foldText(c.name || "");
   return (voteByHand(a) || voteByHand(b)) && k(a) === k(b);
 }
 // A row or a chip that works like a button, for a finger and for a keyboard (#131).
