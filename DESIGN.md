@@ -282,6 +282,10 @@ Values for light mode; in dark mode use the same names from the `dark` set.
 - **Pop-ups:** 8 px on the corners that show.
 - **Pop-ups move:** pulled down they close, from the bar or from anywhere on them, and a tap beside them closes them too. The page
   behind never scrolls (decided 2027-01-01, `sheetDrag`).
+- **The podium** on Leaderboard: gold, silver and bronze trophies stand on the three steps, the first a little larger on the solid
+  step (decided 2027-01-01). These three metals are for the trophies only. A tie has the same trophy and the same height.
+- **A switch row** (Capture this meal): an icon, the name, one dim line that says what it does now, the switch at the right. Never a
+  second button for the same thing.
 - **Waiting:** the gold wheel turns in a bar and on a page you wait on. Only inside a button is it the small circle.
 - **Pictures we supply** (the two doors on Home, the passport, the bottle, the table): our own, in `home/`, the same for everyone.
   Never a real winery, restaurant or person. Never a member's own photo of people where a guest can see it.
@@ -300,9 +304,11 @@ Values for light mode; in dark mode use the same names from the `dark` set.
 - **Icons:** one set, thin 1.25 px strokes on a 24 px grid, drawn at 22 px, in ink or dim.
 - **Rings:** a count or initials sit in a 1.5 px brass ring: 24 px for a count; 26 to 46 px for initials,
   depending on where they appear.
-- **Dish drawings:** the plate alone, cut round, on the page's own ground. No tile and no wash behind it. A
-  small brush icon (18 px, dim) under the plate marks it as a drawing, with alt text "Illustration of
-  <dish>". Not the pencil, which means Edit.
+- **Pictures MenuCaptain made for a dish with no photo:** a small brush icon (18 px, dim) under the picture
+  (`MadeMark`), everywhere one shows, and no word. Its text for a screen reader: "Created by MenuCaptain. Not
+  the restaurant's own photo." Never "painted", "drawing" or "illustration" where a member reads it: the
+  pictures change from paintings to photos in one moment on the server. Not the pencil, which means Edit.
+  Square on the dish card and in the rows, like every photo (it was a circle on the card until 1.691.0).
 - **AI features:** marked with the helm, MenuCaptain's own mark. Never a sparkle.
 
 ```yaml
