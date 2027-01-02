@@ -1063,10 +1063,10 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     /* A picture we made: the hero at the 30vh cap, the picture a centred square (hero height less 28px for the brush mark).
        It was a circle for the painted plates. Square since 1.691.0, like every photo: a board or a platter would lose its corners. */
     :root[data-look="new"] .dc-hero.ill{ aspect-ratio:auto; box-sizing:border-box; height:calc(30vh + 14px); max-height:none; padding-top:14px; }
-    :root[data-look="new"] .dc-hero.ill .dc-hero-tap{ display:flex; flex-direction:column; align-items:center; }
-    :root[data-look="new"] .dc-hero.ill .dc-ill{ height:calc(100% - 28px); width:auto; max-height:none; aspect-ratio:1;
+    :root[data-look="new"] .dc-hero.ill .dc-hero-tap{ display:flex; justify-content:center; height:calc(100% - 28px); }
+    :root[data-look="new"] .dc-hero.ill .dc-ill{ height:100%; width:auto; max-height:none; aspect-ratio:1;
       object-fit:cover; margin:0 auto; display:block; }
-    :root[data-look="new"] .dc-ill-mark{ display:block; margin-top:5px; height:18px; line-height:0; color:var(--n-dim); }
+    :root[data-look="new"] .dc-ill-mark{ display:block; margin:5px auto 0; height:18px; line-height:0; color:var(--n-dim); }
     :root[data-look="new"] .dc-src span{ border-radius:0; border:0; background:rgba(0,0,0,.62); color:#fff;
       font:400 13px/1.3 'Outfit',sans-serif; padding:5px 9px; }
     :root[data-look="new"] .dc-thumbs button{ border-radius:0; background:transparent; }
@@ -1737,6 +1737,9 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .pv-hint{ font-size:13.5px; line-height:1.45; color:var(--text-dim); margin:-6px 0 14px; }
     .pv-tip{ font-size:13.5px; line-height:1.5; color:var(--text-dim); background:var(--surface-2); padding:12px 14px; margin-top:16px; }
     .pv-may{ display:flex; align-items:center; gap:13px; padding:11px 0; border-bottom:1px solid var(--line-soft); }
+    .made-tap{ position:relative; cursor:pointer; } .made-tap::after{ content:""; position:absolute; inset:-3px -12px -12px; }     /* a finger needs more than the brush */
+    button.made-tap{ padding:0; border:0; background:none; } button.made-tap::after{ inset:-5px -24px -14px; }
+    .toast.made-say{ z-index:400; text-align:center; white-space:pre-line; }
     .made-pic{ display:flex; flex-direction:column; align-items:center; gap:3px; flex:none; }     /* a small picture of ours, with its mark under it */
     .pv-may .photo-shell, .pv-may .photo-img, .pv-may .made-pic img{ width:52px; height:52px; object-fit:cover; flex:none; }
     .pv-may-n{ font-family:var(--serif); font-size:20px; line-height:1.2; overflow-wrap:anywhere; }
@@ -30710,15 +30713,30 @@ function dishPicsFor(it, realPhotos, ill){
   return out;
 }
 /* The mark on a picture MenuCaptain made for a dish with no photo. Chris, 2026-12-27: under such a picture ONLY the
-   small brush, no word. What it means stands once, in Settings. The sentence below is for a screen reader, and for a
-   mouse that rests on the brush.
+   small brush, no word. What it means stands in Settings, and since 2027-01-01 a tap on the brush says it. The sentence
+   below is also for a screen reader, and for a mouse that rests on the brush.
    WHY these words: the pictures change from paintings to photos in one moment, on the server (0.209.0). "Painted",
    "drawing" and "illustration" are then wrong, and this is true before and after.
    RULE: every place that shows such a picture shows this mark. After that moment the brush is all that tells it from
    a real photo. Road not taken: the word "Illustration" in rows and "Drawing" on a guest's page, as it was before. */
 const MADE_WORDS = "Created by MenuCaptain. Not the restaurant's own photo.";
-function MadeMark({ size, cls, style }){
-  return <span className={cls || "mitem-src ill"} role="img" title={MADE_WORDS} aria-label={MADE_WORDS} style={style}><Icon name="brush" size={size || 18} /></span>;
+/* A tap on the brush says it (Chris, 2027-01-01): the pictures look like photos now, and a guest must be able to find out whose they are.
+   Its own small note and not toast(): that one is drawn by the signed-in app only, and a guest's page has none.
+   btn = where the brush stands free, a real button. In a row that is a button itself it is a span that keeps the tap from the row. */
+let _madeGone = null;
+function sayMade(e){
+  e.stopPropagation(); e.preventDefault();
+  if (_madeGone) _madeGone();
+  const d = document.createElement("div");
+  d.className = "toast made-say"; d.setAttribute("role", "status"); d.textContent = MADE_WORDS.replace(". ", ".\n");      // a sentence a line
+  document.body.appendChild(d);
+  const t = setTimeout(()=> _madeGone && _madeGone(), 4500);
+  _madeGone = ()=> { clearTimeout(t); d.remove(); _madeGone = null; };
+}
+function MadeMark({ size, cls, style, btn }){
+  const c = (cls || "mitem-src ill") + " made-tap", pic = <Icon name="brush" size={size || 18} />;
+  return btn ? <button type="button" className={c} title={MADE_WORDS} aria-label={MADE_WORDS} style={style} onClick={sayMade}>{pic}</button>
+    : <span className={c} role="img" title={MADE_WORDS} aria-label={MADE_WORDS} style={style} onClick={sayMade}>{pic}</span>;
 }
 function dishPicShort(p){
   return !p || p.kind === "ill" ? "" : p.kind === "rest" ? "Restaurant's photo" : "Your photo";
@@ -30841,13 +30859,9 @@ function DishCard({maybeOn, cfg, it, pics, restaurantName, en, flags, fxOf, had,
           <div className={"dc-hero" + (illHero ? " ill" : "")}>
             <button type="button" className="dc-hero-tap" aria-label={"See the picture of " + name + " full size"}
               onClick={()=> setLb(Math.min(ix, pics.length - 1))}>
-              {illHero ? (
-                <>
-                  <img className="dc-ill" src={pic.url} alt={name} />
-                  <MadeMark cls="dc-ill-mark" />
-                </>
-              ) : <DishPic cfg={cfg} pic={pic} alt={name} />}
+              {illHero ? <img className="dc-ill" src={pic.url} alt={name} /> : <DishPic cfg={cfg} pic={pic} alt={name} />}
             </button>
+            {illHero ? <MadeMark btn cls="dc-ill-mark" /> : null}
             <button ref={closeRef} type="button" className="dc-x" aria-label="Close" onClick={onClose}>
               <Icon name="close" size={16} color="var(--text)" /></button>
             {illHero ? null : <div className="dc-src"><span>{pic.kind === "ill" ? <MadeMark style={{display:"block"}} /> : dishPicLong(pic, restaurantName)}</span></div>}
@@ -31069,7 +31083,7 @@ function DishCard({maybeOn, cfg, it, pics, restaurantName, en, flags, fxOf, had,
       {lb != null ? (
         <div onClick={e=> e.stopPropagation()}>
           <PhotoLightbox cfg={cfg} paths={pics.map(p => p.path || p.url)} index={lb}
-            captions={pics.map(p => ({ text: p.kind === "ill" ? <MadeMark style={{color:"inherit"}} /> : dishPicLong(p, restaurantName) }))}
+            captions={pics.map(p => ({ text: p.kind === "ill" ? <MadeMark btn style={{color:"inherit"}} /> : dishPicLong(p, restaurantName) }))}
             onClose={()=> setLb(null)} />
         </div>
       ) : null}
@@ -49800,7 +49814,7 @@ function GoDishSheet({cfg, it, sec, pic, place, on, onToggle, onClose}){
       <div {...popCardProps(GO_CARD_OLD)} ref={card} tabIndex={-1} role="dialog" aria-modal="true" aria-label={it.name}>
         <PopGrip />
         <button type="button" className="go-big" aria-label="Open the picture full screen" onClick={()=> setFull(true)}><DishPic cfg={cfg} pic={pic} alt={it.name} /></button>
-        {pic.kind === "ill" ? <MadeMark style={{marginTop:7, maxWidth:"none"}} /> : <div className="tiny faint" style={{marginTop:7}}>{dishPicLong(pic, place)}</div>}
+        {pic.kind === "ill" ? <MadeMark btn style={{margin:"7px auto 0", maxWidth:"none"}} /> : <div className="tiny faint" style={{marginTop:7}}>{dishPicLong(pic, place)}</div>}
         <div className="go-big-top"><span className="pop-t" style={{fontWeight:600, flex:1, minWidth:0}}>{it.name}<DietMarksOf it={it} /></span>
           {it.price ? <span className="go-big-pr">{it.price}</span> : null}</div>
         {it.description ? <div className="small muted" style={{marginTop:4, overflowWrap:"break-word"}}>{it.description}</div> : null}
@@ -49813,7 +49827,7 @@ function GoDishSheet({cfg, it, sec, pic, place, on, onToggle, onClose}){
       </div>
     </div>
     {full ? <PhotoLightbox cfg={cfg} paths={[pic.path || pic.url]} index={0} onClose={()=> setFull(false)}
-      captions={pic.kind === "ill" ? [{ text: <MadeMark style={{color:"inherit"}} /> }] : null} /> : null}
+      captions={pic.kind === "ill" ? [{ text: <MadeMark btn style={{color:"inherit"}} /> }] : null} /> : null}
     </>
   );
 }
