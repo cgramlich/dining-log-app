@@ -45133,6 +45133,20 @@ function likelySamePerson(a, b){
 function picksLine(picks, menu){
   return (picks || []).map(p => (p.qty > 1 ? p.qty + "x " : "") + pickLabel(p, menu) + (p.note ? " (" + p.note + ")" : "")).join(", ");
 }
+// The people a group order's check is for. RULE (1.691.1): somebody who tapped "not ordering" (passed, an empty order) has no part in it.
+// Each of them was given a full share of an even split, and a share of what nobody was matched to.
+function groupEaters(picks){ return (picks || []).filter(g => g && g.guest_name != null && !g.passed); }
+// `total` cents over people by weight: everybody's exact part rounded down, then the cents left over, one each, to those who lost the
+// most by that (the first on the list when it is a tie). The parts always add up to the total, and two people with the same weight are at most
+// one cent apart. No weight at all = equal parts.
+function centParts(total, weights){
+  const n = weights.length, sum = weights.reduce((a, w) => a + w, 0);
+  const exact = weights.map(w => sum > 0 ? total * w / sum : total / n), out = exact.map(x => Math.floor(x + 1e-9));
+  const order = exact.map((x, i) => ({ i: i, lost: Math.round((x - out[i]) * 1e6) })).sort((a, b) => b.lost - a.lost || a.i - b.i);
+  let left = total - out.reduce((a, x) => a + x, 0);
+  for (let k = 0; left > 0 && n; k++, left--) out[order[k % n].i] += 1;
+  return out;
+}
 // Split engine for a group order's check.
 //   menuSnapshot: { sections:[{ items:[{name, price}] }] }
 //   picks:        [{ guest_name, picks:[{item, qty}] }]
@@ -45141,8 +45155,10 @@ function picksLine(picks, menu){
 // Returns { rows:[{name, amount}], shared, total, basis, note }. Per-person rows
 // always sum to `total` (shared items + tax/tip are baked into each person's
 // number), so the split reconciles to the real check.
+// 1.691.1: everything below is in whole cents, and the amounts handed back are whole cents too. Each person's exact part
+// used to be rounded on its own on the screen, so $10.00 for three people read $3.33 three times.
 function computeSplit(menuSnapshot, picks, receipt, mode){
-  const guests = (picks || []).filter(g => g && g.guest_name != null);
+  const guests = groupEaters(picks);
   const names  = guests.map(g => g.guest_name || "Guest");
   const N = guests.length;
   if (N === 0) return { rows:[], shared:0, total:0, basis:"none", note:"" };
@@ -45151,18 +45167,18 @@ function computeSplit(menuSnapshot, picks, receipt, mode){
   if (receipt && Array.isArray(receipt.items)){
     // each guest's picked quantity by normalized menu-item name
     const pickedQty = guests.map(g => {
-      const m = {};
+      const m = Object.create(null);         // keyed by a dish's name, and a plain {} already has a "constructor"
       (g.picks || []).forEach(p => {
         const k = groupNorm(p.item);
         if (k) m[k] = (m[k] || 0) + (Number(p.qty) || 1);
       });
       return m;
     });
-    const itemsAmt = new Array(N).fill(0);   // each guest's matched line dollars
-    let shared = 0;                          // unmatched line dollars (split evenly)
+    const itemsAmt = new Array(N).fill(0);   // each guest's matched line cents
+    let shared = 0;                          // unmatched line cents (split evenly)
     let lineSubtotal = 0;
     (receipt.items || []).forEach(line => {
-      const lineTotal = Number(line.price);
+      const lineTotal = Math.round(Number(line && line.price) * 100);
       if (!isFinite(lineTotal) || lineTotal <= 0) return;   // unreadable line price
       lineSubtotal += lineTotal;
       const key = groupNorm(line.menu_match || "");
@@ -45176,33 +45192,24 @@ function computeSplit(menuSnapshot, picks, receipt, mode){
       }
       shared += lineTotal;                   // no menu_match, or nobody picked it
     });
-    const total = (receipt.total != null && isFinite(Number(receipt.total)))
-      ? Number(receipt.total) : lineSubtotal;
+    const printed = receipt.total == null ? 0 : Math.round(Number(receipt.total) * 100);
+    const totalRead = isFinite(printed) && printed > 0;    // 0 is a total that wasn't read, not a free dinner
+    const total = totalRead ? printed : lineSubtotal;
     const extra = total - lineSubtotal;      // tax + tip + fees (may be 0 or negative)
-    const sharedEach = shared / N;
-    const pre = itemsAmt.map(a => a + sharedEach);     // pre-tax/tip portion per guest
-    const preSum = pre.reduce((s, x) => s + x, 0);
-    const rows = names.map((nm, i) => {
-      let amt;
-      if (mode === "even"){
-        amt = total / N;
-      } else {
-        const extraShare = preSum > 0 ? extra * (pre[i] / preSum) : extra / N;
-        amt = pre[i] + extraShare;
-      }
-      return { name: nm, amount: amt };
-    });
+    const pre = itemsAmt.map(a => a + shared / N);     // pre-tax/tip portion per guest
+    // By item, tax and tip follow what each person had, so the whole total is shared by those portions.
+    const parts = centParts(total, mode === "even" ? pre.map(() => 1) : pre);
     return {
-      rows: rows, shared: shared, total: total, basis: "receipt",
-      extra: (receipt.total != null && extra > 0) ? extra : 0,   // tax+tip+fees in dollars
-      note: (receipt.total != null
-        ? "From the receipt, including tax and tip."
-        : "From the receipt's line items (total not read, before tax).")
+      rows: names.map((nm, i) => ({ name: nm, amount: parts[i] / 100 })), shared: shared / 100, total: total / 100, basis: "receipt",
+      // 1.691.1: tax and tip had a line of their own between the names and the total, and read as more to pay. Said in words instead.
+      note: !totalRead ? "From the receipt's line items (total not read, before tax)."
+        : extra > 0 ? "From the receipt. The " + fmtPrice(extra / 100) + " of tax and tip is already in these amounts."
+        : "From the receipt, including tax and tip."
     };
   }
 
   // ---- Menu-price estimate: used before a receipt is scanned ----
-  const priceByName = {};
+  const priceByName = Object.create(null);
   ((menuSnapshot && menuSnapshot.sections) || []).forEach(s =>
     (s.items || []).forEach(it => {
       const k = groupNorm(it.name);
@@ -45216,7 +45223,7 @@ function computeSplit(menuSnapshot, picks, receipt, mode){
       const at = goFindPick(menuSnapshot, p);          // the menu it was picked from, when two menus price it differently
       const own = at && at.level > 1 ? parsePrice(menuSnapshot.sections[at.si].items[at.ii].price) : null;
       const v = own != null ? own : priceByName[groupNorm(p.item)];
-      if (v != null){ sum += v * (Number(p.qty) || 1); anyPrice = true; }
+      if (v != null){ sum += Math.round(v * 100 * (Number(p.qty) || 1)); anyPrice = true; }
     });
     return sum;
   });
@@ -45228,9 +45235,10 @@ function computeSplit(menuSnapshot, picks, receipt, mode){
       note: "This menu doesn't have prices, so amounts aren't available yet. Scan the receipt to split the real check."
     };
   }
+  const parts = mode === "even" ? centParts(total, names.map(() => 1)) : subtotals;
   return {
-    rows: names.map((nm, i) => ({ name: nm, amount: mode === "even" ? (total / N) : subtotals[i] })),
-    shared: 0, total: total, basis: "estimate",
+    rows: names.map((nm, i) => ({ name: nm, amount: parts[i] / 100 })),
+    shared: 0, total: total / 100, basis: "estimate",
     note: "Estimate from menu prices, before tax. Scan the receipt to match the real check."
   };
 }
@@ -45502,7 +45510,7 @@ function SplitCheck({cfg, menuSnapshot, picks}){
   const [err, setErr]         = useState("");
   const fileRef = useRef(null);
 
-  const guests = (picks || []).filter(g => g && g.guest_name != null);
+  const guests = groupEaters(picks);
   const menuNames = [];
   ((menuSnapshot && menuSnapshot.sections) || []).forEach(s =>
     (s.items || []).forEach(it => { if (it.name) menuNames.push(it.name); }));
@@ -45567,12 +45575,6 @@ function SplitCheck({cfg, menuSnapshot, picks}){
               <span className="go-split-amt">{fmtPrice(r.amount)}</span>
             </div>
           ))}
-          {split.extra > 0 ? (
-            <div className="go-split-line" style={{color:"var(--text-dim)"}}>
-              <span className="go-split-name">Tax and tip</span>
-              <span className="go-split-amt">{fmtPrice(split.extra)}</span>
-            </div>
-          ) : null}
           <div className="go-split-line go-split-total">
             <span className="go-split-name">Total</span>
             <span className="go-split-amt">{fmtPrice(split.total)}</span>
@@ -47064,8 +47066,8 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                   your Active group orders. To keep collecting, leave it open instead.
                 </div>
                 {/* Offered only when there is something to log. An order
-                    nobody picked from is not a meal. */}
-                {(data && (data.picks || []).length) ? (
+                    nobody picked from is not a meal. 1.691.1: nor is one where everybody tapped "not ordering". */}
+                {guests.length ? (
                   <button className="btn primary" style={{width:"100%", marginBottom:9}}
                     onClick={()=> closeOrder(true)}>
                     Close and log this as a visit</button>
@@ -47075,7 +47077,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                   <button className="btn ghost" onClick={()=> setConfirmClose(false)}>Keep collecting</button>
                   <button className="btn danger" onClick={()=> closeOrder(false)}>Close order</button>
                 </div>
-                {(data && (data.picks || []).length) ? (
+                {guests.length ? (
                   <div className="tiny faint" style={{marginTop:9}}>
                     Logging opens your visit form with everyone who picked and what they
                     ordered already filled in. Check it over before you save.
@@ -49576,7 +49578,9 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
     const mineNm = groupNorm((myOrder && myOrder.guest_name) || "");
     const people = [];
     const host = String((data && data.host_name) || "").trim();
-    if (host && groupNorm(host) !== mineNm) people.push(host);
+    // 1.691.1: a host who isn't ordering is left out like anybody else who passed (orderAsVisit does the same).
+    const sat = nm => { const rows = ((data && data.picks) || []).filter(g => g && groupNorm(g.guest_name) === groupNorm(nm)); return !rows.length || rows.some(g => !g.passed); };
+    if (host && groupNorm(host) !== mineNm && sat(host)) people.push(host);
     ((data && data.picks) || []).forEach(g => {
       const nm = String((g && g.guest_name) || "").trim();
       if (nm && !g.passed && groupNorm(nm) !== mineNm && people.every(x => groupNorm(x) !== groupNorm(nm))) people.push(nm);
@@ -50446,7 +50450,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
         </>
       ) : null}
 
-      {data && (data.picks || []).length > 0 ? (
+      {running.length > 0 ? (
         <div style={{marginTop:22}}>
           <a href="#" className="tiny" style={{color:"var(--accent)"}}
              onClick={(e)=>{ e.preventDefault(); setShowOrder(o=>!o); }}>
