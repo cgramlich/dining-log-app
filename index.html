@@ -2629,6 +2629,21 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .illus-item .ds{font-size:11.5px; color:var(--text-faint); line-height:1.35; margin-top:2px;}
     .illus-item .acts{display:flex; gap:6px; flex-wrap:wrap; margin-top:7px;}
     .illus-item .acts button{font-size:12px; padding:5px 9px;}
+    /* Dish pictures as photos: the owner's steps (DishPhotosCard). */
+    .dp{ margin-top:12px; } .dp > .btn{ margin-top:10px; }
+    .dp-t{ font-size:13.5px; line-height:1.45; color:var(--text-dim); margin-top:5px; overflow-wrap:anywhere; } .dp-t b{ font-weight:500; color:var(--text); }
+    .dp-err{ font-size:14px; line-height:1.45; margin-top:10px; padding-left:11px; border-left:2px solid var(--danger); overflow-wrap:anywhere; }
+    .dp-nums{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:6px; margin-top:12px; }
+    .dp-nums b{ display:block; font:400 22px/1.15 var(--serif); } .dp-nums span{ font-size:12px; color:var(--text-dim); }
+    .dp-steps{ list-style:none; margin:14px 0 12px; padding:0; } .dp-steps > li{ padding:12px 0; border-top:1px solid var(--line-soft); }
+    .dp-steps > li > .btn{ width:100%; min-height:44px; margin:0; }
+    .dp-link{ background:none; border:0; padding:12px 0; margin:-4px 0 -8px; font:inherit; font-size:13.5px; color:var(--text); text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+    .dp-ask{ margin-top:10px; padding:12px; border:1px solid var(--line); border-radius:8px; } .dp-ask .row, .dp-look > .btn{ margin-top:12px; } .dp-look > .btn + .btn{ margin-left:8px; }
+    .dp .btn.sm{ min-height:44px; margin-bottom:0; }
+    .dp-look{ margin-top:16px; } .dp-grid, .dp-pairs{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:14px 10px; margin-top:10px; } .dp-pairs:has(.dp-two){ grid-template-columns:minmax(0,1fr); }
+    .dp-two{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; } .dp-two span{ font-size:12px; color:var(--text-dim); }
+    .dp-pic{ aspect-ratio:1/1; overflow:hidden; background:var(--surface-2); } .dp-pic img{ width:100%; height:100%; object-fit:cover; display:block; }
+    .dp-nm{ font-weight:500; font-size:14px; margin-top:5px; overflow-wrap:anywhere; }
     .mitem .idesc.clamp3{display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;}
     .dish-card-bg{position:fixed; inset:0; z-index:140; background:rgba(0,0,0,0.6); display:flex; align-items:flex-end; justify-content:center;}
     .dish-card{width:100%; max-width:540px; max-height:90vh; max-height:90dvh; overflow-y:auto; overscroll-behavior:contain;
@@ -15256,7 +15271,8 @@ function WineForMeSheet({ cfg, restaurant, list, book, todayDishes, todayFrom, o
    search (Google Programmable Search) and returns thumbnail + source links;
    we never get or store the raw image bytes. Returns [{thumb, full, source,
    title}]. Throws with a friendly message on 402 (Pro) / 503 (not set up). */
-/* ---- The food drawing library (1.591.0, server 0.165.0) ----
+/* ---- The dish picture library (1.591.0, server 0.165.0) ----
+   With server 0.209.0 they change from paintings to photos (DishPhotosCard). The mark is a small brush (MadeMark).
    Chris, 2026-11-10: "we maintain a database of food illustrations". The
    server keeps one painted drawing per kind of dish (Google Nano Banana 2.1),
    shared by every menu and every person; this app shows one beside a dish
@@ -15287,7 +15303,7 @@ async function illusReport(cfg, key, note){
 async function illusAdmin(cfg, view){
   const res = await fetch(apiBase(cfg) + "/api/admin/illustrations?view=" + encodeURIComponent(view || "review"),
                           { headers: await authHeaders(cfg) });
-  if (!res.ok) throw new Error("Couldn't load the drawings (" + res.status + ").");
+  if (!res.ok) throw new Error("Couldn't load the pictures (" + res.status + ").");
   return await res.json();
 }
 async function illusAdminAction(cfg, keys, action){
@@ -15307,24 +15323,16 @@ async function illusAdminSeed(cfg){
   if (!res.ok) throw new Error(data.detail || ("That didn't work (" + res.status + ")."));
   return data;
 }
-/* The owner's trial of the next drawing style (1.592.0, server 0.166.0). Chris,
-   2026-11-15, by card: "Yes, test 10". The redesign puts drawings on a clear
-   background; ten hard cases are drawn in the new style OUTSIDE the library, so
-   nothing a member sees changes, and Chris looks at them on white and on black
-   before anything is redrawn. The POST spends (about 3.4 cents a dish), so the
-   panel asks first; the GET only shows the last trial again. */
-async function illusTrialGet(cfg){
-  const res = await fetch(apiBase(cfg) + "/api/admin/illustrations/trial", { headers: await authHeaders(cfg) });
+/* The change of every dish picture to a photo (server 0.209.0), for the owner only. The samples keep their
+   address from the trial of 1.592.0 ("trial"). Everything else is one address: GET says how far it is, POST does one
+   step. RULE: each request that spends says what the page showed (`seen`, `seen_jobs`), so the same tap sent twice, or
+   sent again after a lost answer, is refused by the server and not paid twice. */
+async function illusOwnerCall(cfg, path, body){
+  const res = await fetch(apiBase(cfg) + "/api/admin/illustrations/" + path, body
+    ? { method:"POST", headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) }, body: JSON.stringify(body) }
+    : { headers: await authHeaders(cfg) });
   const data = await res.json().catch(()=> ({}));
-  if (!res.ok) throw new Error(data.detail || ("Couldn't load the trial (" + res.status + ")."));
-  return data;
-}
-async function illusTrialRun(cfg){
-  const res = await fetch(apiBase(cfg) + "/api/admin/illustrations/trial", {
-    method:"POST", headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) }, body:"{}",
-  });
-  const data = await res.json().catch(()=> ({}));
-  if (!res.ok) throw new Error(data.detail || ("That didn't work (" + res.status + ")."));
+  if (!res.ok){ const e = new Error(typeof data.detail === "string" ? data.detail : "That didn't work (" + res.status + ")."); e.status = res.status; throw e; }
   return data;
 }
 // The server sends addresses like /api/dish/illustration/x.jpg; put it in front.
@@ -30926,8 +30934,8 @@ function DishCard({maybeOn, cfg, it, pics, restaurantName, en, flags, fxOf, had,
 
 /* ---- The owner's food drawing library (1.591.0) ----
    Only Chris sees this (the server refuses everyone else). The starting 300
-   wait here until he approves them; reported drawings ("Drawing doesn't look
-   like this?") wait here for him to redraw or reject. Redrawing and drawing
+   wait here until he approves them; reported pictures ("Picture doesn't look
+   like this dish?") wait here for him to redraw or reject. Redrawing and drawing
    the starting set spend money, so each asks first and says roughly what. */
 function IllustrationLibraryCard({ config }){
   const [open, setOpen] = useState(false);
@@ -30935,10 +30943,10 @@ function IllustrationLibraryCard({ config }){
     <div className="card" style={{marginTop:12}}>
       <button type="button" className="between" onClick={()=> setOpen(true)}
         style={{width:"100%", background:"none", border:0, padding:0, cursor:"pointer", color:"inherit", font:"inherit", textAlign:"left"}}>
-        <div style={{fontWeight:600}}>Food drawings</div>
+        <div style={{fontWeight:600}}>Dish pictures</div>
         <Chevron open={false} size={17} color="var(--icon-dim)" />
       </button>
-      <div className="tiny faint" style={{marginTop:4}}>Approve, redraw or reject the library's drawings, and see what drawing has cost.</div>
+      <div className="tiny faint" style={{marginTop:4}}>Change them to photos, approve, redraw or reject them, and see what they cost.</div>
       {open ? <IllustrationLibrary config={config} onClose={()=> setOpen(false)} /> : null}
     </div>
   );
@@ -31003,74 +31011,227 @@ function ShareOwnerBackfillCard({ config }){
     </div>
   );
 }
-function IllusStyleTrial({ config }){
-  const [state, setState] = useState(null);     // the server's {trial, running, dishes}
-  const [err, setErr]     = useState("");
-  const [busy, setBusy]   = useState(false);
-  const [ask, setAsk]     = useState(false);
-  const [ground, setGround] = useState("white"); // which background to judge them on
-  useEffect(()=>{
-    let live = true;
-    illusTrialGet(config).then(s => { if (live) setState(s); }).catch(e => { if (live) setErr(e.message); });
-    return ()=>{ live = false; };
-    // Once, when the panel opens: the GET only shows the last trial again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  async function run(){
-    setBusy(true); setErr(""); setAsk(false);
-    try { const r = await illusTrialRun(config); setState(s => Object.assign({}, s || {}, r)); }
-    catch(e){ setErr(e.message); }
-    finally { setBusy(false); }
+/* ---- Dish pictures as photos (server 0.209.0) ----
+   The owner's steps for changing the whole library from paintings to photos, in order, each with what it costs and what
+   it did. WHO SEES IT: the owner. IllustrationLibraryCard is shown only when isOwner(config), and the server answers
+   403 to everyone else on every address used here.
+   RULES: only the next sensible step is the solid button (dpNext). Every step that spends asks first, with the number
+   of pictures and the most they can cost, both counted by the server at that moment (dry_run). Nothing is sent twice:
+   one request at a time (the lock), and the server refuses a repeat.
+   An older server answers 404: then the card says so and offers nothing.
+   NO NEEDLESS POLLING: the page reads once when it opens and after each step. Only while the server is at work on a
+   step it looks again, every 10 seconds, until that step is finished or the page is closed.
+   Road not taken: one button that does everything. The owner looks at the samples and at the first 100 before the rest
+   is paid for. */
+const DP_NAMES = { samples:"Draw 12 samples", first:"First 100", rest:"All the others", collect:"Collect",
+                   refused:"Look at the refused ones", show:"Show the photos to everyone", back:"Back to the paintings" };
+const dpN = v => Number(v || 0).toLocaleString("en-US");
+const dpUsd = v => "$" + (Math.ceil(Number(v || 0) * 100 - 1e-6) / 100).toFixed(2);      // up, never down: it names the most
+const dpLeft = v => "$" + Math.max(0, Math.floor(Number(v || 0) * 100 + 1e-6) / 100).toFixed(2);   // down, never up: it is what you still have
+const dpPics = n => dpN(n) + (Number(n) === 1 ? " picture" : " pictures");
+// The orders of "First 100" and of "All the others". The first one is over when an order of it was not a failure.
+function dpSplit(jobs){
+  const all = jobs || [], i = all.findIndex(j => j.status !== "failed");
+  return i < 0 ? [all, []] : [all.slice(0, i + 1), all.slice(i + 1)];
+}
+function dpOpen(jobs){ return (jobs || []).filter(j => j.status === "planned" || j.status === "sending" || j.status === "sent"); }
+// What a step's orders did, in one line.
+function dpDid(jobs){
+  const ok = jobs.filter(j => j.status !== "failed"), sum = (l, k) => l.reduce((n, j) => n + Number(j[k] || 0), 0);
+  const open = dpOpen(ok), done = ok.filter(j => j.status === "done"), bad = jobs.length - ok.length;
+  return [
+    ok.length ? dpN(sum(ok, "dishes")) + " ordered, " + dpN(sum(done, "drawn")) + " are in" + (sum(done, "refused") ? ", " + dpN(sum(done, "refused")) + " refused" : "") + "." : "",
+    done.length ? "Cost " + dpUsd(sum(done, "cost_usd")) + "." : "",
+    open.length ? dpUsd(sum(open, "reserved_usd")) + " is set aside for the open ones." : "",
+    bad ? bad + (bad === 1 ? " order" : " orders") + " failed. Those dishes are free to order again." + (sum(jobs.filter(j => j.status === "failed"), "cost_usd") ? " Cost " + dpUsd(sum(jobs.filter(j => j.status === "failed"), "cost_usd")) + "." : "") : "",
+  ].filter(Boolean).join(" ");
+}
+/* The step to do next, or "" when there is none (the server is at work, or the photos are live).
+   WHY `tail_max`: new dishes arrive all the time, so a few are always missing. Those the server draws by itself right
+   after the switch. Waiting for zero would never end. */
+function dpNext(st, trial, sawRefused){
+  if (!st || st.busy || st.style.live >= st.style.next) return "";
+  const jobs = st.jobs || [], parts = dpSplit(jobs), D = st.dishes;
+  if (!jobs.length && !(trial && trial.version === st.style.next)) return "samples";
+  if (jobs.some(j => j.status === "planned")) return parts[1].length ? "rest" : "first";
+  if (dpOpen(jobs).length) return "collect";
+  if (!jobs.some(j => j.status === "done")) return "first";
+  if (D.missing > (st.tail_max || 0)) return "rest";
+  return D.refused && !sawRefused ? "refused" : "show";
+}
+function DishPhotosCard({ config, onChanged }){
+  const [st, setSt]     = useState(null);      // how far it is, from the server
+  const [tr, setTr]     = useState(null);      // the last samples
+  const [old, setOld]   = useState(false);     // the server is older than this page
+  const [err, setErr]   = useState("");
+  const [ask, setAsk]   = useState(null);      // {k, title, text, yes, go} waiting for a yes
+  const [doing, setDoing] = useState("");      // the step this page is sending right now
+  const [look, setLook] = useState(null);      // {k, items, total} the pictures shown below
+  const [sawRefused, setSawRefused] = useState(false);
+  const lock = useRef(false), shut = useRef(false);
+  async function read(){
+    const [a, b] = await Promise.allSettled([illusOwnerCall(config, "redraw"), illusOwnerCall(config, "trial")]);
+    if (shut.current) return;
+    if (a.status === "rejected" && a.reason.status === 404){ setOld(true); return; }
+    setOld(false);
+    if (b.status === "fulfilled") setTr(b.value);
+    if (a.status === "fulfilled") setSt(a.value); else setErr(a.reason.message);
   }
-  const trial = state && state.trial;
-  const items = (trial && trial.items) || [];
-  const n = (state && state.dishes) || 10;
-  const cents = Math.round(n * 3.4);
-  const bg = ground === "black" ? "#0b0b0c" : "#ffffff";
-  const drawnOn = trial && trial.drawn_at ? new Date(trial.drawn_at).toLocaleString([], { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }) : "";
+  useEffect(()=>{ shut.current = false; read(); return ()=>{ shut.current = true; }; /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  const atWork = !!((st && st.busy) || (tr && tr.running));
+  useEffect(()=>{
+    if (!atWork || doing) return;
+    const t = setTimeout(read, 10000);         // again when the answer arrives: st or tr is then a new one
+    return ()=> clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [st, tr, atWork, doing]);
+  // One thing at a time. The lock is a ref, so a second tap in the same instant finds it closed.
+  async function run(k, fn){
+    if (lock.current) return;
+    lock.current = true; setDoing(k); setErr(""); setAsk(null);
+    let after = null;
+    try { after = await fn(); } catch(e){ if (!shut.current) setErr(e.message); }
+    if (!shut.current) await read();
+    lock.current = false;
+    if (shut.current) return;
+    setDoing(""); if (typeof after === "function") after();
+  }
+  function askSamples(){
+    setErr("");
+    setAsk({ k:"samples", title:"Draw " + st.samples + " samples?", yes:"Yes, draw " + st.samples,
+      text:st.samples + " pictures, at most " + dpUsd(st.samples * st.prices.single_most) + ". Members don't see them.",
+      go:()=> run("samples", async ()=>{
+        await illusOwnerCall(config, "trial", { seen:(tr && tr.trial && tr.trial.drawn_at) || "" });
+        return ()=> setLook({ k:"samples" });
+      }) });
+  }
+  // The server counts first (free), so the question names what would really be ordered now. most: null = all, 0 = only
+  // finish the orders Google did not take.
+  function askOrder(k, most, retry){
+    const seen = (st.jobs || []).length, left = (st.jobs || []).filter(j => j.status === "planned" || j.status === "sending");
+    return run(k, async ()=>{
+      const body = Object.assign({ step:"start" }, most == null ? {} : { most }, retry ? { retry:true } : {});
+      const plan = await illusOwnerCall(config, "redraw", Object.assign({ dry_run:true }, body));
+      const n = plan.dishes + left.reduce((a, j) => a + Number(j.dishes || 0), 0);
+      // Not plan.about_usd: that is rounded to the nearest cent, so it can be a little too low for "at most".
+      const usd = plan.dishes * st.prices.batch_most + left.reduce((a, j) => a + Number(j.reserved_usd || 0), 0);
+      const more = plan.left_waiting && most == null ? " " + dpPics(plan.left_waiting) + " must wait: the allowance is full." : "";
+      return ()=> setAsk(!n
+        ? { k, title:plan.left_waiting ? "The allowance is full." : "There is nothing to order.", text:plan.left_waiting ? dpPics(plan.left_waiting) + " must wait." : "Every dish has its photo or is on its way." }
+        : { k, title:"Order " + dpPics(n) + "?", yes:"Yes, order " + dpN(n),
+            text:"At most " + dpUsd(usd) + "." + (left.length ? " That includes " + (left.length === 1 ? "an order" : left.length + " orders") + " Google did not take before." : "") + (retry && st.dishes.missing ? " That includes " + dpPics(st.dishes.missing) + " not ordered before." : "") + more + " You have " + dpLeft(plan.money.left_usd + left.reduce((a, j) => a + Number(j.reserved_usd || 0), 0)) + " of " + dpUsd(plan.money.budget_usd) + " left.",
+            // `most` is what the question named: a dish that arrives meanwhile waits for the next order.
+            go:()=> run(k, ()=> illusOwnerCall(config, "redraw", Object.assign({}, body, { most:plan.dishes, seen_jobs:seen }))) });
+    });
+  }
+  function askShow(){
+    const D = st.dishes, tail = Math.min(D.missing, st.tail_max || 0);
+    setErr("");
+    setAsk({ k:"show", title:"Show the photos to everyone?", yes:"Yes, show the photos",
+      text:dpN(D.new_picture) + (D.new_picture === 1 ? " dish changes" : " dishes change") + " at once. That is free."
+        + (D.refused ? " " + dpN(D.refused) + " refused " + (D.refused === 1 ? "one keeps its" : "ones keep their") + " painting." : "")
+        + (tail ? " " + dpPics(tail) + (tail === 1 ? " is" : " are") + " still missing and drawn right after, at most " + dpUsd(tail * st.prices.single_most) + "." : ""),
+      go:()=> run("show", async ()=>{ await illusOwnerCall(config, "redraw", { step:"switch" }); return onChanged; }) });
+  }
+  function askBack(){
+    const n = st.dishes.born_new;
+    setErr("");
+    setAsk({ k:"back", title:"Go back to the paintings?", yes:"Yes, show the paintings",
+      text:"Free. The photos stay, and you can show them again at any time." + (n ? " " + dpN(n) + (n === 1 ? " dish has" : " dishes have") + " only a photo and " + (n === 1 ? "keeps" : "keep") + " it." : ""),
+      go:()=> run("back", async ()=>{ await illusOwnerCall(config, "redraw", { step:"back" }); return onChanged; }) });
+  }
+  // 24 at a time: each picture is a signed address the server has to make.
+  function show(k, more){
+    if (k === "samples"){ setLook(l => l && l.k === k ? null : { k }); return; }
+    if (!more && look && look.k === k){ setLook(null); return; }
+    const from = more && look && look.items ? look.items : [];
+    if (k === "refused") setSawRefused(true);
+    run("look", async ()=>{
+      const r = await illusOwnerCall(config, "redraw?view=" + k + "&limit=24&offset=" + from.length), have = new Set(from.map(x => x.key));
+      return ()=> setLook({ k, items:from.concat((r.items || []).filter(x => !have.has(x.key))), total:k === "new" ? r.dishes.new_picture : r.dishes.refused });
+    });
+  }
+  const head = <div style={{fontFamily:"var(--serif)", fontSize:21}}>Dish pictures as photos</div>;
+  if (old) return <div className="card dp">{head}<div className="dp-t">The server does not have this yet.</div></div>;
+  if (!st) return <div className="card dp">{head}<div className="dp-t">{err || "Loading..."}</div>{err ? <button type="button" className="btn ghost sm" onClick={()=>{ setErr(""); read(); }}>Look again</button> : null}</div>;
+  const D = st.dishes, M = st.money, Pr = st.prices, jobs = st.jobs || [], parts = dpSplit(jobs), open = dpOpen(jobs), live = st.style.live >= st.style.next;
+  const trial = tr && tr.trial && tr.trial.version === st.style.next ? tr.trial : null, pics = (trial && trial.items) || [], next = atWork ? "" : dpNext(st, trial, sawRefused);
+  const firstOver = parts[0].some(j => j.status === "sent" || j.status === "done"), waiting = open.reduce((n, j) => n + Number(j.dishes || 0), 0);
+  const notes = [...new Set(open.map(j => j.note).filter(Boolean))].slice(0, 3);
+  // The same rule as on the server: no switch while an order is open or more dishes are missing than it draws by itself.
+  const ready = !live && D.new_picture > 0 && !open.length && D.missing <= (st.tail_max || 0);
+  const cents = (Pr.batch_most * 100).toFixed(1), again = parts[0].some(j => j.status === "planned");
+  const steps = [
+    { k:"samples", on:!live, go:askSamples, say:"About " + dpUsd(st.samples * Pr.single_about) + ". Members don't see them.",
+      did:trial ? dpN(pics.filter(x => x.url).length) + " drawn. Cost " + dpUsd(trial.cost_usd) + "." + (pics.some(x => x.error) ? " " + pics.filter(x => x.error).length + " did not work." : "") : "",
+      more:pics.length ? <button type="button" className="dp-link" aria-expanded={!!(look && look.k === "samples")} onClick={()=> show("samples")}>{look && look.k === "samples" ? "Hide the samples" : "See the samples"}</button> : null },
+    { k:"first", on:!firstOver && (again || (!dpOpen(parts[0]).length && D.missing > 0)), go:()=> askOrder("first", again ? 0 : 100), say:"About " + dpUsd((firstOver ? 100 : Math.min(100, D.missing || 100)) * Pr.batch_about) + ". It proves that the real order works before the rest is paid for.", did:dpDid(parts[0]) },
+    { k:"rest", on:firstOver && (D.missing > 0 || jobs.some(j => j.status === "planned")), go:()=> askOrder("rest", null), say:D.missing ? dpPics(D.missing) + " to order, about " + dpUsd(D.missing * Pr.batch_about) + ". It can take a day or longer." : "Every dish is ordered.", did:dpDid(parts[1]) },
+    { k:"collect", on:jobs.some(j => j.status === "sent" || j.status === "sending"), go:()=> run("collect", ()=> illusOwnerCall(config, "redraw", { step:"collect" })), say:"Free. The server also does it by itself every 10 minutes.",
+      did:waiting ? dpPics(waiting) + (waiting === 1 ? " is" : " are") + " not in yet." + notes.map(n => " " + n).join("") : jobs.length ? "Nothing is waiting." : "" },
+    { k:"refused", on:D.refused > 0, go:()=> show("refused"), say:"Free to look. To try them again costs " + cents + " cents a picture.", did:D.refused ? dpN(D.refused) + (D.refused === 1 ? " dish keeps its" : " dishes keep their") + " old picture." : "" },
+    { k:"show", on:ready, go:askShow, say:"Free. All photos show together, on every phone within half an hour.", did:live ? "Everyone sees the photos." : ready ? "" : "First all pictures must be in." },
+    { k:"back", on:live, go:askBack, say:"Free, at any time.", did:live ? "" : "Everyone sees the paintings." },
+  ];
+  const busyWords = { start:"The server is ordering the pictures.", collect:"The server is collecting the pictures.", tail:"The server is drawing the last few." };
+  const grid = look && look.k === "samples" ? pics : (look && look.items) || [];
   return (
-    <div className="card" style={{marginTop:10}}>
-      <div style={{fontWeight:600}}>New look: drawings on a clear background</div>
-      <div className="tiny faint" style={{marginTop:3, lineHeight:1.5}}>
-        Try the new style on {n} test dishes before any drawing changes. Members don't see these.
-        The starting dishes wait until you're happy with it.
+    <div className="card dp">
+      {head}
+      <div className="dp-t">Every dish picture is drawn again as a photo. Members see no change until you show the photos to everyone.</div>
+      <div className="dp-nums">
+        {[["Done", D.new_picture], ["Waiting", D.ordered], ["Refused", D.refused], ["Not ordered", D.missing]].map(([w, n]) => <div key={w}><b>{dpN(n)}</b><span>{w}</span></div>)}
       </div>
-      {busy ? (
-        <div className="tiny" style={{marginTop:9, color:"var(--text-dim)"}}><span className="spin" /> Drawing {n} dishes. It takes about a minute.</div>
-      ) : ask ? (
-        <div className="row" style={{gap:8, marginTop:9}}>
-          <button className="btn primary sm" onClick={run}>Yes, draw {n}, about {cents}c</button>
-          <button className="btn ghost sm" onClick={()=> setAsk(false)}>Not now</button>
-        </div>
-      ) : (
-        <button className="btn ghost sm" style={{marginTop:9}} onClick={()=> setAsk(true)}>
-          {trial ? "Try again" : "Try it on " + n + " dishes"}</button>
-      )}
-      {err ? <div className="tiny" style={{marginTop:8, color:"var(--text-dim)"}}>{err}</div> : null}
-      {items.length ? (
-        <div style={{marginTop:12}}>
-          <div className="illus-tabs" role="group" aria-label="See them on">
-            {[["white", "On white"], ["black", "On black"]].map(([v, label]) => (
-              <button key={v} type="button" className={"fold-pill" + (ground === v ? " on" : "")} aria-pressed={ground === v}
-                onClick={()=> setGround(v)}>{label}</button>
-            ))}
-          </div>
-          <div className="illus-grid">
-            {items.map((it, i) => (
-              <div key={i} className="illus-item">
-                <div className="pic" style={{background:bg}}>
-                  {it.url ? <img src={it.url} alt={it.name} loading="lazy" style={{objectFit:"contain"}} /> : null}
+      <div className="dp-t">Spent {dpUsd(M.spent_usd)} of {dpUsd(M.budget_usd)}.{M.held_usd ? " " + dpUsd(M.held_usd) + " is set aside for open orders." : ""} Left {dpLeft(M.left_usd)}.</div>
+      <div role="status">
+        {doing === "samples" ? <div className="dp-t"><span className="spin" /> Drawing the samples. It takes about a minute.</div>
+          : doing && doing !== "look" ? <div className="dp-t"><span className="spin" /> One moment...</div>
+          : atWork ? <div className="dp-t"><span className="spin" /> {(st.busy ? busyWords[st.busy] : "The server is drawing the samples.") || "The server is at work."} This page looks again every 10 seconds.</div>
+          : null}
+      </div>
+      {err ? <div className="dp-err" role="alert">{err}</div> : null}
+      {!err && st.last && st.last.stopped ? <div className="dp-err">{st.last.stopped}</div> : null}
+      <ol className="dp-steps">
+        {steps.map(x => (
+          <li key={x.k}>
+            <button type="button" className={"btn " + (next === x.k && !ask ? "primary" : "ghost")} disabled={!x.on || !!doing || (atWork && x.k !== "back" && x.k !== "refused")} onClick={x.go}>{DP_NAMES[x.k]}</button>
+            <div className="dp-t">{x.say}{x.did ? <> <b>{x.did}</b></> : null}</div>
+            {x.more || null}
+            {ask && ask.k === x.k ? (
+              <div className="dp-ask" role="group" aria-label={ask.title}>
+                <b>{ask.title}</b>
+                <div className="dp-t">{ask.text}</div>
+                <div className="row" style={{gap:8, flexWrap:"wrap"}}>
+                  {ask.go ? <button type="button" className="btn primary sm" disabled={!!doing} onClick={ask.go}>{ask.yes}</button> : null}
+                  <button type="button" className="btn ghost sm" onClick={()=> setAsk(null)}>{ask.go ? "Not now" : "OK"}</button>
                 </div>
-                <div className="nm">{it.name}</div>
-                {it.error ? <div className="ds">{it.error}</div>
-                  : it.trusted === false ? <div className="ds">Kept on white: the background couldn't be cut cleanly.</div>
-                  : null}
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+      <div className="row" style={{gap:8, flexWrap:"wrap"}}>
+        <button type="button" className="btn ghost sm" disabled={!D.new_picture || !!doing} aria-expanded={!!(look && look.k === "new")} onClick={()=> show("new")}>{look && look.k === "new" ? "Hide old and new" : "Compare old and new"}</button>
+        <button type="button" className="btn ghost sm" disabled={!!doing} onClick={()=> run("read", async ()=> null)}>Look again</button>
+      </div>
+      {look ? (
+        <div className="dp-look">
+          <b>{look.k === "samples" ? "The samples" : look.k === "new" ? "Old and new, " + dpN(grid.length) + " of " + dpN(look.total) : "Refused, " + dpN(grid.length) + " of " + dpN(look.total)}</b>
+          <div className={look.k === "samples" ? "dp-grid" : "dp-pairs"}>
+            {grid.map((x, i) => (
+              <div key={x.key || i}>
+                {look.k === "new" ? (
+                  <div className="dp-two">
+                    {[["Old", x.old_url], ["New", x.new_url]].map(([w, u]) => <div key={w}><div className="dp-pic">{u ? <img src={u} alt={x.name + ", " + w.toLowerCase()} loading="lazy" /> : null}</div><span>{w}</span></div>)}
+                  </div>
+                ) : <div className="dp-pic">{x.url || x.old_url ? <img src={x.url || x.old_url} alt={x.name} loading="lazy" /> : null}</div>}
+                <div className="dp-nm">{x.name}</div>
+                {x.why || x.error ? <div className="dp-t">{x.why || x.error}</div> : null}
               </div>
             ))}
           </div>
-          <div className="tiny faint" style={{marginTop:8}}>
-            Drawn {drawnOn}{trial.cost_usd != null ? ", $" + Number(trial.cost_usd).toFixed(2) : ""}. Tell Claude what you think.
-          </div>
+          {look.k !== "samples" && grid.length < look.total ? <button type="button" className="btn ghost sm" disabled={!!doing} onClick={()=> show(look.k, true)}>Show {Math.min(24, look.total - grid.length)} more</button> : null}
+          {look.k === "refused" && D.refused ? <button type="button" className="btn ghost sm" disabled={!!doing || atWork} onClick={()=> askOrder("refused", null, true)}>Try the refused ones again</button> : null}
         </div>
       ) : null}
     </div>
@@ -31110,9 +31271,9 @@ function IllustrationLibrary({ config, onClose }){
   const items = (data && data.items) || [];
   const tabs = [["review", "Review"], ["reported", "Reported"], ["ready", "Showing"], ["failed", "Failed"]];
   return (
-    <div className="illus-lib" role="dialog" aria-modal="true" aria-label="Food drawings">
+    <div className="illus-lib" role="dialog" aria-modal="true" aria-label="Dish pictures">
       <div className="between" style={{alignItems:"center"}}>
-        <div style={{fontFamily:"var(--serif)", fontSize:24}}>Food drawings</div>
+        <div style={{fontFamily:"var(--serif)", fontSize:24}}>Dish pictures</div>
         <button type="button" className="btn ghost sm" onClick={onClose}>Done</button>
       </div>
       {data ? (
@@ -31122,12 +31283,10 @@ function IllustrationLibrary({ config, onClose }){
           {data.drawing_on ? "" : " Drawing is off: the server has no Google key yet."}
         </div>
       ) : null}
-      {/* 1.592.0 RULE: while a newer drawing style is on trial, the trial shows
-          here and "Draw the starting dishes" waits, so the 300 are never paid for
-          in a style about to be replaced (the server refuses it too). */}
-      {data && data.drawing_on && data.style && data.style.next > data.style.live ? (
-        <IllusStyleTrial config={config} />
-      ) : null}
+      {/* 1.592.0 RULE: while a newer style waits, "Draw the starting dishes" waits too, so the 300 are never paid
+          for in a style about to be replaced (the server refuses it too). The card itself stays after the change:
+          it holds the way back. */}
+      {data && data.drawing_on ? <DishPhotosCard config={config} onChanged={()=> load(view)} /> : null}
       {data && data.drawing_on && !(data.seed.drawings > 0) && !(data.style && data.style.next > data.style.live) ? (
         <div className="card" style={{marginTop:10}}>
           <div style={{fontWeight:600}}>Draw the {data.seed.dishes || 300} starting dishes</div>
@@ -31142,7 +31301,7 @@ function IllustrationLibrary({ config, onClose }){
           )}
         </div>
       ) : null}
-      <div className="illus-tabs" role="group" aria-label="Which drawings">
+      <div className="illus-tabs" role="group" aria-label="Which pictures">
         {tabs.map(([v, label]) => (
           <button key={v} type="button" className={"fold-pill" + (view === v ? " on" : "")} aria-pressed={view === v}
             onClick={()=> setView(v)}>{label}{v === "reported" ? "" : (counts[v === "ready" ? "ready" : v] ? " " + counts[v === "ready" ? "ready" : v] : "")}</button>
