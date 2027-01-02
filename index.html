@@ -5100,6 +5100,20 @@ function leaveDevice(how){
   return _leaving;
 }
 function signOutHard(){ return leaveDevice("refused"); }
+/* THE QUESTION BEFORE SIGN OUT (1.691.1). It named only a meal at home, while visits, places, menus, wines, collections, plans and splits
+   could be lost too. RULE: it names what would really be lost, with numbers, after one last try to send it. A menu scan or a video that
+   waits is not lost: it stays here for this person, unless the phone refused it. */
+const LOST_WORDS = [["visits", "visit", "visits"], ["restaurants", "place", "places"], ["menus", "menu", "menus"], ["home", "meal at home", "meals at home"],
+  ["plans", "planned visit", "planned visits"], ["splits", "check split", "check splits"], ["collections", "collection", "collections"], ["wines", "wine", "wines"],
+  ["profile", "your wine profile"], ["cities", "your list of cities"], ["scans", "menu scan", "menu scans"], ["clips", "video", "videos"]];
+function signOutWhy(n, stay){
+  const parts = LOST_WORDS.filter(w => n[w[0]]).map(w => w[2] ? n[w[0]] + " " + (n[w[0]] === 1 ? w[1] : w[2]) : w[1]);
+  const all = LOST_WORDS.reduce((a, w) => a + (n[w[0]] || 0), 0);
+  const list = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0];
+  return (all ? (all === 1 ? "1 change hasn't" : all + " changes haven't") + " reached your account yet: " + list + ". If you sign out now, " + (all === 1 ? "it is" : "they are") + " lost. " : "")
+    + (stay ? "What still waits to be sent, " + stay + ", stays on this phone until you sign in again. " : "")
+    + "You'll need to sign back in on this device.";
+}
 
 let _deviceClean = Promise.resolve();    // ghGetFile waits for it: nothing is read while another person's copy may still be here
 // Once per start, before the first drawing. uid = who is signed in, "" = nobody.
@@ -5226,6 +5240,7 @@ async function authHeaders(cfg){
 // + the google-services gradle plugin are in place (delivery needs Firebase anyway).
 const PUSH_ENABLED = false;
 let _pushInited = false;
+let _nativePush = null;      // this phone's address in the store app, for pushForget
 async function initPush(cfg){
   try {
     if (!PUSH_ENABLED) return;
@@ -5246,6 +5261,7 @@ async function initPush(cfg){
           headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) },
           body: JSON.stringify({ token, platform }),
         });
+        _nativePush = { token, platform };
         logMsg("PUSH","registered " + platform + " token");
       } catch(e){ logMsg("WARN","push register POST failed: " + (e && e.message)); }
     });
@@ -18057,6 +18073,7 @@ function App({openShare}){
   const [plans, setPlans] = useState(()=> sortPlans(planRef.current.plans));
   const planQ = useRef(Promise.resolve());
   const [meta, setMeta]               = useState({});      // small per-user state (app_shares)
+  const [signingOut, setSigningOut]   = useState(false);
   const splitsRef = useRef(null), splitsPend = useRef(null), splitQ = useRef(Promise.resolve());
   if (splitsRef.current === null){ const k = readSplits((loadConfig() || {}).userId); splitsRef.current = k.items; splitsPend.current = k.pend; }
   const [splits, setSplits]           = useState(splitsRef.current);      // saved standalone check splits, see SAVED SPLITS
@@ -19546,6 +19563,39 @@ function App({openShare}){
     splitsRef.current = items; splitsPend.current = pend;      // pend, 1.686.0: sent by what changed, like visits (see ONLY WHAT CHANGED)
     setSplits(items); writeSplits(uidNow, items, pend);
   }
+  // What the account doesn't have yet, by kind (see THE QUESTION BEFORE SIGN OUT).
+  function notSentYet(){
+    const live = liveRef.current, n = {}, me = config.userId, size = p => p ? Object.keys(p.c).length + Object.keys(p.r).length : 0;
+    PEND_KEYS.forEach(k => { if (live.dirty[k]) n[k] = size(live.pend[k]) || 1; });
+    if (live.dirty.locations) n.cities = 1;
+    n.home = Object.keys(homeRef.current.pend).length; n.plans = Object.keys(planRef.current.pend).length; n.splits = size(splitsPend.current);
+    if (collectionsDirtyFor(me)) n.collections = keptWaiting(COLLECTIONS_CACHE_KEY, me).length || 1;
+    if (wineDirtyFor(me)){ const w = keptWaiting(WINE_CACHE_KEY, me); n.profile = w.indexOf("profile") >= 0 ? 1 : 0; n.wines = w.length - n.profile || (n.profile ? 0 : 1); }
+    n.scans = pendingScansList().filter(p => p.mem).length;
+    n.clips = vjList().filter(j => j.mem && (j.status === "sending" || j.status === "waiting")).length;
+    return n;
+  }
+  const anyLeft = n => LOST_WORDS.some(w => n[w[0]] && w[0] !== "scans" && w[0] !== "clips");      // a scan or a clip is no matter of seconds
+  async function signOutAsked(){
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      if (anyLeft(notSentYet()) && navigator.onLine !== false){
+        flash("Sending your last changes");
+        const dirtyNow = Object.keys(liveRef.current.dirty).filter(k => liveRef.current.dirty[k]), cap = Date.now() + 4000;
+        let over = false;
+        Promise.all([dirtyNow.length && sync.status !== "busy" ? commit({}, dirtyNow) : null, sendCollections(config, true), sendWines(config, true),
+          sendHomeMeals(config, true), sendPlans(config, true), sendSplits(config)]).catch(()=>{}).then(()=>{ over = sync.status !== "busy"; });
+        while (!over && anyLeft(notSentYet()) && Date.now() < cap) await sleep(150);
+      }
+      const n = notSentYet(), lost = LOST_WORDS.some(w => n[w[0]]);
+      const s = pendingScansList().filter(p => !p.mem).length, v = vjList().filter(j => !j.mem && (j.status === "sending" || j.status === "waiting")).length;
+      const stay = [s ? s + (s === 1 ? " menu scan" : " menu scans") : "", v ? v + (v === 1 ? " video" : " videos") : ""].filter(Boolean).join(" and ");
+      if (!(await ask({ title: "Sign out?", why: signOutWhy(n, stay), yes: "Sign out", no: "Stay signed in", danger: lost }))) return;
+      await Promise.race([pushForget(config), sleep(1500)]);      // this phone shows no more notifications of this person
+      await leaveDevice("asked");
+    } finally { setSigningOut(false); }
+  }
   // True when the account has it all. No words here: saveSplits has them.
   function sendSplits(cfg){
     return splitQ.current = splitQ.current.then(async ()=>{
@@ -19672,7 +19722,7 @@ function App({openShare}){
     writeHomeCache(uidNow, st);
     setHomeMeals(sortHomeMeals(st.meals));
   }
-  function sendHomeMeals(cfg){
+  function sendHomeMeals(cfg, quiet){
     const uidNow = cfg.userId;
     homeQ.current = homeQ.current.then(async ()=>{
       let failed = null;
@@ -19691,7 +19741,7 @@ function App({openShare}){
       }
       if (!failed){ keptSettled("home"); return; }
       logMsg("WARN", "home meal save failed, kept on this phone: " + failed.message);
-      if (!(keptRetry.current.home && keptRetry.current.home.n)) flash(keptOnPhoneLine(HOME_CACHE_KEY));
+      if (!quiet && !(keptRetry.current.home && keptRetry.current.home.n)) flash(keptOnPhoneLine(HOME_CACHE_KEY));
       retryKept("home", ()=> sendHomeMeals(cfg));
     });
     return homeQ.current;
@@ -19717,7 +19767,7 @@ function App({openShare}){
   }
   // Planned visits, kept the same way (1.672.0).
   function setPlanState(uidNow, st){ planRef.current = st; writePlanCache(uidNow, st); setPlans(sortPlans(st.plans)); }
-  function sendPlans(cfg){
+  function sendPlans(cfg, quiet){
     const uidNow = cfg.userId;
     planQ.current = planQ.current.then(async ()=>{
       let failed = null;
@@ -19735,7 +19785,7 @@ function App({openShare}){
       }
       if (!failed){ keptSettled("plans"); return; }
       logMsg("WARN", "plan save failed, kept on this phone: " + failed.message);
-      if (!(keptRetry.current.plans && keptRetry.current.plans.n)) flash(keptOnPhoneLine(PLAN_CACHE_KEY));
+      if (!quiet && !(keptRetry.current.plans && keptRetry.current.plans.n)) flash(keptOnPhoneLine(PLAN_CACHE_KEY));
       retryKept("plans", ()=> sendPlans(cfg));
     });
     return planQ.current;
@@ -20854,7 +20904,7 @@ function App({openShare}){
             onOpen={(r)=> setOverlay({ type:"restaurant", id:r.id })} />
         )}
         {tab === "settings" && (
-          <SettingsView config={config} homeMeals={homeMeals}
+          <SettingsView config={config} homeMeals={homeMeals} onSignOut={signOutAsked} signingOut={signingOut}
             profile={profile} onProfileChange={setProfile}
             onOpenConnections={()=> setOverlay({ type:"connections" })}
             pendingReqs={pendingReqs}
@@ -54355,6 +54405,21 @@ async function pushEnable(cfg){
   await pushRegister(cfg, sub);
   return "granted";
 }
+// Sign out in Settings (1.691.1): the server stops sending this person's notifications to this phone. The phone's own permission and
+// subscription stay, so they are back when somebody signs in here. Never throws.
+async function pushForget(cfg){
+  try {
+    let body = _nativePush;
+    if (!body){
+      if (!pushSupported() || Notification.permission !== "granted") return;
+      const sub = await (await swReady(1000)).pushManager.getSubscription();
+      if (!sub) return;
+      body = { token: JSON.stringify(sub.toJSON()), platform:"web" };
+    }
+    await fetch(apiBase(cfg) + "/api/push/unregister", { method:"POST",
+      headers:{ "Content-Type":"application/json", ...(await authHeaders(cfg)) }, body: JSON.stringify(body) });
+  } catch(e){ logMsg("PUSH", "not switched off at sign-out: " + (e && e.message)); }
+}
 async function pushDisable(cfg){
   if (!pushSupported()) return;
   const reg = await swReady();
@@ -56751,7 +56816,7 @@ function IssueReadyCard({ cfg, tick, onRead, onSend }){
   );
 }
 
-function SettingsView({onGetStarted, homeMeals, config, profile, onProfileChange, onOpenConnections, pendingReqs, onEdit, counts, lastSync, onResync,
+function SettingsView({onGetStarted, onSignOut, signingOut, homeMeals, config, profile, onProfileChange, onOpenConnections, pendingReqs, onEdit, counts, lastSync, onResync,
                        locations, restaurants, visits, menus, lists, meta, onShareApp,
                        onAddLocation, onRenameLocation, onDeleteLocation,
                        onCheckUpdate, updMsg, updateVersion, onApplyUpdate, onOpenHelp, onShowInstall, onFindDuplicates, onFeedback, onOpenYearInFood, onOpenPassport, onSupport}){
@@ -56926,12 +56991,7 @@ function SettingsView({onGetStarted, homeMeals, config, profile, onProfileChange
           </div>
           <div style={{display:"flex", gap:8, flex:"none"}}>
             {isOwner(config) ? <button className="btn ghost sm" onClick={onEdit}>Edit</button> : null}
-            <button className="btn ghost sm" onClick={async ()=>{
-              if (await ask({ title: "Sign out?", why: (Object.keys(readHomeCache(config.userId).pend).length ? "A change to a meal at home hasn't reached your account yet. If you sign out now, it is lost. " : "") + "You'll need to sign back in on this device.",
-                              yes: "Sign out", no: "Stay signed in" })){
-                leaveDevice("asked");   // 1.691.1: the same clearing as every other way out
-              }
-            }}>Sign out</button>
+            <button className="btn ghost sm" disabled={signingOut} onClick={onSignOut}>Sign out</button>
           </div>
         </div>
       </div>
