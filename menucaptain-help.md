@@ -22,7 +22,8 @@ can't lock you out later. That is the whole setup.
 
 If you ever forget your password, tap "Forgot password" on the sign-in screen
 and the app emails you a reset link (so it's worth getting your email right at
-sign-up). Signing in on a new phone or computer is just your email and password.
+sign-up). If the app says the link was not sent, wait a few minutes and try again.
+Signing in on a new phone or computer is just your email and password.
 Your data follows your account.
 
 **Get started.** New here? Home shows four small steps: photograph a menu, ask what to order, save your first meal, and, if you like,
@@ -315,7 +316,7 @@ phone) while it is also open somewhere else, saving keeps both sets of changes.
 A dish, a photo or a person added on each phone all stay.
 Only when the same dish, or the same notes, changed in both, does the app stop
 and show you the two versions: **Keep mine**, **Use the one saved elsewhere**,
-or **Back to editing**. Everything else either of you changed is kept.
+or **Back to editing**. All other changes are kept.
 
 **Fixing a scanned dish name.** If the scan misread a dish or two, open the menu
 and tap **Edit dishes**. Each dish name becomes editable, so you can fix a
@@ -373,7 +374,9 @@ English** at the top of the menu (on a menu the app takes for English it is a sm
 counts as one AI request, or one per hundred-odd dishes on a very long menu) and
 saved, so it is instant after that. The English sits under each original line,
 so you can still point at the menu when you order, and searching finds dishes
-by their English too. Tap **Show English** again to hide it; your choice is
+by their English too. On a menu in two languages, the English part stays as it is. If some
+dishes come back without English, the menu says how many, and **Translate them** asks for those
+only (it uses an AI request). Tap **Show English** again to hide it; your choice is
 remembered on this device. A small flag marks each pair: the restaurant's country on
 the original, the US flag on the English. Each flag sits on the dish name when the name was
 translated, otherwise on the description. Help me order and Explain the menu always answer in
@@ -1109,7 +1112,7 @@ The starting set:
 
 - **First Menu**: save your first menu, scanned or found.
 - **Ten Visits**: log ten visits.
-- **Five Cities**: eat in five different cities.
+- **Five Cities**: eat in five different cities. Two spellings of one city count once.
 - **First List**: publish a list.
 - **Five Shares**: share the app five times (see below).
 

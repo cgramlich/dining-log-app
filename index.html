@@ -5107,7 +5107,7 @@ let _refreshPromise = null;
    Road not taken: one set of keys per person. A whole log would stay on a phone that its owner signed out of. */
 const DEVICE_OWNER_KEY = "mc_device_owner";
 // Nothing in these says whose they are. The account has all of it, or it means nothing to the account.
-const UNMARKED_KEYS = ["mc_shared_visits", "mc_venmo_handles", "mc_conn_names", "dininglog_nearme_cities", "dininglog_badges_seen", "mc_scan_inflight", "mc_checks_seen"];
+const UNMARKED_KEYS = ["mc_shared_visits", "mc_venmo_handles", "mc_conn_names", "dininglog_nearme_cities", "dininglog_badges_seen", "mc_scan_inflight", "mc_checks_seen", "mc_my_name"];
 const ACCOUNT_KEYS = ["dininglog_data", "dininglog_collections", "dininglog_collections_dirty", "dininglog_wines", "dininglog_wines_dirty", "mc_splits", "mc_checks"].concat(UNMARKED_KEYS);
 // Small records that the same person still wants after signing in again: tonight's maybes, a friend's invite, a visit about to be logged.
 const SIGNED_KEYS = ["mc_tonight", "mc_invite", "mc_logvisit_seed"];
@@ -5454,7 +5454,8 @@ can't lock you out later. That is the whole setup.
 
 If you ever forget your password, tap "Forgot password" on the sign-in screen
 and the app emails you a reset link (so it's worth getting your email right at
-sign-up). Signing in on a new phone or computer is just your email and password.
+sign-up). If the app says the link was not sent, wait a few minutes and try again.
+Signing in on a new phone or computer is just your email and password.
 Your data follows your account.
 
 **Get started.** New here? Home shows four small steps: photograph a menu, ask what to order, save your first meal, and, if you like,
@@ -5747,7 +5748,7 @@ phone) while it is also open somewhere else, saving keeps both sets of changes.
 A dish, a photo or a person added on each phone all stay.
 Only when the same dish, or the same notes, changed in both, does the app stop
 and show you the two versions: **Keep mine**, **Use the one saved elsewhere**,
-or **Back to editing**. Everything else either of you changed is kept.
+or **Back to editing**. All other changes are kept.
 
 **Fixing a scanned dish name.** If the scan misread a dish or two, open the menu
 and tap **Edit dishes**. Each dish name becomes editable, so you can fix a
@@ -5805,7 +5806,9 @@ English** at the top of the menu (on a menu the app takes for English it is a sm
 counts as one AI request, or one per hundred-odd dishes on a very long menu) and
 saved, so it is instant after that. The English sits under each original line,
 so you can still point at the menu when you order, and searching finds dishes
-by their English too. Tap **Show English** again to hide it; your choice is
+by their English too. On a menu in two languages, the English part stays as it is. If some
+dishes come back without English, the menu says how many, and **Translate them** asks for those
+only (it uses an AI request). Tap **Show English** again to hide it; your choice is
 remembered on this device. A small flag marks each pair: the restaurant's country on
 the original, the US flag on the English. Each flag sits on the dish name when the name was
 translated, otherwise on the description. Help me order and Explain the menu always answer in
@@ -6541,7 +6544,7 @@ The starting set:
 
 - **First Menu**: save your first menu, scanned or found.
 - **Ten Visits**: log ten visits.
-- **Five Cities**: eat in five different cities.
+- **Five Cities**: eat in five different cities. Two spellings of one city count once.
 - **First List**: publish a list.
 - **Five Shares**: share the app five times (see below).
 
@@ -17995,7 +17998,7 @@ function HomeView({ getStarted, plans, onOpenPlan, onPlanMenu, profile, notices,
     .slice(0, 10);
   const recentVisits = showAllVisits ? allRecentVisits : allRecentVisits.slice(0, 3);
   const greeting = (function(){ const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; })();
-  const who = profileName(profile) || "";
+  const who = greetingName(profile);
   // The newest visit to each place, for "Visit logged" below.
   const lastVisitAt = {};
   (visits || []).forEach(v => {
@@ -18909,6 +18912,7 @@ function App({openShare}){
     };
   },[]);
 
+  useEffect(()=>{ if (profile) try { localStorage.setItem("mc_my_name", profileName(profile)); } catch(e){} }, [profile]);   // see greetingName
   /* ---- first-run username nudge (connections Phase A) ------- */
   // Once the app is ready and signed in, if this account has no handle yet and
   // hasn't skipped before, offer to pick one. Covers new AND existing users
@@ -21380,10 +21384,10 @@ function App({openShare}){
         )}
         {tab === "history" && (
           <>
-            {profileName(profile) ? (
+            {greetingName(profile) ? (
               <div className={isNewLook() ? "hist-hi" : undefined} style={isNewLook() ? {color:"var(--n-ink)"} : {margin:"2px 2px 12px", fontFamily:"var(--serif)",
                    fontSize:21, fontWeight:600, color:"var(--text)"}}>
-                Hi, {profileName(profile)}
+                Hi, {greetingName(profile)}
               </div>
             ) : null}
             <HistoryView visits={visits} restaurantById={restaurantById}
@@ -36078,7 +36082,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
               <div style={{marginTop:8, color:"var(--accent)"}}>
                 One photo is usually all you need. Most receipts have the items
                 AND the totals. Only add a second photo if your tax/tip/total are
-                on a separate slip. Don't scan two copies of the same receipt.
+                on the receipt you sign. Don't scan two copies of the same receipt.
               </div>
             </div>
             {errMsg && <div className="card" style={{borderColor:"var(--danger)",color:"var(--danger)"}}>{errMsg}</div>}
@@ -36223,7 +36227,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
                   <div className="spl-say spl-slip">
                     <div className="spl-say-t">
                       <b>Totals only, no dishes</b>
-                      <span>This photo is a card slip with the totals but no dishes, so the check is split evenly. To
+                      <span>This photo is a receipt with the totals but no dishes, so the check is split evenly. To
                         split by dish, scan the itemized check too.</span>
                     </div>
                   </div>
@@ -36261,7 +36265,7 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
                 <div className="spl-say spl-slip">
                   <div className="spl-say-t">
                     <b>Totals only, no dishes</b>
-                    <span>This photo is a card slip with the totals but no dishes, so the check is split evenly. To split
+                    <span>This photo is a receipt with the totals but no dishes, so the check is split evenly. To split
                       by dish, scan the itemized check too, or add the dishes below.</span>
                   </div>
                 </div>
@@ -43046,7 +43050,7 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
               <span className="idl">Got one receipt? Use <strong>itemized check</strong>. Most
                 have it all, and it reads your dishes and grabs the total.</span>
               <span className="idl">Only add a <strong>final / total receipt</strong> if the
-                tip and total are on a separate slip.</span>
+                tip and total are only on the receipt you sign.</span>
               <span className="idl">The expense attaches the final if you added one,
                 otherwise the itemized.</span>
             </InfoDot>
@@ -43094,7 +43098,7 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
               {" "}
               <a href="#" style={{color:"var(--accent)"}}
                  onClick={(e)=>{ e.preventDefault(); setShowFinalManual(true); }}>
-                Total on a separate slip? Add it</a>
+                Total on the receipt you sign? Add it</a>
             </div>
           )}
           {!finalReceiptSlot && (receiptTotal == null || showFinalManual) && (
@@ -43172,7 +43176,7 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
         </div>
 
         <button type="button" className={"btn" + (loved ? " primary" : " ghost")}
-          style={{marginBottom:14}} onClick={()=> setLoved(l => !l)}>
+          style={{margin:"12px 0 14px"}} onClick={()=> setLoved(l => !l)}>
           <span className="row" style={{gap:7, justifyContent:"center"}}>
             <Icon name="heart" size={17} color={loved || !isNewLook() ? "var(--heart)" : "var(--n-ink)"} fill={loved ? "var(--heart)" : undefined} />
             {loved ? "Loved this visit" : "Mark this visit loved"}
@@ -43290,7 +43294,7 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
             ))}
             <button className="btn primary vc-b" onClick={()=> resolveClash(true)}>Keep mine</button>
             <button className="btn ghost vc-b" onClick={()=> resolveClash(false)}>Use the one saved elsewhere</button>
-            <div className="tiny faint vc-note">Everything else either of you changed is kept.</div>
+            <div className="tiny faint vc-note">All other changes are kept.</div>
             <button className="vc-back" onClick={()=> setClash(null)}>Back to editing</button>
           </div>
         </div>
@@ -54385,6 +54389,9 @@ async function updateMyProfile(cfg, username, displayName, venmoHandle){
 
 // Friendly identity: a display name's first word ("Chris Gramlich" -> "Chris"),
 // else the @handle, else "". Used wherever we greet or label the user.
+// The name for the greeting, as it was last time: the profile comes from the server, so "Captain" stood there until the answer was
+// here, and for good without a signal. Only for that. Whose profile it is, is never read from it. Cleared with the rest (leaveDevice).
+function greetingName(profile){ if (profile) return profileName(profile); try { return localStorage.getItem("mc_my_name") || ""; } catch(e){ return ""; } }
 function profileName(profile){
   if (!profile) return "";
   const dn = (profile.display_name || "").trim();

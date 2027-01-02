@@ -71,6 +71,8 @@ const CRITICAL_ASSETS = [
   // The new look's serif (1.599.0, the switch-on: everyone sees it now), so a first offline open is in-brand.
   "/fonts/instrument-serif-latin.woff2", "/fonts/instrument-serif-latinext.woff2",
   "/fonts/instrument-serif-italic-latin.woff2", "/fonts/instrument-serif-italic-latinext.woff2",
+  // Home's two pictures: they went with the old version's cache, so Home had two grey boxes without a signal right after an update.
+  "/home/find.jpg", "/home/meal.jpg",
 ];
 
 self.addEventListener("install", (event) => {
