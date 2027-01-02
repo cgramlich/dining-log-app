@@ -7726,6 +7726,53 @@ function yifMonthName(m){
           "August","September","October","November","December"][m] || "";
 }
 
+/* ONE CITY COUNTS ONCE (audit MC-51, 2027-01-02). "Austin", "austin" and "Austin, TX" were three cities in Year in Food,
+   the Food passport, the collections and the Five Cities badge. RULE: the same name (capitals, accents, dots, "Saint"
+   and "St" set aside) is one city, unless something says it is not: another state, more than 60 miles between the two
+   places, or another country. So Portland in Maine and Portland in Oregon stay two, also when both are saved as
+   "Portland" and only the address says which. An address counts only when a postcode shows where the city stands in it.
+   Nothing that is saved changes. Roads not taken: dropping all after the comma (makes those two one), and a list of
+   other names ("NYC" stays a city of its own). */
+function citySays(r){
+  const norm = t => foldName(foldText(t).replace(/[.'\u2019]/g, "").replace(/-/g, " ")).replace(/^saint /, "st ");
+  const stateOf = t => { const s = String(t || "").replace(/\./g, "").trim(), i = US_STATES.findIndex((x, k) => x.toLowerCase() === s.toLowerCase() && (k % 2 || s.length === 2)); return i < 0 ? "" : US_STATES[i - i % 2]; };
+  const text = String((r && r.location) || "").trim().replace(/\s+/g, " "), bare = /^(.*[^\s,])\s([A-Z]{2})$/.exec(text);
+  const cut = (bare && stateOf(bare[2]) ? [bare[1], bare[2]] : text.split(",")).map(t => t.trim()).filter(Boolean), name = norm(cut[0]);
+  const usa = t => /^(usa?|united states( of america)?|america)$/.test(norm(t));
+  let st = "", where = [];
+  cut.slice(1).map(t => t.replace(/\S*\d\S*/g, "").trim()).filter(Boolean).forEach(t => { if (!st && stateOf(t)) st = stateOf(t); else where.push(usa(t) ? "USA" : t); });
+  const addr = String((r && r.address) || "");
+  if (!st && where.every(t => t === "USA") && cityFromAddress(addr)){
+    const parts = addr.split(",").map(t => t.trim()).filter(Boolean), last = parts[parts.length - 1];
+    const z = parts.map(t => /^([A-Z]{2})\s+(\d{5})(-\d{4})?$/.exec(t)).find(m => m && zipFits(m[1], m[2]));
+    if (z) st = z[1]; else if (!where.length && !/\d/.test(last) && norm(last) !== name) where = [usa(last) ? "USA" : last];
+  }
+  return { r, text, name, st, where: st || where[where.length - 1] || "", words: st ? ["usa", st] : where.map(norm), near: !!(r && r.lat != null && r.lng != null) };
+}
+// 2 = the same city for sure, 1 = nothing against it, 0 = another city with the same name.
+function sameCity(a, b){
+  if (a.st && b.st) return a.st === b.st ? 2 : 0;
+  const mi = distanceMiles(a.r.lat, a.r.lng, b.r.lat, b.r.lng);
+  if (mi != null) return mi < 60 ? 2 : 0;
+  const within = (x, y) => x.every(w => y.includes(w));
+  return within(a.words, b.words) || within(b.words, a.words) || (!a.st && !b.st && a.text === b.text) ? 1 : 0;
+}
+// The cities of these places: [{ label, places }]. The places that say most come first, so a bare "Portland" finds its city.
+function citiesIn(places){
+  const out = [], tidy = t => t !== t.toLowerCase() && t !== t.toUpperCase();
+  const fit = (g, x) => g.name !== x.name ? 0 : g.of.reduce((n, y) => { const s = sameCity(x, y); return s && n ? Math.max(n, s) : 0; }, 1);
+  (places || []).map(citySays).filter(x => x.name).sort((a, b) => (b.near - a.near) || (b.words.length - a.words.length)).forEach(x => {
+    const g = out.find(g => fit(g, x) === 2) || out.find(g => fit(g, x) === 1);
+    if (g) g.of.push(x); else out.push({ name: x.name, of: [x] });
+  });
+  return out.map(g => {
+    const times = t => g.of.filter(x => x.text === t).length, said = (g.of.find(x => x.st) || g.of.find(x => x.where) || {}).where || "";
+    const t = g.of.map(x => x.text).sort((a, b) => (tidy(b) - tidy(a)) || (times(b) - times(a)) || (a.length - b.length) || b.localeCompare(a))[0];
+    const twin = said && t.indexOf(",") === -1 && out.some(o => o !== g && o.name === g.name);   // two Portlands: say which
+    return { label: twin ? t + ", " + said : t, places: g.of.map(x => x.r) };
+  }).sort((a, b) => a.label.localeCompare(b.label));
+}
+
 // Pure: derive the "Year in Food" recap stats for a period (a year number, or
 // "all"). No DOM, no calorie totals (deliberate - the recap is about places,
 // dishes and memories, not a budget). Returns {empty:true} when nothing fits.
@@ -7767,12 +7814,7 @@ function computeYearStats(visits, restaurants, period, menus){
     if (!topCuisine || byCuisine[c] > topCuisine.count) topCuisine = { name:c, count:byCuisine[c] };
   });
 
-  const citySet = {};
-  placeIds.forEach(id => {
-    const r = restMap[id]; const c = (r && r.location) ? r.location.trim() : "";
-    if (c) citySet[c] = true;
-  });
-  const cities = Object.keys(citySet).sort((a,b)=> a.localeCompare(b));
+  const cities = citiesIn(placeIds.map(id => restMap[id])).map(c => c.label);
 
   let newSpots = 0;
   if (period !== "all") placeIds.forEach(id => { if (firstYear[id] === period) newSpots++; });
@@ -7849,12 +7891,15 @@ function computeYearStats(visits, restaurants, period, menus){
 // per-dish photos) into a newest-first list for the Food passport gallery.
 function buildPassportItems(visits, restaurantById){
   const items = [];
+  const been = new Map(), cityOf = {};   // one stamp per city (citiesIn)
+  (visits || []).forEach(v => { const r = v && restaurantById ? restaurantById(v.restaurant_id) : null; if (r) been.set(v.restaurant_id, r); });
+  citiesIn(Array.from(been.values())).forEach(c => c.places.forEach(r => { cityOf[r.id] = c.label; }));
   const seen = new Set();   // #97.11: photo paths already given a tile
   (visits || []).forEach(v => {
     if (!v || !v.date) return;
     const r = restaurantById ? restaurantById(v.restaurant_id) : null;
     const restName = (r && r.name) || v.restaurant_name || "A visit";
-    const base = { date:v.date, logged_at:v.logged_at || 0, restName:restName, visitId:v.id, city:(r && r.location) || "" };
+    const base = { date:v.date, logged_at:v.logged_at || 0, restName:restName, visitId:v.id, city:(r && cityOf[r.id]) || "" };
     // #97.11 (audit, 2026-12): two visits made three tiles, one photo twice. A plate photo is saved in the visit's
     // photos AND on its dish (see homeOwnPhotos), and this listed both lists. RULE: one tile per photo path, with
     // the dish's name as its caption when the photo is on a dish; the visit's own order first. Receipts stay out:
@@ -17535,17 +17580,10 @@ function earnedBadgeIds({restaurants, visits, menus, lists, meta}){
   if (menuCount >= 1) ids.push("first-scan");
   // ten-visits
   if ((visits || []).length >= 10) ids.push("ten-visits");
-  // five-cities: distinct r.location among restaurants with >=1 visit - the
-  // SAME rule the Year in Food recap uses for "cities you ate in".
-  const restMap = {};
-  (restaurants || []).forEach(r => { if (r && r.id) restMap[r.id] = r; });
-  const cities = {};
-  (visits || []).forEach(v => {
-    const r = (v && v.restaurant_id) ? restMap[v.restaurant_id] : null;
-    const c = (r && r.location) ? r.location.trim() : "";
-    if (c) cities[c] = true;
-  });
-  if (Object.keys(cities).length >= 5) ids.push("five-cities");
+  // five-cities: the cities of the restaurants with >=1 visit - the
+  // SAME rule the Year in Food recap uses for "cities you ate in" (citiesIn).
+  const been = new Set((visits || []).map(v => v && v.restaurant_id));
+  if (citiesIn((restaurants || []).filter(r => r && r.id && been.has(r.id))).length >= 5) ids.push("five-cities");
   // first-list: any saved published list exists
   if ((lists || []).length >= 1) ids.push("first-list");
   // share-love: tapped "Share the app" >= 5 times
@@ -23660,13 +23698,13 @@ function colStatsLine(meals, places, cities){
   return bits.join(" \u00b7 ");
 }
 function colStats(members, restaurantById){
-  const places = new Set(), cities = new Set();
+  const places = new Set(), rests = new Set();
   (members || []).forEach(v => {
     places.add(v.restaurant_id || ("n:" + (v.restaurant_name || "")));
     const r = restaurantById(v.restaurant_id);
-    if (r && r.location) cities.add(r.location);
+    if (r) rests.add(r);
   });
-  return { meals: (members || []).length, places: places.size, cities: cities.size };
+  return { meals: (members || []).length, places: places.size, cities: citiesIn(Array.from(rests)).length };
 }
 // The chosen cover while it is still one of the collection's photos, else the
 // first photo of the first meal that has one.
@@ -24313,7 +24351,7 @@ function PublishedCollection({ data, replySlot }){
     else days.push({ dt: x.dt || "", items: [x] });
   });
   const places = new Set(items.map(x => (x.r || "").toLowerCase())).size;
-  const cities = new Set(items.map(x => x.c).filter(Boolean)).size;
+  const cities = citiesIn(Array.from(new Set(items.map(x => x.c).filter(Boolean))).map(c => ({ location: c }))).length;
   const sub = [colDateLine({ start: data.s, end: data.e }), colStatsLine(items.length, places, cities)].filter(Boolean).join("  \u00b7  ");
   return (
     <div className="pub-wrap">
