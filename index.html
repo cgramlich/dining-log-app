@@ -3557,7 +3557,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       .spin-tags{ flex:1; min-width:0; margin:0; padding:4px 0; } .spin-go{ width:auto; flex:none; margin:0 0 0 auto; } }
     .spl-res{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:11px 2px; border-bottom:1px solid var(--line-soft); }
     .spl-res:last-child{ border-bottom:none; }
-    .spl-nm{ font-weight:600; color:var(--text); }
+    .spl-nm{ font-weight:600; color:var(--text); overflow-wrap:anywhere; }   /* 1.692.0: one long word ran under the amount at 320px */
     .spl-amt{ font-weight:700; color:var(--text); font-variant-numeric:tabular-nums; }
     .spl-sub{ font-size:11.5px; color:var(--text-dim); margin-top:2px; }
     .spl-total{ display:flex; justify-content:space-between; align-items:baseline; padding:12px 2px 2px; font-weight:700; color:var(--text); }
@@ -33397,7 +33397,7 @@ function SendCheck({ config, split, parts, lines, assign, conns, tagged, place, 
     if (!r.friend) return r;
     const part = checkPartFor(split, r.i, lines, assign, parts), flat = x => JSON.stringify([(x.lines || []).map(l => [l.n, l.c, !!l.s]), (x.parts || []).map(q => [q.k, q.c])]);
     const was = sent.find(s => s.key === keyRef.current && s.user_id === r.friend.user_id) || null;
-    const same = !!was && was.amount_cents === part.amount && was.total_cents === split.grandCents && flat(was) === flat(part);
+    const same = !!was && was.date === date && was.amount_cents === part.amount && was.total_cents === split.grandCents && flat(was) === flat(part);
     const on = !same && (pick[r.friend.user_id] !== undefined ? pick[r.friend.user_id] : (r.sure || !!was));
     return Object.assign({}, r, { part: part, was: was, same: same, on: on });
   });
@@ -33414,7 +33414,7 @@ function SendCheck({ config, split, parts, lines, assign, conns, tagged, place, 
       let at = place;
       if (!at.name){
         const nm = await ask({ title:"Where was it?", why:"Your friends see the place with their part.",
-                               input:{ placeholder:"Restaurant name", label:"Restaurant name" }, yes:"Send", no:"Cancel" });
+                               input:{ placeholder:"Restaurant name", label:"Restaurant name", value: at.guess || "" }, yes:"Send", no:"Cancel" });
         if (nm === null || !String(nm).trim()) return;
         at = placeNamed(String(nm).trim());
       }
@@ -33423,7 +33423,7 @@ function SendCheck({ config, split, parts, lines, assign, conns, tagged, place, 
       const old = go.map(r => sent.find(s => s.user_id === r.friend.user_id && s.key !== keyRef.current && !r.was && s.date === date && norm(s.place) === norm(at.name))).filter(Boolean);
       let replace = [];
       if (old.length){
-        const a = await ask({ title: "You already sent " + (old.length === 1 ? connLabelOf(conns, old[0]) : "these friends") + " a check", why:"For " + at.name + " on " + fmtDayShort(date) + ".",
+        const a = await ask({ title: "You already sent " + (old.length === 1 ? connLabelOf(conns, old[0]) : "these friends") + " a check", why:"For " + at.name + " on " + fmtDayShort(date) + ". Is this the same check, split again?",
                               yes:"Replace it", no:"Cancel", alt:"Send both" });
         if (a !== true && a !== "alt") return;
         if (a === true) replace = old;
@@ -33432,7 +33432,8 @@ function SendCheck({ config, split, parts, lines, assign, conns, tagged, place, 
       if (!keyRef.current) keyRef.current = newCheckKey();
       keepSplit(at.name);                              // before the send: see ONE CHECK, ONE KEY
       const key = keyRef.current;
-      const got = await sendCheck(config, { key: key, total: split.grandCents, date: date, place: at,
+      const got = await sendCheck(config, { key: key, total: split.grandCents, date: date,
+        place: { name: at.name, google_place_id: at.google_place_id || "", address: at.address || "", city: at.city || "" },
         to: go.map(r => Object.assign({ user_id: r.friend.user_id, base: r.was ? r.was.rev : 0 }, r.part)) });
       const ok = {}; got.forEach(x => { if (["sent", "updated", "same"].indexOf(x.status) >= 0) ok[x.user_id] = x; });
       const now = go.filter(r => ok[r.friend.user_id]).map(r => ({ key: key, user_id: r.friend.user_id, to: connLabel(r.friend).primary, place: at.name, date: date,
@@ -33575,7 +33576,7 @@ function CheckPage({ config, id, seed, visits, onLoaded, onSave, onOpenVisit, on
   );
 }
 /* Sharing, for the sender: the checks friends can open now. Also the way to take one back when its split is gone. */
-function SentChecks({ cfg }){
+function SentChecks({ cfg, onCount }){
   const [list, setList] = useState([]);
   const [all, setAll]   = useState(false);
   const [busy, setBusy] = useState("");
@@ -33594,6 +33595,9 @@ function SentChecks({ cfg }){
     catch(e){ setErr("Couldn't take it back just now. Try again."); }
     finally { setBusy(""); }
   }
+  useEffect(()=>{ onCount(list.length);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list.length]);
   if (!list.length) return null;
   return (
     <div style={{margin:"16px 0"}}>
@@ -34745,8 +34749,15 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
   // Where and when it was, for the friend's page. A name that was typed for it is kept with the split.
   function checkPlace(typed){
     const all = restaurants || [], same = typed ? all.filter(x => x && norm(x.name) === norm(typed)) : [];
-    const r = typed ? (same.length === 1 ? same[0] : null) : all.find(x => x && x.id === (presetRestId || saveRest));
-    if (!r) return { name: typed || ckPlace.current || scannedMerchant || (initialSplit && initialSplit.restaurant_name) || "" };
+    let r = typed ? (same.length === 1 ? same[0] : null) : all.find(x => x && x.id === (presetRestId || saveRest));
+    const known = typed || ckPlace.current || (initialSplit && initialSplit.restaurant_name) || "";
+    if (!r && !known && scannedMerchant){
+      // A check prints "KRISTINS TAVERN #12". A saved place with that name is used. Otherwise it is only offered when the app
+      // asks where it was: this name goes into the friend's history.
+      const like = all.filter(x => x && normPlaceName(x.name) === normPlaceName(scannedMerchant));
+      if (like.length === 1) r = like[0];
+    }
+    if (!r) return { name: known, guess: scannedMerchant };
     const b = branch ? branchList(r).find(x => norm(x.label) === norm(branch)) : null;
     return { name: r.name, google_place_id: (b ? b.google_place_id : r.google_place_id) || "", address: (b ? b.address : r.address) || "",
              city: (b ? cityFromAddress(b.address || "") || b.label : placeCityOf(r)) || "" };
@@ -56128,7 +56139,7 @@ function sentKindLabel(kind){
   return kind === "visit" ? "Visit" : kind === "list" ? "List" : kind === "menu" ? "Menu"
        : kind === "collection" ? "Collection" : "Place";
 }
-function SentList({cfg, collectionIds}){
+function SentList({cfg, collectionIds, hideEmpty}){
   const [sent, setSent] = useState(undefined);   // undefined = loading, null = not offered
   const [fail, setFail] = useState(false);
   const [openKey, setOpenKey] = useState(null);
@@ -56149,6 +56160,7 @@ function SentList({cfg, collectionIds}){
   }
   if (sent === null) return null;
   const list = groupSent(sent || []);
+  if (hideEmpty && !fail && !list.length) return null;     // "Nothing sent yet" would stand right above the checks you sent
   const shown = showAll ? list : list.slice(0, SENT_LIST_SHOWN);
   return (
     <div style={{marginTop:22}}>
@@ -56247,6 +56259,7 @@ function shareFromName(s, fallback){
 // the public viewers, which include "Save to my places"), or dismiss.
 function ShareInbox({config, checks, savedCheck, onOpenCheck, onDropCheck, onClose, onHome, onLogVisit, onKeepDoor, onOpenVisit, onCount, collectionIds, myPlaces, onOpenPlace}){
   const [reporting, setReporting] = useState(null);   // the share being reported
+  const [sentChecks, setSentChecks] = useState(0);
   const [shares, setShares] = useState(null);
   const [open, setOpen]     = useState(null);   // the share being viewed
   const [autoAct, setAutoAct] = useState(false); // 1.641.0: opened by a row's Log my visit / Save place
@@ -56569,8 +56582,8 @@ function ShareInbox({config, checks, savedCheck, onOpenCheck, onDropCheck, onClo
         ) : null}
         {/* What YOU sent, under what was sent to you. Its own component: it
             loads on its own and hides itself on a backend that has no list. */}
-        <SentList cfg={config} collectionIds={collectionIds} />
-        <SentChecks cfg={config} />
+        <SentList cfg={config} collectionIds={collectionIds} hideEmpty={sentChecks > 0} />
+        <SentChecks cfg={config} onCount={setSentChecks} />
       </div>
     </div>
   );
