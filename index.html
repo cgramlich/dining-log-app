@@ -3943,14 +3943,6 @@ async function communityGetMenu(cfg, id){
   if (!res.ok) throw new Error("community get " + res.status);
   return res.json();
 }
-// Flag a community menu as wrong/spam/outdated (trust mechanism).
-async function communityReportMenu(cfg, id){
-  const headers = await authHeaders(cfg);
-  const res = await fetch(apiBase(cfg) + "/api/community/menu/" + encodeURIComponent(id) + "/report",
-    { method:"POST", headers });
-  if (!res.ok) throw new Error("report " + res.status);
-  return res.json();
-}
 // Which of these Google place_ids already have a community menu? (one batched
 // call) - powers the "Menu available" badge in discovery.
 async function communityHaveMenus(cfg, placeIds){
@@ -4739,10 +4731,6 @@ function branchList(r){
                               address: b.address || "",
                               google_place_id: b.google_place_id || null })));
 }
-/* Which branch a Google listing is, so the at-restaurant flow can say so. */
-function branchForGoogleId(r, placeId){
-  return branchList(r).find(b => b.google_place_id && b.google_place_id === placeId) || null;
-}
 
 async function placesNearby(cfg, body){
   const headers = await authHeaders(cfg);
@@ -5150,7 +5138,7 @@ function waitPut(key, list){
 // Only the signed-in person's. One without a name was put there by an older tab, so by the person who is signed in.
 function waitMine(key){ const me = deviceUser(); return waitAll(key).filter(x => !x.u || x.u === me); }
 function waitSave(key, mine){ const me = deviceUser(); return waitPut(key, waitAll(key).filter(x => x.u && x.u !== me).concat(mine)); }
-const WAIT_KEYS = ["mc_pending_scans", "mc_video_jobs"];
+const WAIT_KEYS = ["mc_pending_scans", "mc_video_jobs", "mc_staged_left"];
 // Everything without a name gets one. `whose` is a name, or a function that says it for each.
 function stampWaiting(whose){
   WAIT_KEYS.forEach(k => { const l = waitAll(k); if (l.some(x => !x.u)) waitPut(k, l.map(x => x.u ? x : Object.assign({}, x, { u: typeof whose === "function" ? whose(k, x) : whose }))); });
@@ -7726,6 +7714,53 @@ function yifMonthName(m){
           "August","September","October","November","December"][m] || "";
 }
 
+/* ONE CITY COUNTS ONCE (audit MC-51, 2027-01-02). "Austin", "austin" and "Austin, TX" were three cities in Year in Food,
+   the Food passport, the collections and the Five Cities badge. RULE: the same name (capitals, accents, dots, "Saint"
+   and "St" set aside) is one city, unless something says it is not: another state, more than 60 miles between the two
+   places, or another country. So Portland in Maine and Portland in Oregon stay two, also when both are saved as
+   "Portland" and only the address says which. An address counts only when a postcode shows where the city stands in it.
+   Nothing that is saved changes. Roads not taken: dropping all after the comma (makes those two one), and a list of
+   other names ("NYC" stays a city of its own). */
+function citySays(r){
+  const norm = t => foldName(foldText(t).replace(/[.'\u2019]/g, "").replace(/-/g, " ")).replace(/^saint /, "st ");
+  const stateOf = t => { const s = String(t || "").replace(/\./g, "").trim(), i = US_STATES.findIndex((x, k) => x.toLowerCase() === s.toLowerCase() && (k % 2 || s.length === 2)); return i < 0 ? "" : US_STATES[i - i % 2]; };
+  const text = String((r && r.location) || "").trim().replace(/\s+/g, " "), bare = /^(.*[^\s,])\s([A-Z]{2})$/.exec(text);
+  const cut = (bare && stateOf(bare[2]) ? [bare[1], bare[2]] : text.split(",")).map(t => t.trim()).filter(Boolean), name = norm(cut[0]);
+  const usa = t => /^(usa?|united states( of america)?|america)$/.test(norm(t));
+  let st = "", where = [];
+  cut.slice(1).map(t => t.replace(/\S*\d\S*/g, "").trim()).filter(Boolean).forEach(t => { if (!st && stateOf(t)) st = stateOf(t); else where.push(usa(t) ? "USA" : t); });
+  const addr = String((r && r.address) || "");
+  if (!st && where.every(t => t === "USA") && cityFromAddress(addr)){
+    const parts = addr.split(",").map(t => t.trim()).filter(Boolean), last = parts[parts.length - 1];
+    const z = parts.map(t => /^([A-Z]{2})\s+(\d{5})(-\d{4})?$/.exec(t)).find(m => m && zipFits(m[1], m[2]));
+    if (z) st = z[1]; else if (!where.length && !/\d/.test(last) && norm(last) !== name) where = [usa(last) ? "USA" : last];
+  }
+  return { r, text, name, st, where: st || where[where.length - 1] || "", words: st ? ["usa", st] : where.map(norm), near: !!(r && r.lat != null && r.lng != null) };
+}
+// 2 = the same city for sure, 1 = nothing against it, 0 = another city with the same name.
+function sameCity(a, b){
+  if (a.st && b.st) return a.st === b.st ? 2 : 0;
+  const mi = distanceMiles(a.r.lat, a.r.lng, b.r.lat, b.r.lng);
+  if (mi != null) return mi < 60 ? 2 : 0;
+  const within = (x, y) => x.every(w => y.includes(w));
+  return within(a.words, b.words) || within(b.words, a.words) || (!a.st && !b.st && a.text === b.text) ? 1 : 0;
+}
+// The cities of these places: [{ label, places }]. The places that say most come first, so a bare "Portland" finds its city.
+function citiesIn(places){
+  const out = [], tidy = t => t !== t.toLowerCase() && t !== t.toUpperCase();
+  const fit = (g, x) => g.name !== x.name ? 0 : g.of.reduce((n, y) => { const s = sameCity(x, y); return s && n ? Math.max(n, s) : 0; }, 1);
+  (places || []).map(citySays).filter(x => x.name).sort((a, b) => (b.near - a.near) || (b.words.length - a.words.length)).forEach(x => {
+    const g = out.find(g => fit(g, x) === 2) || out.find(g => fit(g, x) === 1);
+    if (g) g.of.push(x); else out.push({ name: x.name, of: [x] });
+  });
+  return out.map(g => {
+    const times = t => g.of.filter(x => x.text === t).length, said = (g.of.find(x => x.st) || g.of.find(x => x.where) || {}).where || "";
+    const t = g.of.map(x => x.text).sort((a, b) => (tidy(b) - tidy(a)) || (times(b) - times(a)) || (a.length - b.length) || b.localeCompare(a))[0];
+    const twin = said && t.indexOf(",") === -1 && out.some(o => o !== g && o.name === g.name);   // two Portlands: say which
+    return { label: twin ? t + ", " + said : t, places: g.of.map(x => x.r) };
+  }).sort((a, b) => a.label.localeCompare(b.label));
+}
+
 // Pure: derive the "Year in Food" recap stats for a period (a year number, or
 // "all"). No DOM, no calorie totals (deliberate - the recap is about places,
 // dishes and memories, not a budget). Returns {empty:true} when nothing fits.
@@ -7767,12 +7802,7 @@ function computeYearStats(visits, restaurants, period, menus){
     if (!topCuisine || byCuisine[c] > topCuisine.count) topCuisine = { name:c, count:byCuisine[c] };
   });
 
-  const citySet = {};
-  placeIds.forEach(id => {
-    const r = restMap[id]; const c = (r && r.location) ? r.location.trim() : "";
-    if (c) citySet[c] = true;
-  });
-  const cities = Object.keys(citySet).sort((a,b)=> a.localeCompare(b));
+  const cities = citiesIn(placeIds.map(id => restMap[id])).map(c => c.label);
 
   let newSpots = 0;
   if (period !== "all") placeIds.forEach(id => { if (firstYear[id] === period) newSpots++; });
@@ -7849,12 +7879,15 @@ function computeYearStats(visits, restaurants, period, menus){
 // per-dish photos) into a newest-first list for the Food passport gallery.
 function buildPassportItems(visits, restaurantById){
   const items = [];
+  const been = new Map(), cityOf = {};   // one stamp per city (citiesIn)
+  (visits || []).forEach(v => { const r = v && restaurantById ? restaurantById(v.restaurant_id) : null; if (r) been.set(v.restaurant_id, r); });
+  citiesIn(Array.from(been.values())).forEach(c => c.places.forEach(r => { cityOf[r.id] = c.label; }));
   const seen = new Set();   // #97.11: photo paths already given a tile
   (visits || []).forEach(v => {
     if (!v || !v.date) return;
     const r = restaurantById ? restaurantById(v.restaurant_id) : null;
     const restName = (r && r.name) || v.restaurant_name || "A visit";
-    const base = { date:v.date, logged_at:v.logged_at || 0, restName:restName, visitId:v.id, city:(r && r.location) || "" };
+    const base = { date:v.date, logged_at:v.logged_at || 0, restName:restName, visitId:v.id, city:(r && cityOf[r.id]) || "" };
     // #97.11 (audit, 2026-12): two visits made three tiles, one photo twice. A plate photo is saved in the visit's
     // photos AND on its dish (see homeOwnPhotos), and this listed both lists. RULE: one tile per photo path, with
     // the dish's name as its caption when the photo is on a dish; the visit's own order first. Receipts stay out:
@@ -7895,15 +7928,37 @@ function encodeListPayload(obj){
   try { if (window.LZString) return LZString.compressToEncodedURIComponent(json); } catch(e){}
   return b64urlEncode(json);  // fallback if the compressor is unavailable
 }
+/* A DAMAGED LINK (audit V2-05, 2027-01-02). Only the outer shape was checked, so {p:[null]} passed and then broke the page.
+   RULE: the rows are checked here, once, for all three kinds. A row that is no record is left out, and a word that is no word.
+   What can still be read is shown. When no row of the list or menu is left, the link is refused and the page says it is broken.
+   A key this does not know stays as it is: sendLaterPhotos writes a link back, maybe one from a newer app. `pn` is not touched:
+   its places count, one for each photo. */
+const SHARE_ROWS = { p:{ m:{ i:{} } }, s:{ i:{} }, ds:{ i:{} }, ate:{}, src:{} };
+const SHARE_WORDS = ["r", "c", "cu", "a", "l", "t", "n", "d", "p", "b", "u", "dt", "by", "byn", "msg", "top", "who", "kit", "wash", "line", "ab", "own", "hero", "ppl", "ph", "loved", "sig", "off"];
+function shareTidy(o, rows){
+  const out = Object.assign({}, o), flat = x => x != null && typeof x !== "object";
+  SHARE_WORDS.forEach(k => { const v = out[k]; if (k in rows || v == null || flat(v)) return;
+    if (Array.isArray(v)) out[k] = v.filter(flat); else delete out[k]; });
+  Object.keys(rows).forEach(k => { if (k in out){ const v = out[k];
+    if (Array.isArray(v)) out[k] = v.filter(x => x && typeof x === "object" && !Array.isArray(x)).map(x => shareTidy(x, rows[k]));
+    else delete out[k]; } });
+  return out;
+}
+// main: the rows without which there is nothing to show ("p" a list, "s" a menu), or "r", the name of the place of a visit.
+function shareChecked(o, main){
+  const t = shareTidy(o, SHARE_ROWS);
+  if (t.sp) t.sp = typeof t.sp === "object" && !Array.isArray(t.sp) ? shareTidy(t.sp, { src:{} }) : null;
+  return !t[main] || (Array.isArray(o[main]) && o[main].length && !t[main].length) ? null : t;
+}
 function decodeListPayload(s){
   // new links are lz-string compressed; older links were plain base64url
   try {
     if (window.LZString){
       const j = LZString.decompressFromEncodedURIComponent(s);
-      if (j){ const o = JSON.parse(j); if (o && Array.isArray(o.p)) return o; }
+      if (j){ const o = JSON.parse(j); if (o && Array.isArray(o.p)) return shareChecked(o, "p"); }
     }
   } catch(e){}
-  try { const o = JSON.parse(b64urlDecode(s)); return (o && Array.isArray(o.p)) ? o : null; }
+  try { const o = JSON.parse(b64urlDecode(s)); return (o && Array.isArray(o.p)) ? shareChecked(o, "p") : null; }
   catch(e){ return null; }
 }
 
@@ -7914,10 +7969,10 @@ function decodeMenuPayload(s){
   try {
     if (window.LZString){
       const j = LZString.decompressFromEncodedURIComponent(s);
-      if (j){ const o = JSON.parse(j); if (o && (o.k === "m" || o.k === "p") && Array.isArray(o.s)) return o; }
+      if (j){ const o = JSON.parse(j); if (o && (o.k === "m" || o.k === "p") && Array.isArray(o.s)) return shareChecked(o, "s"); }
     }
   } catch(e){}
-  try { const o = JSON.parse(b64urlDecode(s)); return (o && (o.k === "m" || o.k === "p") && Array.isArray(o.s)) ? o : null; }
+  try { const o = JSON.parse(b64urlDecode(s)); return (o && (o.k === "m" || o.k === "p") && Array.isArray(o.s)) ? shareChecked(o, "s") : null; }
   catch(e){ return null; }
 }
 
@@ -7927,10 +7982,10 @@ function decodeVisitPayload(s){
   try {
     if (window.LZString){
       const j = LZString.decompressFromEncodedURIComponent(s);
-      if (j){ const o = JSON.parse(j); if (o && o.k === "v" && o.r) return o; }
+      if (j){ const o = JSON.parse(j); if (o && o.k === "v" && o.r) return shareChecked(o, "r"); }
     }
   } catch(e){}
-  try { const o = JSON.parse(b64urlDecode(s)); return (o && o.k === "v" && o.r) ? o : null; }
+  try { const o = JSON.parse(b64urlDecode(s)); return (o && o.k === "v" && o.r) ? shareChecked(o, "r") : null; }
   catch(e){ return null; }
 }
 
@@ -9646,14 +9701,6 @@ function blobToBase64(blob){
     r.onerror = () => reject(new Error("Could not read blob"));
     r.readAsDataURL(blob);
   });
-}
-/* Convert base64 (no prefix) into a Blob of the given mime type. */
-function base64ToBlob(b64, mime){
-  const clean = (b64 || "").replace(/\s/g,"");
-  const bin   = atob(clean);
-  const arr   = new Uint8Array(bin.length);
-  for (let i=0; i<bin.length; i++) arr[i] = bin.charCodeAt(i);
-  return new Blob([arr], { type: mime || "application/octet-stream" });
 }
 
 /* Resize a photo down to a sane edge length before sending to the
@@ -12323,6 +12370,29 @@ async function pendingScanGet(id){
   try { const rec = JSON.parse(text); _pendingMem[id] = rec; return rec; }
   catch(e){ return null; }
 }
+/* COPIES SENT AHEAD THAT ARE NOT GONE YET (audit F17, 2027-01-02). Stop says "Its photos will be removed from MenuCaptain", but the
+   answer of the delete was not looked at, and nothing else removes them. RULE: a copy stays on this list, with its person, until the
+   server says it is gone. Tried again at launch, when the app comes back to the front and when the phone is online. After a week the
+   phone gives up: a copy that can't be deleted must not be asked for for ever. */
+const STAGED_LEFT_KEY = "mc_staged_left";
+let _stagedBusy = false;
+async function dropStagedCopies(cfg, paths){
+  const left = ()=> waitMine(STAGED_LEFT_KEY), old = left(), now = Date.now(), tried = new Set();
+  const more = (paths || []).filter(p => !old.some(x => x.p === p)).map(p => ({ u:deviceUser(), p:p, at:now }));
+  if (!old.length && !more.length) return;
+  waitSave(STAGED_LEFT_KEY, old.filter(x => now - x.at < 7 * 24 * 3600 * 1000).concat(more));
+  if (_stagedBusy) return;                 // the round that runs takes the new ones along
+  _stagedBusy = true;
+  try {
+    for (let x; (x = left().find(y => !tried.has(y.p)));){
+      tried.add(x.p);
+      const res = await fetchWithin(apiBase(cfg) + "/api/photos?path=" + encodeURIComponent(x.p), { method:"DELETE", headers: await authHeaders(cfg) }, 30000);
+      if (res.ok || res.status === 404) waitSave(STAGED_LEFT_KEY, left().filter(y => y.p !== x.p));
+      else logMsg("WARN", "A photo sent ahead is not deleted yet (" + res.status + ")");
+    }
+  } catch(e){ logMsg("WARN", "Photos sent ahead are not deleted yet (" + ((e && e.message) || "no signal") + ")"); }
+  finally { _stagedBusy = false; }
+}
 // Forget a saved scan. deleteStaged: also remove the copies already sent ahead
 // (a job that started has the server delete them; one that never will, we do).
 // stop: the person said so, so a send that is on its way ends too.
@@ -12334,13 +12404,7 @@ async function pendingScanDrop(cfg, id, opts){
   pendingScansSave(pendingScansList().filter(p => p.id !== id));
   // Stopped after the photos went out, and no answer came: the server may be reading it. It lets that reading go.
   if (rec && rec.asked && rec.job_id && cfg && _scanStop[id]) collectScanJob(cfg, rec.job_id);
-  if (opts && opts.deleteStaged && rec && cfg){
-    const paths = (rec.staged || []).filter(Boolean);
-    for (let i = 0; i < paths.length; i++){
-      try { await fetch(apiBase(cfg) + "/api/photos?path=" + encodeURIComponent(paths[i]),
-                        { method:"DELETE", headers: await authHeaders(cfg) }); } catch(e){}
-    }
-  }
+  if (opts && opts.deleteStaged && rec && cfg) await dropStagedCopies(cfg, (rec.staged || []).filter(Boolean));
 }
 function fetchWithin(url, opts, ms){
   const AC = window.AbortController;
@@ -14297,7 +14361,7 @@ function discoveryTaste(restaurants, visits){
 // "Can't decide?" - hand the nearby spots the diner already pulled, plus their
 // taste, to a cheap model and get back ONE pick with a one-line why. Reasons
 // over already-fetched data (no extra Google cost); metered as an AI call.
-// Returns the raw text: first line = chosen spot's name, rest = the reason.
+// Returns the raw text: first line = chosen spot's number and name, rest = the reason.
 // Optional "vibe" filters for the Can't decide? pick. Each maps a friendly label
 // to a hint the model can honor using the facts it already has (cuisine, price,
 // rating, distance) - no new data needed.
@@ -14309,6 +14373,27 @@ const NEARME_MOODS = [
   { key:"treat", label:"Treat myself",      hint:"Favor a higher-end, top-rated spot; price is not a concern." },
   { key:"new",   label:"Try something new", hint:"Favor a cuisine different from the ones they usually go for." },
 ];
+
+/* Which of the offered spots the answer means (audit F15, 2027-01-02). RULE: only a spot that was offered, found by its
+   number in the list together with its name, because two branches of one restaurant have the same name. When the two
+   disagree the name counts: a name can start with a number ("4 Winds Grill"). Letters of every alphabet are kept, or a
+   name in Japanese letters turns into nothing and fits every answer. Road not taken: asking for Google's place id, a
+   long code that can come back with one wrong letter. */
+function nearbyPickMatch(line, offered){
+  const norm = s => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  const m = /^[^\p{L}\p{N}]*(\d{1,2})(?:[^\p{L}\p{N}]+(.*))?$/u.exec(line || "");
+  const numbered = m ? offered[Number(m[1]) - 1] : null;
+  const whole = norm(line), part = m ? norm(m[2]) : whole;
+  const named = t => t ? offered.find(p => norm(p.name) === t) : null;
+  if (named(whole)) return named(whole);
+  if (numbered && (!part || norm(numbered.name) === part)) return numbered;
+  if (named(part)) return named(part);
+  // A name with a note behind it, or a shortened one: the offered name closest in length.
+  const close = offered.filter(p => { const n = norm(p.name); return n && part && (part.indexOf(n) !== -1 || n.indexOf(part) !== -1); });
+  if (close.indexOf(numbered) !== -1) return numbered;
+  const off = p => Math.abs(norm(p.name).length - part.length);
+  return close.sort((a, b) => off(a) - off(b))[0] || null;
+}
 
 async function pickNearbySpot(cfg, candidates, taste, mood){
   const lines = candidates.map((c,i)=>{
@@ -14331,7 +14416,7 @@ async function pickNearbySpot(cfg, candidates, taste, mood){
     "they'd most enjoy.\n\n" +
     "Rules:\n" +
     "- Choose exactly one spot from the list below.\n" +
-    "- FIRST line of your reply: that spot's EXACT name, nothing else.\n" +
+    "- FIRST line of your reply: that spot's number in the list and its EXACT name (like \"2. Name\"), nothing else.\n" +
     "- SECOND line: one warm sentence on why, using the rating and how close it is" +
     (mood && mood.hint ? ", and the vibe they asked for" : "") + ".\n" +
     (mood && mood.hint
@@ -16363,7 +16448,6 @@ function Icon({name, size, color, fill}){
     user:    <g><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/></g>,
     map:     <g><path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2zM9 4.5v13M15 6.5v13"/></g>,
     helm:    <g><circle cx="12" cy="12" r="6.2"/><circle cx="12" cy="12" r="1.8"/><path d="M12 2.5v19M2.5 12h19M5.3 5.3l13.4 13.4M18.7 5.3L5.3 18.7"/></g>,
-    sliders: <g><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></g>,
     bookmark:<g><path d="M6.5 3.5h11v17l-5.5-4.5-5.5 4.5z"/></g>,
     userplus:<g><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c1-4 3.7-6 6.5-6s5.5 2 6.5 6M19 8v6M16 11h6"/></g>,
     phone:   <path d="M5 4h4l2 5-3 2a14 14 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A18 18 0 0 1 3 6a2 2 0 0 1 2-2Z"/>,
@@ -17570,17 +17654,10 @@ function earnedBadgeIds({restaurants, visits, menus, lists, meta}){
   if (menuCount >= 1) ids.push("first-scan");
   // ten-visits
   if ((visits || []).length >= 10) ids.push("ten-visits");
-  // five-cities: distinct r.location among restaurants with >=1 visit - the
-  // SAME rule the Year in Food recap uses for "cities you ate in".
-  const restMap = {};
-  (restaurants || []).forEach(r => { if (r && r.id) restMap[r.id] = r; });
-  const cities = {};
-  (visits || []).forEach(v => {
-    const r = (v && v.restaurant_id) ? restMap[v.restaurant_id] : null;
-    const c = (r && r.location) ? r.location.trim() : "";
-    if (c) cities[c] = true;
-  });
-  if (Object.keys(cities).length >= 5) ids.push("five-cities");
+  // five-cities: the cities of the restaurants with >=1 visit - the
+  // SAME rule the Year in Food recap uses for "cities you ate in" (citiesIn).
+  const been = new Set((visits || []).map(v => v && v.restaurant_id));
+  if (citiesIn((restaurants || []).filter(r => r && r.id && been.has(r.id))).length >= 5) ids.push("five-cities");
   // first-list: any saved published list exists
   if ((lists || []).length >= 1) ids.push("first-list");
   // share-love: tapped "Share the app" >= 5 times
@@ -19712,9 +19789,10 @@ function App({openShare}){
   }, []);
   useEffect(()=>{
     if (!ready || needSetup || !configComplete(config)) return;
-    resendPendingScans();
-    const onOnline = ()=> resendPendingScans();
-    const onVis = ()=>{ if (document.visibilityState === "visible") resendPendingScans(); };
+    const again = ()=>{ resendPendingScans(); dropStagedCopies(config); };
+    again();
+    const onOnline = again;
+    const onVis = ()=>{ if (document.visibilityState === "visible") again(); };
     window.addEventListener("online", onOnline);
     document.addEventListener("visibilitychange", onVis);
     return ()=>{ window.removeEventListener("online", onOnline); document.removeEventListener("visibilitychange", onVis); };
@@ -23718,13 +23796,13 @@ function colStatsLine(meals, places, cities){
   return bits.join(" \u00b7 ");
 }
 function colStats(members, restaurantById){
-  const places = new Set(), cities = new Set();
+  const places = new Set(), rests = new Set();
   (members || []).forEach(v => {
     places.add(v.restaurant_id || ("n:" + (v.restaurant_name || "")));
     const r = restaurantById(v.restaurant_id);
-    if (r && r.location) cities.add(r.location);
+    if (r) rests.add(r);
   });
-  return { meals: (members || []).length, places: places.size, cities: cities.size };
+  return { meals: (members || []).length, places: places.size, cities: citiesIn(Array.from(rests)).length };
 }
 // The chosen cover while it is still one of the collection's photos, else the
 // first photo of the first meal that has one.
@@ -24371,7 +24449,7 @@ function PublishedCollection({ data, replySlot }){
     else days.push({ dt: x.dt || "", items: [x] });
   });
   const places = new Set(items.map(x => (x.r || "").toLowerCase())).size;
-  const cities = new Set(items.map(x => x.c).filter(Boolean)).size;
+  const cities = citiesIn(Array.from(new Set(items.map(x => x.c).filter(Boolean))).map(c => ({ location: c }))).length;
   const sub = [colDateLine({ start: data.s, end: data.e }), colStatsLine(items.length, places, cities)].filter(Boolean).join("  \u00b7  ");
   return (
     <div className="pub-wrap">
@@ -27181,10 +27259,6 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
 // Community menu library panel on a place page. Lets you PULL a menu others have
 // already digitized for this place (keyed by Google Place ID) and SHARE this
 // place's menus back. Renders nothing unless the place is linked to Google.
-function fmtCommunityDate(iso){
-  try { return new Date(iso).toLocaleDateString(undefined, { month:"short", day:"numeric", year:"numeric" }); }
-  catch(e){ return ""; }
-}
 // PULL-ONLY: menus OTHER diners shared for this place, to add to yours. Sharing
 // your own menus lives under the place's "Share" button (ShareSheet), not here.
 function CommunityMenuPanel({cfg, restaurant, localMenus, onImport, initialOpen, initialList}){
@@ -27460,8 +27534,11 @@ function myUsualAt(visits, restId, limit){
    today" ran on each photo is not run here: it spent an AI call at the table, and the card still offers it. */
 const TONIGHT_KEY = "mc_tonight";
 const TONIGHT_LAND_MS = 3 * 3600 * 1000;
+// RULE: the day turns over when the clock on the wall says 4 am. It took four hours off the time, which is not the same on the
+// two nights a year when the clock is changed: then it turned at 3 or at 5 (audit R09, 2027-01-02).
 function tonightDay(){
-  const d = new Date(Date.now() - 4 * 3600 * 1000);
+  const d = new Date();
+  if (d.getHours() < 4) d.setDate(d.getDate() - 1);
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
 function tonightLoad(){
@@ -35544,7 +35621,6 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
     setAssign(next);
   }
   function assignEveryone(lineId){ if (!assign[lineId]) return; const next = Object.assign({}, assign); delete next[lineId]; setAssign(next); }
-  function shareEverything(){ setAssign({}); flash && flash("Everyone shares everything"); }
 
   // ---- compute ----
   // 1.636.0 (#95): the arithmetic lives in splitTotals (above), shared with the "Your splits" list.
@@ -36793,13 +36869,17 @@ const NEARME_RADIUS_SLACK_MI = 0.05;
 // rank=DISTANCE, and text search which takes no radius) can return spots past the
 // selected radius; keep only those within it. Graceful: if nothing's within, fall
 // back to the nearest few + a note, so the screen is never empty.
-function withinChosenRadius(withDist, meters){
+// `area` (audit MC-37, 2027-01-02) = the middle of the map after "Search this area". RULE: a place is kept or dropped
+// by its distance from the point that was SEARCHED. _dist is the distance from me, and that is only what the list
+// shows: six miles from home it threw away all 20 places Google had sent for that part of the map.
+function withinChosenRadius(withDist, meters, area){
   const mi = (meters || 0) / 1609.34;
   if (!mi) return { list: withDist, note: "" };
-  const within = withDist.filter(p => p._dist == null || p._dist <= mi + NEARME_RADIUS_SLACK_MI);   // same slack Google is asked for
+  const off = p => area ? distanceMiles(area.lat, area.lng, p.lat, p.lng) : p._dist;
+  const within = withDist.filter(p => off(p) == null || off(p) <= mi + NEARME_RADIUS_SLACK_MI);   // same slack Google is asked for
   if (within.length) return { list: within, note: "" };
-  return { list: withDist.slice(0, 8),
-    note: withDist.length ? ("Nothing within " + radiusLabelFor(meters) + ". These are the nearest spots.") : "" };
+  return { list: (area ? withDist.slice().sort((a, b) => off(a) - off(b)) : withDist).slice(0, 8),
+    note: withDist.length ? ((area ? "Nothing in this part of the map" : "Nothing within " + radiusLabelFor(meters)) + ". These are the nearest spots.") : "" };
 }
 // The "No matches" line names only the filters that are actually ON (1.625.0,
 // MC-TECH-014: it used to suggest 4-star+ even when 4-star+ was off, and never
@@ -37085,7 +37165,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
   const [searchQ, setSearchQ]       = useState("");       // "search a restaurant near me" box
   const [searchMode, setSearchMode] = useState(false);    // current results came from a text search
   const [nearCapped, setNearCapped] = useState(false);   // #97.2: Google sent its full 20 (the hint keys on this, not the filtered count)
-  const [wideSearch, setWideSearch] = useState(null);     // null | { capped } : last results searched the whole radius
+  const [wideSearch, setWideSearch] = useState(null);     // null | { capped, radius } : last results searched the whole radius
   // RULE (1.625.0, MC-TECH-014, Chris by card): price, 4-star+ and Top rated are
   // answered by Google over the WHOLE radius (one member search, up to 60
   // places). Without them, plain browsing keeps the single cheaper Nearby call.
@@ -37220,9 +37300,9 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
         _idx: i,
         _dist: distanceMiles(distFrom.lat, distFrom.lng, p.lat, p.lng),
       })).sort((a,b)=> (a._dist==null?1e9:a._dist) - (b._dist==null?1e9:b._dist));
-      { const rr = withinChosenRadius(withDist, radius); setResults(rr.list); setRadiusNote(rr.note); }
+      { const rr = withinChosenRadius(withDist, radius, center === base ? null : center); setResults(rr.list); setRadiusNote(rr.note); }
       setSearchMode(false);
-      setWideSearch(needsWide ? { capped: !!data.capped } : null);
+      setWideSearch(needsWide ? { capped: !!data.capped, radius } : null);
       setNearCapped(!needsWide && (data.places || []).length >= 20);
       setSearchCenter(center);
       setFetchedAt(Date.now());
@@ -37322,8 +37402,8 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
       // the shut ones still beats no pick at all.
       const openNow = shown.filter(p => p.open_now !== false
         && p.business_status !== "CLOSED_TEMPORARILY");
-      const pool = openNow.length ? openNow : shown;
-      const cand = pool.slice(0, 15).map(p => ({
+      const offered = (openNow.length ? openNow : shown).slice(0, 15);
+      const cand = offered.map(p => ({
         name: p.name,
         cuisine: cuisineFromType(p.primary_type, p.types) || "",
         rating: (typeof p.rating === "number") ? p.rating : null,
@@ -37334,12 +37414,9 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
       const text = await pickNearbySpot(cfg, cand, discoveryTaste(restaurants, visits), moodObj);
       const parts = text.split("\n").map(s => s.trim()).filter(Boolean);
       const first = parts[0] || "";
-      const reason = (parts.slice(1).join(" ").trim()) || first;
-      const norm = s => (s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
-      const nf = norm(first);
-      const match = shown.find(p => norm(p.name) === nf)
-                 || shown.find(p => nf && (nf.indexOf(norm(p.name)) !== -1 || norm(p.name).indexOf(nf) !== -1));
-      setPick({ place: match || null, name: match ? match.name : first, reason: reason, mood: activeMood });
+      const match = nearbyPickMatch(first, offered);
+      const name = match ? match.name : first.replace(/^\d{1,2}[.)]\s+/, "");
+      setPick({ place: match, name: name, reason: parts.slice(1).join(" ").trim() || name, mood: activeMood });
     } catch(err){
       // #97.18: a 402 here is the AI allowance (the pick is an AI call). It used to raise the Google-search limit
       // note, which named the wrong allowance. pickErr already carries the AI wording (limit402Message "ai").
@@ -37506,6 +37583,9 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
   );
 
   // ---------- render: search UI (Pro / unknown) ----------
+  // Audit MC-38 (2027-01-02): a place to search from is my location OR a picked city. The count, the Map button and the
+  // notes asked only for my location, so with location off a city gave a bare list and no way to the map.
+  const placed = geoState === "ok" || !!city;
   const tdef = NEARME_TYPES.find(t => t.key === typeKey) || NEARME_TYPES[0];
 
   return (
@@ -37552,7 +37632,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
         )}
 
         {/* Filters + search (only once we have a location, or a city) */}
-        {(geoState === "ok" || city) && (
+        {placed && (
           <div style={{padding:"12px 14px", borderBottom:"1px solid var(--line-soft)"}}>
             {/* 1.647.0: where the search looks. Orange edge while it is another city, so it is never missed. */}
             <button type="button" className={"card nm-where" + (city ? " nm-city" : "")} onClick={()=> setCityOpen(true)}
@@ -37646,7 +37726,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
         {limitCard}
 
         {/* Results header: count + freshness + view toggle */}
-        {geoState === "ok" && (fetchedAt || loading) && (
+        {placed && (fetchedAt || loading) && (
           <div className="row" style={{justifyContent:"space-between", alignItems:"center", padding:"8px 14px"}}>
             <span className="faint" style={{fontSize:12}}>
               {loading ? "Searching..."
@@ -37662,7 +37742,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
         )}
 
         {/* #97.1: the settings changed since this list was fetched. */}
-        {geoState === "ok" && stale && (
+        {placed && stale && (
           <div className="tiny nm-stale" role="status" style={{margin:"0 14px 8px", padding:"8px 12px", borderRadius:10,
                lineHeight:1.45, background:"var(--surface-2, rgba(127,127,127,0.10))"}}>
             {/* Batch B (Media): the second sentence is true only when the button says Update results and a tap
@@ -37676,7 +37756,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
             distance, a wider chip brings back the same 20 (3 mi and 5 mi matched in the audit). Say that, and name
             what does reach farther: a cuisine (the 20 nearest of that kind), price or 4-star+ (searches the whole
             distance, up to 60), or a name. Keyed on Google's own count, so the type filter can't hide it. */}
-        {geoState === "ok" && !loading && !searchMode && !wideSearch && !chipsHeld && !stale && nearCapped && results.length > 0 && (
+        {placed && !loading && !searchMode && !wideSearch && !chipsHeld && !stale && nearCapped && results.length > 0 && (
           <div className="tiny faint nm-cap20" style={{padding:"0 14px 8px", lineHeight:1.45}}>
             {/* Batch B (Media): with a cuisine already on, "pick a cuisine" is advice already taken (these are
                 the 20 nearest of that cuisine). Price and 4★+ still search the whole distance. */}
@@ -37686,18 +37766,18 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
         )}
         {/* 1.634.0 (#91 retest): a chip changed and its search is waiting or running. The list below still shows
             the last search's answer, so say a new one is on its way. */}
-        {geoState === "ok" && !searchMode && chipsHeld && (
+        {placed && !searchMode && chipsHeld && (
           <div className="tiny faint nm-again" role="status" style={{padding:"0 14px 8px", lineHeight:1.45}}>
             {"Searching all of " + radiusLabelFor(radiusM) + (wideSig ? " with your filters..." : " again...")}
           </div>
         )}
         {/* 1.625.0: a wide search covered the whole radius; say so, and name the
             cap only when Google actually stopped at 60. */}
-        {geoState === "ok" && !loading && !searchMode && wideSearch && results.length > 0 && !dirty && (
+        {placed && !loading && !searchMode && wideSearch && results.length > 0 && !dirty && (
           <div className="tiny faint" style={{padding:"0 14px 8px", lineHeight:1.45}}>
             {wideSearch.capped
-              ? "Searched all of " + radiusLabelFor(radiusM) + ": showing the first 60 matches (Google's cap). A smaller radius finds the rest."
-              : "Searched all of " + radiusLabelFor(radiusM) + " for your filters."}
+              ? "Searched all of " + radiusLabelFor(wideSearch.radius) + ": showing the first 60 matches (Google's cap). A smaller radius finds the rest."
+              : "Searched all of " + radiusLabelFor(wideSearch.radius) + " for your filters."}
           </div>
         )}
 
@@ -46720,17 +46800,6 @@ function guestToken(){
     return _memGuestToken;
   }
 }
-// Whether this token will still exist next time. A memory-only token dies with
-// the tab, so it must NEVER be bound to a person: the link would point at a
-// token that can never return, and the next visit from that same guest would
-// look like somebody new. Identity writes are gated on this.
-function guestTokenIsStable(){
-  try {
-    localStorage.setItem("__mc_tok_probe", "1");
-    localStorage.removeItem("__mc_tok_probe");
-    return true;
-  } catch(e){ return false; }
-}
 
 // Combine everyone's picks into a single bring-home tally.
 // Display label for a pick: the dish's own name, with the section in front only when the dish alone is
@@ -54356,18 +54425,21 @@ function ProfileCard({config, onProfileChange}){
   },[]);
 
   // live availability check (debounced); skipped when the handle is unchanged.
+  // `live` (audit F11, 2027-01-02): clearing the timer stops a question that was not asked yet, not one on its way. Its answer
+  // came after the next letter and was shown for the new name. RULE: an answer counts only for the name that is in the box now.
   useEffect(()=>{
     setMsg("");
     const h = handle.trim().toLowerCase();
+    let live = true;
     if (checkTimer.current) clearTimeout(checkTimer.current);
     if (!h || (current && h === (current.username || ""))){ setCheck(null); setChecking(false); return; }
     setChecking(true);
     checkTimer.current = setTimeout(async ()=>{
-      try { const r = await checkUsername(config, h); setCheck(r); }
-      catch(e){ setCheck(null); }
-      finally { setChecking(false); }
+      try { const r = await checkUsername(config, h); if (live) setCheck(r); }
+      catch(e){ if (live) setCheck(null); }
+      finally { if (live) setChecking(false); }
     }, 450);
-    return ()=>{ if (checkTimer.current) clearTimeout(checkTimer.current); };
+    return ()=>{ live = false; if (checkTimer.current) clearTimeout(checkTimer.current); };
     // eslint-disable-next-line
   },[handle]);
 
@@ -54536,14 +54608,15 @@ function UsernameNudge({config, onClose, onClaimed}){
 
   useEffect(()=>{
     const h = handle.trim().toLowerCase();
+    let live = true;      // as in ProfileCard: a late answer about an older name is dropped
     if (t.current) clearTimeout(t.current);
     if (!h){ setCheck(null); setChecking(false); return; }
     setChecking(true);
     t.current = setTimeout(async ()=>{
-      try { setCheck(await checkUsername(config, h)); } catch(e){ setCheck(null); }
-      finally { setChecking(false); }
+      try { const r = await checkUsername(config, h); if (live) setCheck(r); } catch(e){ if (live) setCheck(null); }
+      finally { if (live) setChecking(false); }
     }, 450);
-    return ()=>{ if (t.current) clearTimeout(t.current); };
+    return ()=>{ live = false; if (t.current) clearTimeout(t.current); };
     // eslint-disable-next-line
   },[handle]);
 
@@ -54956,21 +55029,6 @@ function splitWhoHadWhat(split){
   });
   return names.map(n => ({ name:n, items:(byName[n] || []) }))
               .filter(row => row.items.length);
-}
-
-/* Does a name written on a split refer to a person tagged on the visit? Chris
-   writes surnames on a check ("Witherspoon") and full names on a visit ("David
-   Witherspoon"), so an exact match finds nothing and a FIRST-name rule - which
-   is what likelySamePerson does - finds nothing either. Any whole word
-   matching any whole word is what actually corresponds to how people label a
-   receipt.
-
-   Whole words only: "Ann" must not match "Joanne". */
-function splitNameMatches(splitName, personName){
-  const a = String(splitName || "").trim().toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  const b = String(personName || "").trim().toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  if (!a.length || !b.length) return false;
-  return a.some(w => w.length > 1 && b.indexOf(w) >= 0);
 }
 
 /* How many whole words two names share. The strength of a match, not just
@@ -58198,16 +58256,21 @@ function SettingsView({onGetStarted, onSignOut, signingOut, homeMeals, config, p
     if (delText.trim().toUpperCase() !== "DELETE" || delBusy) return;
     setDelBusy(true); setDelErr("");
     logMsg("DELETE","Account deletion requested by user");
+    // Audit F12, 2027-01-02. It said "Nothing was deleted" when the line broke, but the server may have finished before that.
+    // RULE: say only what is known. A second try is safe and settles it: the server answers "deleted" for what is already gone.
+    const maybe = "No clear answer came back, so your account may already be deleted. Wait a minute, then tap the button again to make sure.";
+    let sent = false;
     try {
       const headers = await authHeaders(config);
       headers["Content-Type"] = "application/json";
+      sent = navigator.onLine !== false;
       const res = await fetch(apiBase(config) + "/api/account/delete", {
         method:"POST", headers, body: JSON.stringify({ confirm:"DELETE" }),
       });
       const data = await res.json().catch(()=> ({}));
       if (!res.ok){
-        const msg = (data && data.detail) || ("Delete failed (" + res.status + ")");
-        logMsg("ERROR","Account delete refused: " + msg);
+        const msg = (data && typeof data.detail === "string" && data.detail) || (res.status >= 500 ? maybe : "That didn't work. Wait a minute, then try again.");
+        logMsg("ERROR","Account delete refused (" + res.status + "): " + msg);
         setDelErr(msg); setDelBusy(false); return;
       }
       logMsg("DELETE","Account deleted on the server - wiping this device");
@@ -58216,7 +58279,7 @@ function SettingsView({onGetStarted, onSignOut, signingOut, homeMeals, config, p
       leaveDevice("deleted");   // clears everything of this person and reloads to sign-in
     } catch(err){
       logMsg("ERROR","Account delete network failure: " + err.message);
-      setDelErr("Network error. Nothing was deleted. Try again.");
+      setDelErr(sent ? maybe : "We couldn't connect, so nothing was sent. Check your connection, then try again.");
       setDelBusy(false);
     }
   }
@@ -59132,11 +59195,25 @@ function SetupScreen({initial, onSave, onClose, asOverlay}){
     setBusy(true);
     try {
       logMsg("AUTH","Requesting password reset for " + email.trim());
-      await askWithin(SUPABASE_URL + "/auth/v1/recover", {
+      const res = await askWithin(SUPABASE_URL + "/auth/v1/recover", {
         method:"POST",
         headers:{ "Content-Type":"application/json", "apikey":SUPABASE_PUBLISHABLE_KEY },
         body:JSON.stringify({ email:email.trim() }),
       });
+      // Audit F10, 2027-01-02: any answer counted as sent, so people waited for a mail that never came. RULE: a failure is said,
+      // in words that never mention an account. "Only request this after N seconds" means that a link went out a moment ago, so
+      // it gets the usual message. Known and accepted: a mail can only fail for an address WITH an account, so a failure hints
+      // at one. Create account says that openly anyway, and silence left the owner of the account waiting.
+      if (!res.ok){
+        const data = await res.json().catch(()=> ({})), msg = String((data && (data.msg || data.message)) || "");
+        logMsg("ERROR","Password reset not accepted (" + res.status + "): " + msg);
+        if (!/only request this after/i.test(msg)){
+          setErr(res.status === 429 ? "Too many reset links were asked for just now, so yours was not sent. Wait a few minutes, then try again."
+            : res.status < 500 && /email/i.test(msg) ? "That email address doesn't look right. Check it, then try again."
+            : "We couldn't send the reset link just now. Wait a few minutes, then try again.");
+          setBusy(false); return;
+        }
+      }
       // Always the same message - never reveal whether an account exists.
       setBusy(false);
       setMode("signin");
@@ -59594,7 +59671,7 @@ class ErrorBoundary extends React.Component {
     const qm = (location.search || "").match(/[?&]list=([^&]+)/);
     if (qm) raw = qm[1];
     else { const h = location.hash || ""; if (h.indexOf("#list=") === 0) raw = h.slice(6); }
-    if (raw) published = decodeListPayload(raw);
+    if (raw) published = decodeListPayload(raw) || {};   // {}: the page says that the link is broken. It used to open the app without a word (V2-05)
   } catch(e){ published = null; }
   // Shared-menu links. Primary: ?ms=<slug> -> fetch the blob from the backend (no
   // URL-length limit). Legacy/inline: ?menu=<encoded> decodes directly.
@@ -59606,7 +59683,7 @@ class ErrorBoundary extends React.Component {
   let publishedMenu = null;
   try {
     const mm = (location.search || "").match(/[?&]menu=([^&]+)/);
-    if (mm) publishedMenu = decodeMenuPayload(mm[1]);
+    if (mm) publishedMenu = decodeMenuPayload(mm[1]) || {};
   } catch(e){ publishedMenu = null; }
   // Shared-visit links. Primary path: ?vs=<slug> -> fetch the blob from the
   // backend (no URL-length limit). Legacy/inline: ?visit=<encoded> decodes directly.
@@ -59622,7 +59699,7 @@ class ErrorBoundary extends React.Component {
   let publishedVisit = null;
   try {
     const vm = (location.search || "").match(/[?&]visit=([^&]+)/);
-    if (vm) publishedVisit = decodeVisitPayload(vm[1]);
+    if (vm) publishedVisit = decodeVisitPayload(vm[1]) || {};
   } catch(e){ publishedVisit = null; }
   // Group-order links (?g=<code>) render the no-account guest screen.
   // Codes must END cleanly: a value like "1.493.0" is a version, not a code.
