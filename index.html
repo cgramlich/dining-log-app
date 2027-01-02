@@ -493,7 +493,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .lb-blk{ height:64px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; background:var(--n-soft); } .lb-blk b{ font:400 28px/1 var(--serif); } .lb-blk span{ font-size:12.5px; } .lb-trophy{ display:block; width:58px; margin:2px auto 0; }
     .lb-step.p2 .lb-blk{ height:82px; } .lb-step.p1 .lb-trophy{ width:72px; } .lb-step.p1 .lb-blk{ height:106px; background:var(--n-solid); color:var(--n-onsolid); }
     /* A captured meal (1.691.0): its start and its end. */
-    .cap-row{ width:100%; } .cap-top{ border-top:1px solid var(--n-line); border-bottom:1px solid var(--n-line); margin-bottom:14px; }
+    .cap-row{ width:100%; } .sc-row.cap-top{ border-top:1px solid var(--n-line); margin-bottom:14px; }
     .mdone-p{ display:grid; gap:4px; margin:16px 0 4px; grid-template-columns:repeat(3, 1fr); } .mdone-p.n1{ grid-template-columns:1fr; } .mdone-p.n2{ grid-template-columns:1fr 1fr; } .mdone-p > *{ width:100%; aspect-ratio:1; object-fit:cover; } .mdone-p.n1 > *{ aspect-ratio:16/10; } .mdone-x{ margin-top:8px; }
     /* To go (1.691.0): what went home, on a visit and in its sheet. */
     .togo-l{ display:flex; align-items:center; gap:7px; } .togo-l svg{ flex:none; } .togo-tap{ min-height:44px; padding:0; background:none; border:0; color:var(--n-ink); font:400 14.5px/1.3 'Outfit',sans-serif; cursor:pointer; }
@@ -5955,7 +5955,7 @@ you turn off **Count shared dishes as mine** in Settings. One you marked Loved a
 
 **Took something home?** Under your dishes, tap **Took something home?** and choose what went home and for whom: for yourself, for later, or for
 somebody who wasn't there. It stays one visit and one check. The visit then says **To go for** and their name, and nobody is added to the people at your
-table. Ask them later how it was, and write it on the dish. Was the whole order takeout? Turn on **All of it was to go**.
+table. Split the check, and what you took home starts on you. Ask them later how it was, and write it on the dish. Was the whole order takeout? Turn on **All of it was to go**.
 
 **Scan the check.** Tap **Scan the check** at the top of What you had, and photograph the itemized receipt. **From the check** opens with
 what it found, in three parts. **Already on your visit**: the dishes you marked, now with a price, with your photo, note
@@ -12470,9 +12470,9 @@ function joinVisitDishes(v){
     // What only the other copy knows (the check's price, a photo) comes along; what yours says stays.
     const fill = {};
     Object.keys(d).forEach(k => { const mine = out[i][k];
-      if (["name", "who", "also", "ours"].indexOf(k) < 0 && (mine == null || mine === "" || (Array.isArray(mine) && !mine.length))) fill[k] = d[k]; });
+      if (["name", "who", "also", "ours", "togo"].indexOf(k) < 0 && (mine == null || mine === "" || (Array.isArray(mine) && !mine.length))) fill[k] = d[k]; });
     out[i] = Object.assign({}, out[i], fill);
-    if (out[i].ours) return;
+    if (out[i].ours || (d.togo && !out[i].togo)) return;
     const also = dishPeople(out[i]).concat(dishPeople(d)).filter((n, k, a) => a.indexOf(n) === k);
     if (also.length) out[i] = Object.assign({}, out[i], { also: also });
   });
@@ -33890,9 +33890,11 @@ function ExpenseSheet({data, cfg, onClose, onUpgrade, onHome}){
 
 /* What a split starts from (1.663.0): the check's lines when one was read, else the dishes with a price, each with who
    had it. You are "Me" until your own name is known. Only an answer of "Everyone had their own" puts names on lines:
-   shared dishes, and ones nobody was named for, stay unassigned, which in a split means everyone. */
+   shared dishes, and ones nobody was named for, stay unassigned, which in a split means everyone. What you took home is
+   yours to pay, whatever the answer was: the person it is for does not sit there, and the others did not eat it. */
 function splitSeedLines(items, dishes, ate){
   const who = d => {
+    if (d && d.togo) return ["Me"];
     if (ate !== "own" || !d || d.ours || d.who === TABLE_WHO) return null;
     return (d.who ? [] : ["Me"]).concat(dishPeople(d));
   };
@@ -33905,7 +33907,7 @@ function visitPeopleNames(v){
   const out = [];
   const put = n => { n = String(n || "").trim(); if (n && !out.some(x => dishKeyOf(x) === dishKeyOf(n))) out.push(n); };
   ((v && v.companions) || []).forEach(c => put((c && c.name) || personDisplay(c)));
-  visitAllDishes(v).forEach(d => dishPeople(d).forEach(put));
+  visitAllDishes(v).forEach(d => { if (d && !d.togo) dishPeople(d).forEach(put); });      // food for somebody at home seats nobody: not in a split, not in the expense report
   return out.length ? out : null;
 }
 function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraft, onClose, flash,
@@ -38523,17 +38525,25 @@ function WhoChips({ dish, names, onTap }){
 function ToGoSheet({ dishes, roster, all, onSave, onClose }){
   const was = (dishes || []).filter(d => d && d.togo);
   const [on, setOn] = useState(()=> was.map(d => dishKeyOf(d)));
-  const [who, setWho] = useState(()=> { const p = was.map(d => dishPeople(d)).find(x => x.length); return p ? p[0] : ""; });
+  // For whom, per dish. A name chosen here goes to the dishes marked here. What was saved before keeps its own name, and is
+  // renamed only when nothing new is marked (you came back to correct the name).
+  const old = {}; was.forEach(d => { old[dishKeyOf(d)] = dishPeople(d)[0] || ""; });
+  const [who, setWho] = useState(()=> { const p = was.map(d => dishPeople(d)[0] || ""); return p.length && p.every(x => x === p[0]) ? p[0] : ""; });
+  const [asked, setAsked] = useState(false);       // a name was chosen in this sheet
   const [more, setMore] = useState([]);            // dishes typed here
   const [typed, setTyped] = useState(""), [name, setName] = useState(""), [naming, setNaming] = useState(false);
   const [whole, setWhole] = useState(!!all);
   const list = (dishes || []).filter(d => d && d.name).map(d => ({ name: d.name, price: d.price })).concat(more.map(n => ({ name: n })));
+  const isNew = k => !(k in old), fresh = on.some(isNew), chosen = naming ? name.trim() || who : who;
+  const whoOf = k => !isNew(k) && (fresh || !asked) ? old[k] : chosen;
+  const pick = n => { setWho(n); setNaming(false); setAsked(true); };
   const flip = n => { const k = dishKeyOf(n); setOn(x => x.indexOf(k) >= 0 ? x.filter(y => y !== k) : x.concat([k])); };
   const add = ()=>{ const n = typed.trim(); if (!n) return; if (!list.some(d => dishKeyOf(d) === dishKeyOf(n))) setMore(m => m.concat([n])); setOn(x => x.concat([dishKeyOf(n)])); setTyped(""); };
   const people = [who].concat((roster || []).map(p => p.name)).filter((n, i, a) => n && a.findIndex(x => dishKeyOf(x) === dishKeyOf(n)) === i).slice(0, 6);
   const save = ()=>{
     const last = typed.trim(), names = more.concat(last && !list.some(d => dishKeyOf(d) === dishKeyOf(last)) ? [last] : []), keys = on.concat(last ? [dishKeyOf(last)] : []);
-    onSave({ keys: whole ? [] : keys, add: whole ? [] : names.filter(n => keys.indexOf(dishKeyOf(n)) >= 0), who: (naming ? name.trim() || who : who), all: whole });
+    const to = {}; keys.forEach(k => { to[k] = last && k === dishKeyOf(last) ? chosen : whoOf(k); });
+    onSave({ keys: whole ? [] : keys, add: whole ? names : names.filter(n => keys.indexOf(dishKeyOf(n)) >= 0), who: to, all: whole });
   };
   return (
     <div className="sheet-bg" onClick={onClose}>
@@ -38545,7 +38555,7 @@ function ToGoSheet({ dishes, roster, all, onSave, onClose }){
           <div className="togo-list">
             {list.map(d => { const o = on.indexOf(dishKeyOf(d)) >= 0; return (
               <button key={d.name} type="button" className="sc-row" role="checkbox" aria-checked={o} onClick={()=> flip(d.name)}>
-                <span className={"togo-box" + (o ? " on" : "")} aria-hidden="true">{o ? <Icon name="check" size={15} /> : null}</span><span>{d.name}</span>{d.price ? <small>{fmtPrice(d.price)}</small> : null}</button>); })}
+                <span className={"togo-box" + (o ? " on" : "")} aria-hidden="true">{o ? <Icon name="check" size={15} /> : null}</span><span>{d.name}{o && whoOf(dishKeyOf(d.name)) ? <small>{"For " + whoOf(dishKeyOf(d.name))}</small> : null}</span>{d.price ? <small>{fmtPrice(d.price)}</small> : null}</button>); })}
             <form className="sc-type" onSubmit={e=>{ e.preventDefault(); add(); }}>
               <ClearInput value={typed} onChange={e=> setTyped(e.target.value)} placeholder="Another dish" aria-label="Another dish" />
               <button type="submit" className="btn ghost" disabled={!typed.trim()}>Add</button>
@@ -38553,9 +38563,9 @@ function ToGoSheet({ dishes, roster, all, onSave, onClose }){
           </div>
           <div className="sc-q" style={{marginTop:18}}>For whom?</div>
           <div className="who-row" role="group" aria-label="For whom?">
-            <button type="button" className={"who-c" + (!who && !naming ? " on" : "")} aria-pressed={!who && !naming} onClick={()=>{ setWho(""); setNaming(false); }}>Me, for later</button>
-            {people.map(n => <button key={n} type="button" className={"who-c" + (who === n && !naming ? " on" : "")} aria-pressed={who === n && !naming} onClick={()=>{ setWho(n); setNaming(false); }}>{n}</button>)}
-            <button type="button" className={"who-c" + (naming ? " on" : "")} aria-pressed={naming} onClick={()=> setNaming(true)}>Someone else</button>
+            <button type="button" className={"who-c" + (!who && !naming ? " on" : "")} aria-pressed={!who && !naming} onClick={()=> pick("")}>Me, for later</button>
+            {people.map(n => <button key={n} type="button" className={"who-c" + (who === n && !naming ? " on" : "")} aria-pressed={who === n && !naming} onClick={()=> pick(n)}>{n}</button>)}
+            <button type="button" className={"who-c" + (naming ? " on" : "")} aria-pressed={naming} onClick={()=>{ setNaming(true); setAsked(true); }}>Someone else</button>
           </div>
           {naming ? <ClearInput value={name} onChange={e=> setName(e.target.value)} placeholder="Name" aria-label="Name" autoFocus /> : null}
           {who || naming ? <div className="tiny faint" style={{marginTop:8}}>{"This doesn\u2019t say that " + (naming ? name.trim() || "they" : who) + (naming && !name.trim() ? " were" : " was") + " at the table with you."}</div> : null}
@@ -38896,9 +38906,9 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
     setDishes(ds => ds.map(d => {
       const go = x.keys.indexOf(dishKeyOf(d)) >= 0; if (!go && !d.togo) return d;
       const y = Object.assign({}, d); delete y.togo; delete y.who; delete y.also; delete y.ours;
-      if (go){ y.togo = true; if (x.who) y.who = x.who; } else if (ate === "shared") y.ours = true;
+      const to = x.who[dishKeyOf(d)]; if (go){ y.togo = true; if (to) y.who = to; } else if (ate === "shared") y.ours = true;
       return y;
-    }).concat(x.add.filter(n => !ds.some(d => dishKeyOf(d) === dishKeyOf(n))).map(n => { const y = Object.assign(newDish(n), { togo: true }); delete y.ours; if (x.who) y.who = x.who; return y; })));
+    }).concat(x.add.filter(n => !ds.some(d => dishKeyOf(d) === dishKeyOf(n))).map(n => { const y = Object.assign(newDish(n), x.all ? {} : { togo: true }), to = x.who[dishKeyOf(n)]; if (!x.all){ delete y.ours; if (to) y.who = to; } return y; })));
   }
   function tapWho(name, tap){ setDishes(ds => ds.map(d => d.name === name ? dishWithWho(d, tap) : d)); }
   // Everyone who can have a dish: the people on the visit, and anyone a dish already names (taken off the visit since).

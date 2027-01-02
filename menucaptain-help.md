@@ -819,7 +819,7 @@ you turn off **Count shared dishes as mine** in Settings. One you marked Loved a
 
 **Took something home?** Under your dishes, tap **Took something home?** and choose what went home and for whom: for yourself, for later, or for
 somebody who wasn't there. It stays one visit and one check. The visit then says **To go for** and their name, and nobody is added to the people at your
-table. Ask them later how it was, and write it on the dish. Was the whole order takeout? Turn on **All of it was to go**.
+table. Split the check, and what you took home starts on you. Ask them later how it was, and write it on the dish. Was the whole order takeout? Turn on **All of it was to go**.
 
 **Scan the check.** Tap **Scan the check** at the top of What you had, and photograph the itemized receipt. **From the check** opens with
 what it found, in three parts. **Already on your visit**: the dishes you marked, now with a price, with your photo, note
