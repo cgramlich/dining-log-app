@@ -3624,12 +3624,16 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .go-waiting{ font-weight:600; color:var(--accent); padding:8px 10px; font-size:14px; }
     .go-in{ font-size:11px; color:var(--text-faint); margin-left:8px; font-weight:500; }
     .go-wait{ font-size:11px; color:var(--accent); margin-left:8px; font-weight:500; }
-    .go-split-row{ display:flex; justify-content:space-between; align-items:center; padding:13px 4px; margin-top:8px; border-top:1px solid var(--line-soft); cursor:pointer; }
+    .go-split-row{ display:flex; justify-content:space-between; align-items:center; width:100%; min-height:44px; padding:13px 4px; margin-top:8px; background:none; border:0; border-top:1px solid var(--line-soft);
+      font:inherit; color:inherit; text-align:left; cursor:pointer; }
+    .go-split-row:focus-visible, .go-tap > div:focus-visible, .go-gitem-row .go-check:focus-visible, .ago-row:focus-visible, .ask-head:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+    :root .go-split .go-split-row{ border-top:0; padding:10px 0; margin:-12px 0 7px; }   /* open, it is the card's heading: 44px to tap, without more air around it */
     .go-split-title{ font-weight:600; font-size:14px; }
     .go-split{ margin-top:10px; }
-    .go-split-line{ display:flex; justify-content:space-between; padding:7px 2px; font-size:14.5px; }
-    .go-split-name{ color:var(--text); }
-    .go-split-amt{ color:var(--text); font-variant-numeric:tabular-nums; }
+    .go-split-line{ display:flex; justify-content:space-between; gap:12px; padding:7px 2px; font-size:14.5px; }
+    .go-split-name{ color:var(--text); min-width:0; overflow-wrap:anywhere; }
+    .go-split-amt{ flex:none; color:var(--text); font-variant-numeric:tabular-nums; }
+    .go-split-miss{ margin:0 2px 8px; line-height:1.45; color:var(--text); overflow-wrap:anywhere; }
     .go-split-total{ border-top:1px solid var(--line-soft); margin-top:4px; padding-top:9px; font-weight:600; }
     .pub-kicker{ font-size:11.5px; letter-spacing:0.16em; text-transform:uppercase; color:var(--accent); text-align:center; }
     .pub-title{ font-family:var(--serif); font-weight:600; font-size:34px; line-height:1.12;
@@ -4819,8 +4823,13 @@ function googleMetaFrom(c){
 }
 
 // ---- Duplicate-place detection -----------------------------------------
-// Normalize a place name for loose comparison (case/punctuation-insensitive).
-function normPlaceName(s){ return (s || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+/* Normalize a place name for "is this the same place?": capitals, accents, signs and double spaces are set aside.
+   RULE (#134, 2027-01-02): the letters and digits of EVERY alphabet count, and so do the marks that are part of a letter (Thai,
+   Hindi). Only a to z was kept, so two Japanese names that both end in "East" were one place: Just add opened the other one, and
+   a vote took it for a choice already made. Nothing is saved under this key. For a name in Latin letters it is what it was, with
+   accents now set aside everywhere, as Just add and the vote did already. */
+function normPlaceName(s){ return foldText(s).replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim(); }
+const otherAlphabet = key => /[^\u0000-\u024f]/.test(key);      // of a name that normPlaceName made
 // Does the user already have this Google candidate saved? Returns
 // { place, hard } - hard=true is a certain match (same Google place_id); a soft
 // match is same name AND same city (or within ~0.15mi, or neither has a city to
@@ -4838,7 +4847,8 @@ function findExistingPlace(restaurants, c){
   const soft = rs.find(r => {
     if (!r || normPlaceName(r.name) !== cn) return false;
     const rcity = normPlaceName(r.location);
-    if (ccity && rcity) return ccity === rcity;
+    // "Tokyo" and the same city in Japanese letters do not speak against each other: then the map decides, as before.
+    if (ccity && rcity && (ccity === rcity || otherAlphabet(ccity) === otherAlphabet(rcity))) return ccity === rcity;
     if (r.lat != null && r.lng != null && c.lat != null && c.lng != null){
       const d = distanceMiles(r.lat, r.lng, c.lat, c.lng);
       return d != null && d < 0.15;
@@ -28047,7 +28057,8 @@ function RestaurantDetail({plan, onPlan, onOpenPlan, restaurant, menus, visits, 
   // 1.690.0: after "This one" the details come by themselves (before, a second button had to be found), and a different name
   // is offered. RULE: a name is never changed without a yes, because people give places their own names.
   async function pickLink(c){
-    const differs = !!c.name && normPlaceName(c.name) !== normPlaceName(r.name);
+    const plain = s => String(s || "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();   // an accent is a difference here: Google's spelling is worth the offer
+    const differs = !!c.name && plain(c.name) !== plain(r.name);
     const name = differs && await ask({ title: "Use Google\u2019s name?", why: "You have \u201c" + r.name + "\u201d. Google calls it \u201c" + c.name + "\u201d.",
       yes: "Use Google\u2019s name", no: "Keep mine", dismiss: false }) ? c.name : "";
     fillAfterLink.current = true;
@@ -37446,7 +37457,7 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
   }
 
   // ---- dedup against the user's saved places ----
-  function normName(s){ return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+  const normName = normPlaceName;      // #134: a copy of it here dropped the same letters, for two places on one street
   function hardMatch(placeId){
     if (!placeId) return null;
     return findPlaceByGoogleId(restaurants, placeId);
@@ -43371,8 +43382,14 @@ function scanWhere(jobId, v){
   } catch(e){}
   return v === undefined ? null : v;
 }
-// Does the name printed on the menu say the same as the place you chose? "Tavern" and "Kristin's Tavern" do.
-function sameHouse(a, b){ const x = normPlaceName(a), y = normPlaceName(b); return !x || !y || x === y || x.indexOf(y) !== -1 || y.indexOf(x) !== -1; }
+// Does the name printed on the menu say the same as the place you chose? "Tavern" and "Kristin's Tavern" do. When only one of the two
+// has letters of another alphabet, those are left out: a menu often prints one of a place's two names.
+function sameHouse(a, b){
+  let x = normPlaceName(a), y = normPlaceName(b);
+  if (otherAlphabet(x) !== otherAlphabet(y)) [x, y] = [x, y].map(k => k.replace(/[^a-z0-9]+/g, " ").trim());
+  else if (otherAlphabet(x)) [x, y] = [x, y].map(k => k.replace(/ /g, ""));      // Japanese and Chinese names are written with and without spaces
+  return !x || !y || x === y || x.indexOf(y) !== -1 || y.indexOf(x) !== -1;
+}
 function ScanMenuFlow({config, restaurants, menus, presetRestaurantId, presetMenuId, addToMenuId,
                        resumeJob, photoFirst, onClose, onSave, onOpenPlace}){
   // 1.659.0 Add pages: the saved menu new pages join (a tester, 2026-12-19). Its dishes, photos, loves and notes stay;
@@ -46165,7 +46182,7 @@ function GuestIdentityPrompt({cfg, unknown, onDone, voteCode}){
         <div className="chips" style={{marginBottom:9}}>
           {suggested.map(c => (
             <span key={c.id} className="chip pick" style={{cursor: busy ? "default" : "pointer"}}
-              onClick={()=> { if (!busy) commit({ person_user_id: c.id }); }}>
+              {...asButton(()=> { if (!busy) commit({ person_user_id: c.id }); })}>
               {c.name}
             </span>
           ))}
@@ -46751,22 +46768,32 @@ function computeSplit(menuSnapshot, picks, receipt, mode){
   }
 
   // ---- Menu-price estimate: used before a receipt is scanned ----
+  // RULE (#135): a dish without a set price (blank, MP, "14 to 18") is named and counted, never left out in silence: Soup $12 and a Pie at
+  // MP read "Total $12.00", and Even said $6 each. `missing` = those dishes, `waits` = how many of them a person has. "Free" is a price: 0.
+  const priceOf = raw => { const v = parsePrice(raw); return v == null && /^(free|[^\d\s]?\s*0+([.,]0+)?)$/i.test(String(raw == null ? "" : raw).trim()) ? 0 : v; };
+  const noPrice = new Map();
   const priceByName = Object.create(null);
   ((menuSnapshot && menuSnapshot.sections) || []).forEach(s =>
     (s.items || []).forEach(it => {
       const k = groupNorm(it.name);
-      const v = parsePrice(it.price);
-      if (k && v != null) priceByName[k] = v;
+      const v = priceOf(it.price);
+      if (k && v != null && (v > 0 || priceByName[k] == null)) priceByName[k] = v;
     }));
   let anyPrice = false;
+  const waits = [];
   const subtotals = guests.map(g => {
-    let sum = 0;
+    let sum = 0, wait = 0;
     (g.picks || []).forEach(p => {
       const at = goFindPick(menuSnapshot, p);          // the menu it was picked from, when two menus price it differently
-      const own = at && at.level > 1 ? parsePrice(menuSnapshot.sections[at.si].items[at.ii].price) : null;
-      const v = own != null ? own : priceByName[groupNorm(p.item)];
-      if (v != null){ sum += Math.round(v * 100 * (Number(p.qty) || 1)); anyPrice = true; }
+      const mine = at && at.level > 1;
+      const own = mine ? priceOf(menuSnapshot.sections[at.si].items[at.ii].price) : null;
+      // With two menus in the order, the other menu's price for a dish of this name is not this one's price.
+      const v = own != null ? own : mine && menuSnapshot.menus ? null : priceByName[groupNorm(p.item)];
+      const qty = Number(p.qty) || 1;
+      if (v != null){ sum += Math.round(v * 100 * qty); if (v > 0) anyPrice = true; }
+      else { const nm = pickLabel(p, menuSnapshot) || "A dish"; wait += qty; noPrice.set(nm, (noPrice.get(nm) || 0) + qty); }
     });
+    waits.push(wait);
     return sum;
   });
   const total = subtotals.reduce((s, x) => s + x, 0);
@@ -46775,6 +46802,16 @@ function computeSplit(menuSnapshot, picks, receipt, mode){
       rows: names.map(nm => ({ name: nm, amount: 0 })),
       shared: 0, total: 0, basis: "noprice",
       note: "This menu doesn't have prices, so amounts aren't available yet. Scan the receipt to split the real check."
+    };
+  }
+  if (noPrice.size){
+    const missing = Array.from(noPrice, x => ({ name: x[0], qty: x[1] }));
+    // No shares in an even split: a part of a sum that isn't complete looks like what each one owes.
+    return {
+      rows: mode === "even" ? [] : names.map((nm, i) => ({ name: nm, amount: subtotals[i] / 100, waits: waits[i] })),
+      shared: 0, total: total / 100, basis: "partial", missing: missing,
+      note: mode === "even" ? "Scan the receipt to split the whole check evenly."
+        : "Estimate from menu prices, before tax. Scan the receipt to match the real check."
     };
   }
   const parts = mode === "even" ? centParts(total, names.map(() => 1)) : subtotals;
@@ -47033,6 +47070,17 @@ function aggregatePicks(picks, menu){
 // ordered each item, distributing tax/tip proportionally so the per-person
 // amounts add up to the actual check. Before a receipt is scanned it shows a
 // menu-price estimate. Host-only (rendered inside the host screen).
+// "3 dishes have no set price: 2x Pie, Catch of the day. They are left out of these amounts." "No set price", not "no price": a menu can say MP or "14 to 18".
+function splitMissingLine(missing, mode){
+  const n = missing.reduce((a, m) => a + m.qty, 0);
+  return n + (n === 1 ? " dish has" : " dishes have") + " no set price: " + missing.map(m => (m.qty > 1 ? m.qty + "x " : "") + m.name).join(", ") + ". "
+    + (mode === "even" ? "An even split needs every price." : n === 1 ? "It is left out of these amounts." : "They are left out of these amounts.");
+}
+// One person's amount. Never an empty place, except on a menu without any price, where the note under the list says why.
+function splitShareText(r, basis){
+  if (r.waits) return r.amount > 0 ? fmtPrice(r.amount) + " so far" : "No price yet";
+  return fmtPrice(r.amount) || (basis === "noprice" ? "" : "$0.00");
+}
 function SplitCheck({cfg, menuSnapshot, picks}){
   const [open, setOpen]       = useState(false);
   const [receipt, setReceipt] = useState(null);     // { items, total } | null
@@ -47064,50 +47112,44 @@ function SplitCheck({cfg, menuSnapshot, picks}){
     setBusy(false);
   }
 
-  if (!open){
-    return (
-      <div className="go-split-row" onClick={()=> setOpen(true)}>
-        <span className="go-split-title">Split the check</span>
-        {isNewLook() ? <Chevron open={false} size={15} color="var(--n-ink)" /> : <Icon name="back" size={15} />}
-      </div>
-    );
-  }
+  // #136: one button opens and closes it, at the same place in the page both times, so the keyboard stays on it. The closed row
+  // was a div that only took a finger, and a separate Hide button would vanish from under the keyboard.
+  const head = (
+    <button type="button" className="go-split-row" aria-expanded={open} onClick={()=> setOpen(o => !o)}>
+      <span className="go-split-title">Split the check</span>
+      {isNewLook() ? <Chevron open={open} size={15} color="var(--n-ink)" />
+        : open ? <span className="tiny" style={{color:"var(--accent)"}}>Hide</span> : <Icon name="back" size={15} />}
+    </button>
+  );
+  if (!open) return <div>{head}</div>;
 
   const split = computeSplit(menuSnapshot, picks, receipt, mode);
 
   return (
     <div className="card go-split">
-      <div className="between" style={{marginBottom:10}}>
-        <span className="go-split-title">Split the check</span>
-        {isNewLook() ? (
-          <button type="button" aria-label="Hide the split" onClick={()=> setOpen(false)}
-            style={{background:"none", border:0, padding:4, margin:-4, lineHeight:0, cursor:"pointer"}}>
-            <Chevron open size={15} color="var(--n-ink)" /></button>
-        ) : (
-        <a href="#" className="tiny" style={{color:"var(--accent)"}}
-           onClick={(e)=>{ e.preventDefault(); setOpen(false); }}>Hide</a>
-        )}
-      </div>
+      {head}
 
       {guests.length === 0 ? (
         <div className="tiny faint">No orders yet to split.</div>
       ) : (
         <>
           <div className="row" style={{gap:8, marginBottom:12}}>
-            <button className={"chip" + (mode === "itemized" ? " on" : "")}
+            <button className={"chip" + (mode === "itemized" ? " on" : "")} aria-pressed={mode === "itemized"}
               onClick={()=> setMode("itemized")}>By what each ordered</button>
-            <button className={"chip" + (mode === "even" ? " on" : "")}
+            <button className={"chip" + (mode === "even" ? " on" : "")} aria-pressed={mode === "even"}
               onClick={()=> setMode("even")}>Even</button>
           </div>
 
+          {/* #135: what the sum leaves out comes before the sum. */}
+          {split.missing ? <div className="small go-split-miss">{splitMissingLine(split.missing, mode)}</div> : null}
           {split.rows.map((r, i)=>(
             <div key={i} className="go-split-line">
               <span className="go-split-name">{r.name}</span>
-              <span className="go-split-amt">{fmtPrice(r.amount)}</span>
+              <span className="go-split-amt">{splitShareText(r, split.basis)}</span>
             </div>
           ))}
           <div className="go-split-line go-split-total">
-            <span className="go-split-name">Total</span>
+            <span className="go-split-name">{split.missing ? "Incomplete total" : "Total"}</span>
             <span className="go-split-amt">{fmtPrice(split.total)}</span>
           </div>
 
@@ -47741,7 +47783,7 @@ function ActiveGroupOrders({cfg}){
         <div className="card ago-card">
           <div className="ago-head">Active group orders</div>
           {orders.map((o,i)=>(
-            <div key={o.code || i} className="ago-row" onClick={()=> setResume(o)}>
+            <div key={o.code || i} className="ago-row" {...asButton(()=> setResume(o))}>
               <div className="ago-row-main">
                 <div className="ago-row-name">{o.restaurant_name || "Group order"}</div>
                 <div className="tiny faint">
@@ -47759,7 +47801,7 @@ function ActiveGroupOrders({cfg}){
         <div className="card ago-card">
           <div className="ago-head">Invited to</div>
           {invites.map((o,i)=>(
-            <div key={o.code || i} className="ago-row" onClick={()=> setOpenInvite(o)}>
+            <div key={o.code || i} className="ago-row" {...asButton(()=> setOpenInvite(o))}>
               <div className="ago-row-main">
                 <div className="ago-row-name">{o.restaurant_name || "Group order"}</div>
                 <div className="tiny faint">{o.host_name ? possessive(o.host_name) + " order" : "Tap to add your order"}</div>
@@ -47947,7 +47989,7 @@ function GroupInvitePicker({cfg, code, invited, onInvited}){
               const isFav = favSet.has(c.user_id);
               return (
                 <div key={c.user_id} className={"pick-row" + (was ? " was" : "")} style={{display:"flex", alignItems:"center", gap:10, opacity: was ? 0.6 : 1}}
-                  onClick={was ? undefined : ()=> setPick(p => Object.assign({}, p, { [c.user_id]: !p[c.user_id] }))}>
+                  {...(was ? {} : asButton(()=> setPick(p => Object.assign({}, p, { [c.user_id]: !p[c.user_id] }))))} role="checkbox" aria-checked={on} aria-disabled={was}>
                   <span className="go-check" style={{flex:"none"}}>{on ? "✓" : ""}</span>
                   <span style={{flex:1, minWidth:0}}>
                     {isFav ? <span style={{color:"var(--accent)"}}>★ </span> : null}
@@ -48408,6 +48450,11 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
   // Was two outlined buttons, Edit and Remove, on every row (eight boxes on a three-person order).
   const nl = isNewLook();
   const rowChev = <span className="go-chev"><Icon name="chev" size={16} color="var(--n-faint)" /></span>;
+  // #136: a person's row for the keyboard. It sits on the line with the name, not on the whole row: an order from somebody who isn't on the
+  // list has "Who is this?" under it, and a button can't hold another one. A finger still takes the whole row.
+  const rowKeys = g => { if (!nl || !g || g.passed || !g.guest_token) return {};
+    const b = asButton(()=> openEdit(g)); return { role: b.role, tabIndex: b.tabIndex, onKeyDown: b.onKeyDown,
+      "aria-label": "Edit " + possessive(plainName(g.guest_name) || "Guest") + " order: " + picksLine(g.picks, orderMenu) }; };
   const myToken = guestToken();
   // 1.609.0 (MC-UX-014): a signed-in host's own order is saved under "u:<id>" (0.167.1), not this phone's
   // token, so "Add my own order" stayed after the host had ordered.
@@ -48874,7 +48921,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                   return (
                   <div key={"e"+i} className={"go-guest" + (nl && r.sub && !isPassed && r.sub.guest_token ? " go-tap" : "")}
                     onClick={nl && r.sub && !isPassed && r.sub.guest_token ? ()=> openEdit(r.sub) : undefined}>
-                    <div style={{display:"flex",alignItems:"flex-start",gap:8}}>
+                    <div style={{display:"flex",alignItems:"flex-start",gap:8}} {...rowKeys(r.sub)}>
                       <div style={{flex:1,minWidth:0}}>
                         <div className="go-guest-name">
                           {r.name}
@@ -48931,7 +48978,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                     {extras.map((g,i)=>(
                       <div key={"x"+i} className={"go-guest" + (nl && g.guest_token ? " go-tap" : "")}
                         onClick={nl && g.guest_token ? ()=> openEdit(g) : undefined}>
-                        <div style={{display:"flex",alignItems:"flex-start",gap:8}}>
+                        <div style={{display:"flex",alignItems:"flex-start",gap:8}} {...rowKeys(g)}>
                           <div style={{flex:1,minWidth:0}}>
                             <div className="go-guest-name">{plainName(g.guest_name) || "Guest"}</div>
                             <div className="tiny muted">{picksLine(g.picks, orderMenu)}</div>
@@ -48978,7 +49025,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                 {guests.map((g,i)=>(
                   <div key={i} className={"go-guest" + (nl && g.guest_token ? " go-tap" : "")}
                     onClick={nl && g.guest_token ? ()=> openEdit(g) : undefined}>
-                    <div style={{display:"flex",alignItems:"flex-start",gap:8}}>
+                    <div style={{display:"flex",alignItems:"flex-start",gap:8}} {...rowKeys(g)}>
                       <div style={{flex:1,minWidth:0}}>
                         <div className="go-guest-name">{plainName(g.guest_name) || "Guest"}</div>
                         <div className="tiny muted">{picksLine(g.picks, orderMenu)}</div>
@@ -49056,10 +49103,10 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
    A saved place keeps its own id; a Google place you have saved becomes that saved place, so the ballot
    never holds the same restaurant twice; anything else is "g:" + its Google id, as the fair-spot rows are. */
 // A place from a typed name alone: { rec, had }. had: it is one of theirs already, however the apostrophe is typed (an iPhone types
-// a curly one). A name with no Latin letters is compared as it is.
+// a curly one). A name of signs only is compared as it is.
 function placeByName(typed, restaurants){
   const n = String(typed || "").trim().replace(/\s+/g, " "); if (!n) return null;
-  const key = (x)=> normPlaceName(foldText(x || "")) || foldText(x || ""), had = (restaurants || []).find(r => r && key(r.name) === key(n));
+  const key = (x)=> normPlaceName(x) || foldText(x || ""), had = (restaurants || []).find(r => r && key(r.name) === key(n));
   return had ? { rec: had, had: true }
     : { rec: { id: uid("rest"), name: n, cuisine: "", location: "", address: "", phone: "", website: "", notes: "", favorite: false, added_date: todayISO() }, had: false };
 }
@@ -49077,7 +49124,7 @@ function voteByHand(c){ return !c.place_id && String(c.id).indexOf("g:") === 0; 
 function voteSame(a, b){
   if (!a || !b) return false;
   if (a.id === b.id) return true;
-  const k = c => normPlaceName(foldText(c.name || "")) || foldText(c.name || "");
+  const k = c => normPlaceName(c.name) || foldText(c.name || "");
   return (voteByHand(a) || voteByHand(b)) && k(a) === k(b);
 }
 // A row or a chip that works like a button, for a finger and for a keyboard (#131).
@@ -51763,7 +51810,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
           {/* 1.678.0: helper false = this order's host has no Pro (server PRO RULES). An older server says nothing. */}
           <div className="card ask" style={{marginBottom:12, display:(data && data.helper === false) ? "none" : undefined}}>
             <div className="ask-head" style={{cursor:"pointer", display:"flex", alignItems:"center", gap:8}}
-              onClick={()=> setHelpOpen(o=>!o)}>
+              {...asButton(()=> setHelpOpen(o=>!o))} aria-expanded={!!helpOpen}>
               <Icon name="sparkle" size={15} color="var(--accent)" />
               <span style={{flex:1}}>Help me decide</span>
               <Chevron open={helpOpen} size={14} />
@@ -51899,7 +51946,10 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
                 return (
                   <div key={ii} data-go-key={key} className={"go-gitem" + (on ? " on" : "") + (flashKey === key ? " go-flash" : "")}>
                     <div className="go-gitem-row" onClick={()=> toggle(si, ii, it.name, s.name)}>
-                      <div className="go-check">{on ? "\u2713" : ""}</div>
+                      {/* #136: the box is the keyboard's way in. Not the whole row: the picture and "See what this looks like" are buttons of their own.
+                          No onClick here, a tap on the box reaches the row. */}
+                      <div className="go-check" role="checkbox" aria-checked={on} aria-label={it.name + (it.price ? ", " + it.price : "")} tabIndex={0}
+                        onKeyDown={e=>{ if (e.key === " " || e.key === "Enter"){ e.preventDefault(); toggle(si, ii, it.name, s.name); } }}>{on ? "\u2713" : ""}</div>
                       <div style={{flex:1, minWidth:0}}>
                         {isNewLook() ? (
                           <>
@@ -54864,8 +54914,8 @@ function PickAllRow({conns, pick, setPick, sentBefore}){
   const some = fresh.length < (conns || []).length;
   return (
     <div className="pick-row" style={{display:"flex", alignItems:"center", gap:10}}
-      onClick={()=> setPick(Object.assign({}, pick, t.all
-        ? Object.fromEntries(t.ids.map(id => [id, false])) : t.next))}>
+      {...asButton(()=> setPick(Object.assign({}, pick, t.all
+        ? Object.fromEntries(t.ids.map(id => [id, false])) : t.next)))} role="checkbox" aria-checked={t.all}>
       <span className="go-check" style={{flex:"none"}}>{t.all ? "\u2713" : ""}</span>
       <span style={{flex:1, minWidth:0, fontWeight:600}}>{some ? "Select everyone who doesn't have it" : "Select all"}
         <span className="tiny faint" style={{fontWeight:400}}>{" " + t.ids.length + " friends"}</span></span>
