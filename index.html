@@ -1640,6 +1640,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       border-top:1px solid var(--text); border-bottom:1px solid var(--text); }
     .ckp-owe span{ font-family:var(--serif); font-size:22px; }
     .ckp-owe b{ font-family:var(--serif); font-weight:400; font-size:46px; line-height:1; font-variant-numeric:tabular-nums; }
+    .ckp .ckp-pay{ width:100%; margin:-10px 0 24px; white-space:normal; overflow-wrap:anywhere; }
     .ckp-r{ display:flex; justify-content:space-between; align-items:baseline; gap:16px; padding:11px 0; border-top:1px solid var(--n-line, var(--line)); }
     .ckp-r > div{ flex:1; min-width:0; overflow-wrap:anywhere; }
     .ckp-r > i{ flex:none; font-style:normal; font-size:15px; font-variant-numeric:tabular-nums; }
@@ -32917,12 +32918,12 @@ function saveVenmoHandle(name, handle){
   try { localStorage.setItem("mc_venmo_handles", JSON.stringify(m)); } catch(e){}
   if (_persistVenmoHandles){ try { _persistVenmoHandles(m); } catch(e){} }
 }
-// Build a Venmo "charge" (request money) link. Opens the app if installed, else
+// Build a Venmo "charge" (request money) link, or with pay = true a link that pays. Opens the app if installed, else
 // the web. recipients optional - omitted means "pick the person in Venmo".
-function venmoChargeUrl(handle, amountDollars, note){
+function venmoChargeUrl(handle, amountDollars, note, pay){
   // Build the query with encodeURIComponent (spaces -> %20). URLSearchParams uses
   // "+" for spaces, which Venmo's note field shows literally ("Your+share+...").
-  const parts = ["txn=charge", "audience=private"];
+  const parts = [pay ? "txn=pay" : "txn=charge", "audience=private"];
   const h = (handle || "").trim().replace(/^@/, "");
   if (h) parts.push("recipients=" + encodeURIComponent(h));
   const amt = Math.round((Number(amountDollars) || 0) * 100) / 100;
@@ -33526,6 +33527,20 @@ function CheckPage({ config, id, seed, visits, onLoaded, onSave, onOpenVisit, on
     setBusy("away"); setNote("");
     try { await onPutAway(id); } catch(e){ setBusy(""); setNote("Couldn't dismiss it just now. Try again."); }
   }
+  /* Pay the sender (Chris, 2027-01-01). RULE: the username on the sender's own profile comes first. The saved list goes by name, and two
+     friends can have one name; that is fine for asking for money, not for sending it. MenuCaptain moves no money: Venmo opens with it filled in. */
+  async function pay(){
+    let h = cleanVenmoHandle(c.from.venmo) || getVenmoHandle(from);
+    if (!h){
+      const typed = await ask({ title:"Venmo username for " + from + "?", why:"Leave it blank to pick them inside Venmo.",
+                                input:{ placeholder:"@username", label:"Venmo username" }, yes:"Continue", no:"Cancel" });
+      if (typed === null) return;
+      h = cleanVenmoHandle(typed);
+      if (h) saveVenmoHandle(from, h);
+    }
+    const at = (c.place && c.place.name) || "", url = venmoChargeUrl(h, c.amount_cents / 100, "My share" + (at ? " at " + at : "") + (c.date ? " on " + fmtDate(c.date) : ""), true);
+    try { window.open(url, "_blank"); } catch(e){ window.location.href = url; }
+  }
   const name = (c && c.place && c.place.name) || "Your part of the check", items = (c && c.lines) || [], rest = (c && c.parts) || [];
   const kept = c && mine && mine.ck && mine.ck[id] != null && mine.ck[id] !== c.amount_cents ? mine.ck[id] : null;
   return (
@@ -33551,6 +33566,7 @@ function CheckPage({ config, id, seed, visits, onLoaded, onSave, onOpenVisit, on
           <div className={"ckp-place" + (name.length > 24 ? " long" : "")}>{name}</div>
           {c.date ? <div className="ckp-day">{fmtDayLong(c.date)}</div> : null}
           <div className="ckp-owe"><span>You owe</span><b>{centsText(c.amount_cents)}</b></div>
+          {c.amount_cents > 0 ? <button type="button" className="btn ghost ckp-pay" onClick={pay}>Pay {from === "A friend" ? "them" : from} on Venmo</button> : null}
           {items.length ? <h3 className="ckp-h">What you had</h3> : <h3 className="ckp-h">Your part</h3>}
           {items.map((x, i) => (
             <div key={"l" + i} className="ckp-r"><div><b>{x.n}</b>{x.s ? <span>Shared, your part</span> : null}</div><i>{x.c ? centsText(x.c) : ""}</i></div>))}
