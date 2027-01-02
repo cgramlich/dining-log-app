@@ -3943,14 +3943,6 @@ async function communityGetMenu(cfg, id){
   if (!res.ok) throw new Error("community get " + res.status);
   return res.json();
 }
-// Flag a community menu as wrong/spam/outdated (trust mechanism).
-async function communityReportMenu(cfg, id){
-  const headers = await authHeaders(cfg);
-  const res = await fetch(apiBase(cfg) + "/api/community/menu/" + encodeURIComponent(id) + "/report",
-    { method:"POST", headers });
-  if (!res.ok) throw new Error("report " + res.status);
-  return res.json();
-}
 // Which of these Google place_ids already have a community menu? (one batched
 // call) - powers the "Menu available" badge in discovery.
 async function communityHaveMenus(cfg, placeIds){
@@ -4738,10 +4730,6 @@ function branchList(r){
     .concat(extra.map(b => ({ id: b.id, label: (b.label || "").trim(),
                               address: b.address || "",
                               google_place_id: b.google_place_id || null })));
-}
-/* Which branch a Google listing is, so the at-restaurant flow can say so. */
-function branchForGoogleId(r, placeId){
-  return branchList(r).find(b => b.google_place_id && b.google_place_id === placeId) || null;
 }
 
 async function placesNearby(cfg, body){
@@ -9713,14 +9701,6 @@ function blobToBase64(blob){
     r.onerror = () => reject(new Error("Could not read blob"));
     r.readAsDataURL(blob);
   });
-}
-/* Convert base64 (no prefix) into a Blob of the given mime type. */
-function base64ToBlob(b64, mime){
-  const clean = (b64 || "").replace(/\s/g,"");
-  const bin   = atob(clean);
-  const arr   = new Uint8Array(bin.length);
-  for (let i=0; i<bin.length; i++) arr[i] = bin.charCodeAt(i);
-  return new Blob([arr], { type: mime || "application/octet-stream" });
 }
 
 /* Resize a photo down to a sane edge length before sending to the
@@ -27200,10 +27180,6 @@ function RestaurantsView({restaurants, visits, menus, locations, cfg, activeFilt
 // Community menu library panel on a place page. Lets you PULL a menu others have
 // already digitized for this place (keyed by Google Place ID) and SHARE this
 // place's menus back. Renders nothing unless the place is linked to Google.
-function fmtCommunityDate(iso){
-  try { return new Date(iso).toLocaleDateString(undefined, { month:"short", day:"numeric", year:"numeric" }); }
-  catch(e){ return ""; }
-}
 // PULL-ONLY: menus OTHER diners shared for this place, to add to yours. Sharing
 // your own menus lives under the place's "Share" button (ShareSheet), not here.
 function CommunityMenuPanel({cfg, restaurant, localMenus, onImport, initialOpen, initialList}){
@@ -35552,7 +35528,6 @@ function SplitCheckFlow({config, restaurants, visits, onSaveToVisit, onApplyDraf
     setAssign(next);
   }
   function assignEveryone(lineId){ if (!assign[lineId]) return; const next = Object.assign({}, assign); delete next[lineId]; setAssign(next); }
-  function shareEverything(){ setAssign({}); flash && flash("Everyone shares everything"); }
 
   // ---- compute ----
   // 1.636.0 (#95): the arithmetic lives in splitTotals (above), shared with the "Your splits" list.
@@ -46732,17 +46707,6 @@ function guestToken(){
     return _memGuestToken;
   }
 }
-// Whether this token will still exist next time. A memory-only token dies with
-// the tab, so it must NEVER be bound to a person: the link would point at a
-// token that can never return, and the next visit from that same guest would
-// look like somebody new. Identity writes are gated on this.
-function guestTokenIsStable(){
-  try {
-    localStorage.setItem("__mc_tok_probe", "1");
-    localStorage.removeItem("__mc_tok_probe");
-    return true;
-  } catch(e){ return false; }
-}
 
 // Combine everyone's picks into a single bring-home tally.
 // Display label for a pick: the dish's own name, with the section in front only when the dish alone is
@@ -54972,21 +54936,6 @@ function splitWhoHadWhat(split){
   });
   return names.map(n => ({ name:n, items:(byName[n] || []) }))
               .filter(row => row.items.length);
-}
-
-/* Does a name written on a split refer to a person tagged on the visit? Chris
-   writes surnames on a check ("Witherspoon") and full names on a visit ("David
-   Witherspoon"), so an exact match finds nothing and a FIRST-name rule - which
-   is what likelySamePerson does - finds nothing either. Any whole word
-   matching any whole word is what actually corresponds to how people label a
-   receipt.
-
-   Whole words only: "Ann" must not match "Joanne". */
-function splitNameMatches(splitName, personName){
-  const a = String(splitName || "").trim().toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  const b = String(personName || "").trim().toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  if (!a.length || !b.length) return false;
-  return a.some(w => w.length > 1 && b.indexOf(w) >= 0);
 }
 
 /* How many whole words two names share. The strength of a match, not just
