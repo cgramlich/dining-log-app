@@ -10127,6 +10127,21 @@ async function idbPutBlob(path, blob){
   });
 }
 
+/* SAVED SPLITS ON THIS PHONE (1.691.1). "Split saved" came before the server answered, and a split that didn't get through was gone at the
+   next start. Now {items, pend} is kept here first and sent until it is in the account, like visits (see ONLY WHAT CHANGED). */
+const SPLITS_KEY = "mc_splits";
+function readSplits(uid){
+  try {
+    const o = JSON.parse(localStorage.getItem(SPLITS_KEY) || "null"), p = o && o.pend;
+    if (!o || !uid || o.u !== uid || !Array.isArray(o.items)) return { items: [], pend: { c:{}, r:{} } };
+    const pend = { c:{}, r:{} };      // saves are numbered per start of the app: what waited before this one is number 0
+    Object.keys((p && p.c) || {}).forEach(id => { pend.c[id] = Object.assign({}, p.c[id], { n: 0 }); });
+    Object.keys((p && p.r) || {}).forEach(id => { pend.r[id] = 0; });
+    return { items: o.items, pend: pend };
+  } catch(e){ return { items: [], pend: { c:{}, r:{} } }; }
+}
+function writeSplits(uid, items, pend){ return keepOnPhone(SPLITS_KEY, JSON.stringify({ u: uid || "", items: items, pend: pend })); }
+
 const PHOTO_CACHE = new Map();   // path -> Promise<blobUrl>
 // The bytes of a photo already on a visit: a fresh pick is still in memory; a
 // saved one comes from the on-device cache, else the backend. Used so an
@@ -18042,7 +18057,9 @@ function App({openShare}){
   const [plans, setPlans] = useState(()=> sortPlans(planRef.current.plans));
   const planQ = useRef(Promise.resolve());
   const [meta, setMeta]               = useState({});      // small per-user state (app_shares)
-  const [splits, setSplits]           = useState([]);      // saved standalone check splits
+  const splitsRef = useRef(null), splitsPend = useRef(null), splitQ = useRef(Promise.resolve());
+  if (splitsRef.current === null){ const k = readSplits((loadConfig() || {}).userId); splitsRef.current = k.items; splitsPend.current = k.pend; }
+  const [splits, setSplits]           = useState(splitsRef.current);      // saved standalone check splits, see SAVED SPLITS
   const [auxLoaded, setAuxLoaded]     = useState(false);   // lists+meta fetched (gates badge eval)
   const [shas, setShas]               = useState({});      // path -> sha
   const [dirty, setDirty]             = useState({});      // logical name -> bool (unpushed)
@@ -18964,8 +18981,13 @@ function App({openShare}){
       await loadPlans(cfg);
       await metaP;
       try {
-        const sr = await ghGetFile(cfg, "data/splits.json");
-        setSplits(Array.isArray(sr.data) ? sr.data : []);
+        for (let i = 0; i < 3; i++){           // changed here while the answer was on its way: it may be from before that, so ask again
+          await sendSplits(cfg);
+          const before = splitsRef.current, sr = await ghGetFile(cfg, "data/splits.json");
+          if (splitsRef.current !== before) continue;
+          setSplitList(cfg.userId, withPending("splits", Array.isArray(sr.data) ? sr.data : [], splitsRef.current, splitsPend.current), splitsPend.current);
+          break;
+        }
       } catch(e){ logMsg("WARN","splits load failed: " + e.message); }
       setAuxLoaded(true);
     })();
@@ -19520,13 +19542,34 @@ function App({openShare}){
   // Saved standalone check splits. Same direct-persistence pattern as lists:
   // the client owns the whole array and PUTs it on every change (the backend
   // "splits" collection). upsertSplit replaces by id; deleteSplit drops one.
-  const splitsPend = useRef({ c:{}, r:{} });      // 1.686.0: sent by what changed, like visits (see ONLY WHAT CHANGED)
-  async function saveSplits(next){
-    const n = ++saveNo.current; splitsPend.current = pendAdd("splits", splitsPend.current, splits, next, n);
-    setSplits(next);
-    try { await putChanges(config, "data/splits.json", "splits", next, splitsPend.current); splitsPend.current = pendSent("splits", splitsPend.current, n, next);
-      logMsg("SPLITS","Saved " + next.length + " splits"); }
-    catch(e){ logMsg("ERROR","splits save failed: " + e.message); flash("Could not save the split"); }
+  function setSplitList(uidNow, items, pend){
+    splitsRef.current = items; splitsPend.current = pend;      // pend, 1.686.0: sent by what changed, like visits (see ONLY WHAT CHANGED)
+    setSplits(items); writeSplits(uidNow, items, pend);
+  }
+  // True when the account has it all. No words here: saveSplits has them.
+  function sendSplits(cfg){
+    return splitQ.current = splitQ.current.then(async ()=>{
+      if (pendEmpty(splitsPend.current)) return true;
+      const n = saveNo.current, sent = splitsRef.current;
+      try {
+        await putChanges(cfg, "data/splits.json", "splits", sent, splitsPend.current);
+        setSplitList(cfg.userId, splitsRef.current, pendSent("splits", splitsPend.current, n, sent));
+        keptSettled("splits");
+        logMsg("SPLITS","Saved " + sent.length + " splits"); return true;
+      } catch(e){
+        logMsg("WARN","splits save failed, kept on this phone: " + e.message);
+        retryKept("splits", ()=> sendSplits(cfg)); return false;
+      }
+    });
+  }
+  // said: the words for "it is in your account". No answer after 6 seconds: say where it is now, and the good words when it lands.
+  function saveSplits(next, said){
+    const n = ++saveNo.current;
+    setSplitList(config.userId, next, pendAdd("splits", splitsPend.current, splitsRef.current, next, n));
+    let told = false;
+    const tell = ()=>{ if (!told){ told = true; flash(keptOnPhoneLine(SPLITS_KEY)); } };
+    const t = setTimeout(tell, 6000);
+    return sendSplits(config).then(ok => { clearTimeout(t); if (!ok) tell(); else if (said) flash(said); });
   }
   // 1.636.0 (#93): a save that failed while the phone was ONLINE (the server or the network in between didn't answer)
   // said "when you're back online" and then waited for an "online" event that never comes, because the phone never
@@ -19731,7 +19774,8 @@ function App({openShare}){
   }
   useEffect(()=>{
     const go = ()=>{ if (configComplete(config) && document.visibilityState === "visible" && Object.keys(planRef.current.pend).length) sendPlans(config);
-      if (configComplete(config) && document.visibilityState === "visible" && Object.keys(homeRef.current.pend).length) sendHomeMeals(config); };
+      if (configComplete(config) && document.visibilityState === "visible" && Object.keys(homeRef.current.pend).length) sendHomeMeals(config);
+      if (configComplete(config) && document.visibilityState === "visible" && !pendEmpty(splitsPend.current)) sendSplits(config); };
     window.addEventListener("online", go); document.addEventListener("visibilitychange", go);
     return ()=>{ window.removeEventListener("online", go); document.removeEventListener("visibilitychange", go); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -19816,13 +19860,12 @@ function App({openShare}){
     return ()=> window.removeEventListener("online", onOnline);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config && config.userId]);
-  function upsertSplit(entity){
+  function upsertSplit(entity, said){
     if (!entity || !entity.id) return;
-    const rest = (splits || []).filter(s => s.id !== entity.id);
-    saveSplits([entity].concat(rest));
+    saveSplits([entity].concat(splitsRef.current.filter(s => s.id !== entity.id)), said);
   }
   function deleteSplit(id){
-    saveSplits((splits || []).filter(s => s.id !== id));
+    saveSplits(splitsRef.current.filter(s => s.id !== id));
   }
   // Merge duplicate places: move every drop's visits + menus onto the keeper,
   // carry over any identity the keeper is missing (Google link, photo, coords,
@@ -22026,7 +22069,7 @@ function App({openShare}){
             flash(isNew ? "Saved as a new visit" : "Split saved to your visit");
           }}
           initialSplit={overlay.editSplit || (overlay.fromVisit && overlay.fromVisit.split) || null}
-          onSaveSplit={(entity)=>{ upsertSplit(entity); flash(overlay.editSplit ? "Split updated" : "Split saved"); }}
+          onSaveSplit={(entity)=>{ upsertSplit(entity, overlay.editSplit ? "Split updated" : "Split saved"); }}
           onLogVisit={(seed)=> setOverlay({ type:"logVisit", seedFromSplit: seed, returnTo: overlay.returnTo || null })}
           onUpgrade={noBuy() ? null : ()=>{ setOverlay(null); setTab("settings"); }}
           onHome={()=> setOverlay(null)}
