@@ -11502,30 +11502,44 @@ function printedEnglish(sections){
   return n ? out : null;
 }
 
+// The dishes of a menu that a translation says nothing about: the answer left them out, or they came on the menu later.
+function trMissing(menu, tr){
+  let n = 0;
+  ((menu && menu.sections) || []).forEach(s => (s.items || []).forEach(it => { if (it && String(it.name || "").trim() && !tr.item[trKey(it.name, it.description)]) n++; }));
+  return n;
+}
+
 // One AI request per batch of up to ~120 dishes, split on section boundaries.
 // Every line goes out with an id ("s2", "s2i5") and comes back under the same
 // id, so the answer maps to dishes by id, never by order.
-async function translateMenu(cfg, menu, onProgress){
+// A section longer than one request is cut (a wine list of 300 went out whole, and its answer was cut off): its heading goes
+// with each part. have: a translation to complete. Only the dishes it says nothing about are asked for.
+// Road not taken: asking again by itself for a dish the answer left out. It would spend an AI request nobody tapped for.
+async function translateMenu(cfg, menu, onProgress, have){
   const secs = (menu && menu.sections) || [];
-  const batches = []; let cur = [], count = 0;
+  const batches = []; let cur = [], count = 0;   // a batch: [{ si, iis }], the places of its dishes in section si
   secs.forEach((sec, si) => {
-    const n = (sec.items || []).length;
-    if (cur.length && count + n > 120){ batches.push(cur); cur = []; count = 0; }
-    cur.push(si); count += n;
+    const all = (sec.items || []).map((it, ii)=> ii), iis = have ? all.filter(ii => !have.item[trKey(sec.items[ii].name, sec.items[ii].description)]) : all;
+    if (have && !iis.length) return;
+    for (let at = 0; at === 0 || at < iis.length; at += 120){
+      const part = iis.slice(at, at + 120);
+      if (cur.length && count + part.length > 120){ batches.push(cur); cur = []; count = 0; }
+      cur.push({ si, iis: part }); count += part.length;
+    }
   });
   if (cur.length) batches.push(cur);
   // v:2 (2026-10-16): items may carry a third entry, "u", a short line on what
   // a dish kept under its own name usually is. Older translations have no v
   // and offer "Update English".
-  const out = { lang: null, at: todayISO(), v: 2, sec: {}, item: {} };
+  const out = { lang: (have && have.lang) || null, at: todayISO(), v: 2, sec: Object.assign({}, have && have.sec), item: Object.assign({}, have && have.item) };
   for (let b = 0; b < batches.length; b++){
     if (onProgress) onProgress(b + 1, batches.length);
     const lines = [], ids = {};
-    batches[b].forEach(si => {
+    batches[b].forEach(({ si, iis }) => {
       const sec = secs[si];
       lines.push("s" + si + ": " + (sec.name || ""));
-      (sec.items || []).forEach((it, ii) => {
-        const id = "s" + si + "i" + ii;
+      iis.forEach(ii => {
+        const it = sec.items[ii], id = "s" + si + "i" + ii;
         ids[id] = it;
         lines.push(id + ": " + (it.name || "") + (it.description ? "  ||  " + it.description : ""));
       });
@@ -11539,7 +11553,9 @@ async function translateMenu(cfg, menu, onProgress){
       'section name"}, "items": {"s0i0": {"n": "English dish name", "d": "English description, '+
       'or empty string", "u": "optional, see below"}}}\n\n'+
       "Rules:\n"+
-      "- If the menu is already in English, return {\"language\": \"en\"} and nothing else.\n"+
+      "- If EVERY line is already in English, return {\"language\": \"en\"} and nothing else. "+
+      "If only some lines are, \"language\" is the code of the other language, and a line "+
+      "that is already in English comes back as it is.\n"+
       "- Translate faithfully. Never add an ingredient, cooking method or claim that is "+
       "not in the original. If you do not know a term, keep the original word rather "+
       "than guess.\n"+
@@ -11585,12 +11601,13 @@ async function translateMenu(cfg, menu, onProgress){
     try { j = JSON.parse(text); }
     catch(e){ throw new Error("The translation came back garbled. Try again."); }
     const lang = String((j && j.language) || "").trim().toLowerCase().slice(0, 5);
-    if (!out.lang) out.lang = lang || null;
-    if (lang === "en" && b === 0) return { lang: "en", at: todayISO(), sec: {}, item: {} };
+    // The menu's language is the first one that is not English: a menu that begins in English was called English as a whole,
+    // and its Spanish half was never asked for.
+    if (!out.lang || (out.lang === "en" && lang)) out.lang = lang || null;
     // Only ids we sent are accepted; anything else in the answer is ignored.
     Object.keys((j && j.sections) || {}).forEach(id => {
       const mm = /^s(\d+)$/.exec(id);
-      if (!mm || batches[b].indexOf(+mm[1]) === -1) return;
+      if (!mm || !batches[b].some(x => x.si === +mm[1])) return;
       const en = String(j.sections[id] || "").trim().slice(0, 120);
       if (en) out.sec[String(secs[+mm[1]].name || "").trim()] = en;
     });
@@ -11602,8 +11619,17 @@ async function translateMenu(cfg, menu, onProgress){
       const u = String(it.description || "").trim() ? "" : String(v.u || "").trim().slice(0, 120);
       if (n || d || u) out.item[trKey(it.name, it.description)] = u ? [n, d, u] : [n, d];
     });
+    // Already English and so not in the answer: looked at, nothing to show. Any other dish without an entry was left out (trMissing).
+    if (lang === "en") Object.keys(ids).forEach(id => { const k = trKey(ids[id].name, ids[id].description); if (!out.item[k]) out.item[k] = ["", ""]; });
     logMsg("TRANSLATE", "batch " + (b + 1) + "/" + batches.length + " lang=" + lang +
            " sent=" + nItems + " got=" + Object.keys((j && j.items) || {}).length);
+  }
+  if (!out.lang || out.lang === "en"){
+    // English through and through: one word is kept, and the button goes. Else the answer forgot to name the other language.
+    const other = secs.some(sec => (sec.items || []).some(it => { const e = out.item[trKey(it.name, it.description)]; return e && ((e[0] && !sameText(e[0], it.name)) || (e[1] && !sameText(e[1], it.description))); }));
+    if (other) out.lang = "other";
+    else if (out.lang === "en") return { lang: "en", at: todayISO(), sec: {}, item: {} };
+    else throw new Error("The translation came back empty. Try again.");
   }
   return out;
 }
@@ -29736,14 +29762,17 @@ function MenuDetail({askNow, plan, planning, openTray, onPlanMaybes, onOpenPlan,
   // Translations made before 2026-10-16 have no "Usually:" lines; this
   // redoes one on request (one AI request, or one per hundred-odd dishes).
   const canUpdateEn = !!(showEn && trOf && !trOf.v && trOf.source !== "menu" && onSaveTranslation);
+  // Dishes the translation says nothing about were left without a word. The line under the button names how many, and a tap
+  // asks for those only.
+  const noEn = (showEn && trOf && trOf.v && trOf.source !== "menu" && onSaveTranslation) ? trMissing(menu, trOf) : 0;
   async function updateEnglish(){
     setTrErr(""); setTrNote("");
     if (!configComplete(cfg)){ setTrErr("Set up your account in Settings."); return; }
     setTrBusy(true);
     try {
-      const t = await translateMenu(cfg, menu, (n, total)=> setTrProg({ n, total }));
+      const t = await translateMenu(cfg, menu, (n, total)=> setTrProg({ n, total }), noEn ? trOf : null);
       onSaveTranslation(t);
-      setTrNote("English updated.");
+      if (t.lang === "en" || !trMissing(menu, t)) setTrNote("English updated.");
     } catch(err){
       setTrErr(err.message || "Translation failed. Try again.");
     } finally {
@@ -30496,6 +30525,13 @@ function MenuDetail({askNow, plan, planning, openTray, onPlanMaybes, onOpenPlan,
             <button type="button" className="tiny" onClick={updateEnglish}
               style={{background:"none", border:"none", padding:0, color:"var(--accent)", fontWeight:600, cursor:"pointer"}}>
               Update English</button> to add what they usually are (uses an AI request).
+          </div>
+        ) : noEn && !trBusy && !trNote ? (
+          <div className="tiny" style={{margin:"-4px 2px 10px", color:"var(--text-dim)"}}>
+            {noEn === 1 ? "One dish has" : noEn + " dishes have"} no English yet.{" "}
+            <button type="button" className="tiny" onClick={updateEnglish}
+              style={{background:"none", border:"none", padding:0, color:"var(--accent)", fontWeight:600, cursor:"pointer"}}>
+              Translate {noEn === 1 ? "it" : "them"}</button> (uses {noEn > 120 ? "a few AI requests" : "an AI request"}).
           </div>
         ) : null}
         {/* Show in $ (2026-10-15): under Show English, only on a menu priced in
