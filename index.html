@@ -3627,9 +3627,10 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     .go-split-row{ display:flex; justify-content:space-between; align-items:center; padding:13px 4px; margin-top:8px; border-top:1px solid var(--line-soft); cursor:pointer; }
     .go-split-title{ font-weight:600; font-size:14px; }
     .go-split{ margin-top:10px; }
-    .go-split-line{ display:flex; justify-content:space-between; padding:7px 2px; font-size:14.5px; }
-    .go-split-name{ color:var(--text); }
-    .go-split-amt{ color:var(--text); font-variant-numeric:tabular-nums; }
+    .go-split-line{ display:flex; justify-content:space-between; gap:12px; padding:7px 2px; font-size:14.5px; }
+    .go-split-name{ color:var(--text); min-width:0; overflow-wrap:anywhere; }
+    .go-split-amt{ flex:none; color:var(--text); font-variant-numeric:tabular-nums; }
+    .go-split-miss{ margin:0 2px 8px; line-height:1.45; color:var(--text); overflow-wrap:anywhere; }
     .go-split-total{ border-top:1px solid var(--line-soft); margin-top:4px; padding-top:9px; font-weight:600; }
     .pub-kicker{ font-size:11.5px; letter-spacing:0.16em; text-transform:uppercase; color:var(--accent); text-align:center; }
     .pub-title{ font-family:var(--serif); font-weight:600; font-size:34px; line-height:1.12;
@@ -46764,22 +46765,32 @@ function computeSplit(menuSnapshot, picks, receipt, mode){
   }
 
   // ---- Menu-price estimate: used before a receipt is scanned ----
+  // RULE (#135): a dish without a set price (blank, MP, "14 to 18") is named and counted, never left out in silence: Soup $12 and a Pie at
+  // MP read "Total $12.00", and Even said $6 each. `missing` = those dishes, `waits` = how many of them a person has. "Free" is a price: 0.
+  const priceOf = raw => { const v = parsePrice(raw); return v == null && /^(free|[^\d\s]?\s*0+([.,]0+)?)$/i.test(String(raw == null ? "" : raw).trim()) ? 0 : v; };
+  const noPrice = new Map();
   const priceByName = Object.create(null);
   ((menuSnapshot && menuSnapshot.sections) || []).forEach(s =>
     (s.items || []).forEach(it => {
       const k = groupNorm(it.name);
-      const v = parsePrice(it.price);
-      if (k && v != null) priceByName[k] = v;
+      const v = priceOf(it.price);
+      if (k && v != null && (v > 0 || priceByName[k] == null)) priceByName[k] = v;
     }));
   let anyPrice = false;
+  const waits = [];
   const subtotals = guests.map(g => {
-    let sum = 0;
+    let sum = 0, wait = 0;
     (g.picks || []).forEach(p => {
       const at = goFindPick(menuSnapshot, p);          // the menu it was picked from, when two menus price it differently
-      const own = at && at.level > 1 ? parsePrice(menuSnapshot.sections[at.si].items[at.ii].price) : null;
-      const v = own != null ? own : priceByName[groupNorm(p.item)];
-      if (v != null){ sum += Math.round(v * 100 * (Number(p.qty) || 1)); anyPrice = true; }
+      const mine = at && at.level > 1;
+      const own = mine ? priceOf(menuSnapshot.sections[at.si].items[at.ii].price) : null;
+      // With two menus in the order, the other menu's price for a dish of this name is not this one's price.
+      const v = own != null ? own : mine && menuSnapshot.menus ? null : priceByName[groupNorm(p.item)];
+      const qty = Number(p.qty) || 1;
+      if (v != null){ sum += Math.round(v * 100 * qty); if (v > 0) anyPrice = true; }
+      else { const nm = pickLabel(p, menuSnapshot) || "A dish"; wait += qty; noPrice.set(nm, (noPrice.get(nm) || 0) + qty); }
     });
+    waits.push(wait);
     return sum;
   });
   const total = subtotals.reduce((s, x) => s + x, 0);
@@ -46788,6 +46799,16 @@ function computeSplit(menuSnapshot, picks, receipt, mode){
       rows: names.map(nm => ({ name: nm, amount: 0 })),
       shared: 0, total: 0, basis: "noprice",
       note: "This menu doesn't have prices, so amounts aren't available yet. Scan the receipt to split the real check."
+    };
+  }
+  if (noPrice.size){
+    const missing = Array.from(noPrice, x => ({ name: x[0], qty: x[1] }));
+    // No shares in an even split: a part of a sum that isn't complete looks like what each one owes.
+    return {
+      rows: mode === "even" ? [] : names.map((nm, i) => ({ name: nm, amount: subtotals[i] / 100, waits: waits[i] })),
+      shared: 0, total: total / 100, basis: "partial", missing: missing,
+      note: mode === "even" ? "Scan the receipt to split the whole check evenly."
+        : "Estimate from menu prices, before tax. Scan the receipt to match the real check."
     };
   }
   const parts = mode === "even" ? centParts(total, names.map(() => 1)) : subtotals;
@@ -47046,6 +47067,17 @@ function aggregatePicks(picks, menu){
 // ordered each item, distributing tax/tip proportionally so the per-person
 // amounts add up to the actual check. Before a receipt is scanned it shows a
 // menu-price estimate. Host-only (rendered inside the host screen).
+// "3 dishes have no set price: 2x Pie, Catch of the day. They are left out of these amounts." "No set price", not "no price": a menu can say MP or "14 to 18".
+function splitMissingLine(missing, mode){
+  const n = missing.reduce((a, m) => a + m.qty, 0);
+  return n + (n === 1 ? " dish has" : " dishes have") + " no set price: " + missing.map(m => (m.qty > 1 ? m.qty + "x " : "") + m.name).join(", ") + ". "
+    + (mode === "even" ? "An even split needs every price." : n === 1 ? "It is left out of these amounts." : "They are left out of these amounts.");
+}
+// One person's amount. Never an empty place, except on a menu without any price, where the note under the list says why.
+function splitShareText(r, basis){
+  if (r.waits) return r.amount > 0 ? fmtPrice(r.amount) + " so far" : "No price yet";
+  return fmtPrice(r.amount) || (basis === "noprice" ? "" : "$0.00");
+}
 function SplitCheck({cfg, menuSnapshot, picks}){
   const [open, setOpen]       = useState(false);
   const [receipt, setReceipt] = useState(null);     // { items, total } | null
@@ -47113,14 +47145,16 @@ function SplitCheck({cfg, menuSnapshot, picks}){
               onClick={()=> setMode("even")}>Even</button>
           </div>
 
+          {/* #135: what the sum leaves out comes before the sum. */}
+          {split.missing ? <div className="small go-split-miss">{splitMissingLine(split.missing, mode)}</div> : null}
           {split.rows.map((r, i)=>(
             <div key={i} className="go-split-line">
               <span className="go-split-name">{r.name}</span>
-              <span className="go-split-amt">{fmtPrice(r.amount)}</span>
+              <span className="go-split-amt">{splitShareText(r, split.basis)}</span>
             </div>
           ))}
           <div className="go-split-line go-split-total">
-            <span className="go-split-name">Total</span>
+            <span className="go-split-name">{split.missing ? "Incomplete total" : "Total"}</span>
             <span className="go-split-amt">{fmtPrice(split.total)}</span>
           </div>
 
