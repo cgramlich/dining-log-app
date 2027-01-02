@@ -14074,22 +14074,26 @@ async function askMenu(cfg, restaurant, menu, visits, question, allVisits, threa
   // Rank what they have actually ordered here: loved first, then by how often.
   // Keep only dishes with a real signal (a verdict, ordered more than once, or
   // a known price) so the hint stays compact and factual.
-  const histRanked = (hist.detail || [])
+  // What they did NOT like has its own places on the list (the twelve latest). It stood last in one list of twelve, so
+  // somebody with twelve dishes they like was never heard on the one they had sent back.
+  const histKnown = (hist.detail || [])
     .filter(d => d.verdict || d.count > 1 || d.paid)
     .sort((a,b)=>{
       const wv = x => x === "loved" ? 3 : x === "again" ? 2 : x === "skip" ? 0 : 1;
       const va = wv(a.verdict), vb = wv(b.verdict);
       return vb - va || b.count - a.count;
-    })
-    .slice(0, 12);
+    });
+  const histRanked = histKnown.filter(d => d.verdict !== "skip").slice(0, 12)
+    .concat(histKnown.filter(d => d.verdict === "skip").sort((a,b)=> String(b.lastDate).localeCompare(String(a.lastDate))).slice(0, 12));
   const hasHist  = histRanked.length > 0;
 
   // Cross-place taste profile: what they love / avoid across ALL their other
   // restaurants. A broad palate hint - most useful at a place they have little
   // or no history with. Exclude dishes already covered by the local history so
   // this section adds breadth rather than repeating what's above. Names only,
-  // to keep the token cost tiny.
-  const localNames = new Set(histRanked.map(d => (d.name || "").trim().toLowerCase()));
+  // to keep the token cost tiny. Everything known from HERE is left out, not only what fitted in the list above: the rest
+  // used to go out under "at OTHER restaurants".
+  const localNames = new Set(histKnown.map(d => (d.name || "").trim().toLowerCase()));
   const allHist    = dishHistory((allVisits && allVisits.length) ? allVisits : visits);
   const profLoved  = (allHist.detail || [])
     .filter(d => verdictPositive(d.verdict) && !localNames.has((d.name || "").trim().toLowerCase()))
@@ -14099,7 +14103,8 @@ async function askMenu(cfg, restaurant, menu, visits, question, allVisits, threa
     .filter(d => d.verdict === "skip" && !localNames.has((d.name || "").trim().toLowerCase()))
     .sort((a,b)=> b.count - a.count)
     .slice(0, 6).map(d => d.name + skipReason(d));
-  const hasProfile = (profLoved.length + profDisliked.length) >= 3;
+  // Three dishes make a taste. One dislike is worth telling on its own: it used to wait for two more.
+  const hasProfile = profDisliked.length > 0 || profLoved.length >= 3;
 
   let prompt =
     "You are a warm, knowledgeable dining companion helping someone decide what "+
@@ -14735,6 +14740,9 @@ function sectionIsWine(name, menuLabel){
 }
 // Every wine on a place's menus, by-the-glass sections first (the quickest
 // pick at a table), each once.
+// Two years of one wine are two wines. Many lists print the year in the small line, under the same name, so only the first
+// one was known. as: the name with its year, for those only. Wine for me reads and matches that one. name stays as printed,
+// because a logged wine is found on the menu by it.
 function wineListFromMenus(menus){
   const out = [], seen = new Set();
   (menus || []).forEach(mn => ((mn && mn.sections) || []).forEach(sec => {
@@ -14742,13 +14750,17 @@ function wineListFromMenus(menus){
     ((sec && sec.items) || []).forEach(it => {
       const name = String((it && it.name) || "").trim();
       if (!name) return;
-      const k = foldText(name) + "|" + foldText(sec.name || "");
+      const year = (String(it.description || "").match(/\b(19|20)\d\d\b/) || [""])[0];
+      const k = foldText(name) + "|" + foldText(sec.name || "") + "|" + year;
       if (seen.has(k)) return;
       seen.add(k);
-      out.push({ name: name, section: String(sec.name || ""), menu: String(mn.label || ""), price: it.price ? String(it.price) : "",
+      out.push({ name: name, year: year, section: String(sec.name || ""), menu: String(mn.label || ""), price: it.price ? String(it.price) : "",
                  description: it.description ? String(it.description) : "" });
     });
   }));
+  const years = new Map();   // name -> its years on these menus
+  out.forEach(w => { const k = foldText(w.name); years.set(k, (years.get(k) || new Set()).add(w.year)); });
+  out.forEach(w => { if (w.year && years.get(foldText(w.name)).size > 1) w.as = w.name + " " + w.year; });
   const glass = w => /glass|btg|coravin/.test(foldText(w.section)) ? 0 : 1;
   return out.map((w, i) => ({ w, i })).sort((a, b) => glass(a.w) - glass(b.w) || a.i - b.i).map(x => x.w);
 }
@@ -14993,7 +15005,7 @@ async function wineForMe(cfg, ctx){
   list.forEach(w => {
     const head = (w.section || "Wine") + (many && w.menu ? " (on the " + w.menu + (/menu|list|carte/i.test(w.menu) ? "" : " menu") + ")" : "");
     if (head !== lastSec){ bySec += "## " + head + "\n"; lastSec = head; }
-    bySec += "- " + w.name + (w.price ? " (" + w.price + ")" : "") + (w.description ? ": " + w.description.slice(0, 160) : "") + "\n";
+    bySec += "- " + (w.as || w.name) + (w.price ? " (" + w.price + ")" : "") + (w.description ? ": " + w.description.slice(0, 160) : "") + "\n";
   });
   const prompt =
     "You are a friendly sommelier at the table, helping one diner choose a wine from THIS restaurant's "+
@@ -15062,13 +15074,14 @@ async function wineForMe(cfg, ctx){
   }
   // Every pick must be a wine on the list. Exact first (case and accents
   // aside), then one name holding the other when that is the only match.
-  const byKey = new Map(list.map(w => [foldText(w.name).trim(), w]));
+  const nameOf = w => foldText(w.as || w.name).trim();
+  const byKey = new Map(list.map(w => [nameOf(w), w]));
   // A wine listed by the glass ($14) and by the bottle ($48) is two entries: the serve picks the one that sells it that
   // way (1.658.0). 1.663.1 (audit MC-TECH-016): when no entry does, there used to be a fall back to the other one, so a
   // bottle-only wine read "By the glass, $48". Now `serve` is what the menu sells: a pick that can't be had the way the
   // diner asked is dropped, and with Either a wrong label is put right. Where the menu doesn't say, the model's word stands.
   const entryFor = (w, said) => {
-    const es = list.filter(x => foldText(x.name).trim() === foldText(w.name).trim()).map(x => ({ x, s: wineServes(x, list) }));
+    const es = list.filter(x => nameOf(x) === nameOf(w)).map(x => ({ x, s: wineServes(x, list) }));
     if (!es.length) return null;
     const mine = said === "glass" || said === "bottle" ? said : serveWant !== "either" ? serveWant : "";
     if (!mine){
@@ -15088,7 +15101,7 @@ async function wineForMe(cfg, ctx){
     if (!k) return null;
     if (byKey.has(k)) return byKey.get(k);
     if (k.length < 6) return null;
-    const hits = list.filter(w => { const n = foldText(w.name); return n.indexOf(k) !== -1 || k.indexOf(n) !== -1; });
+    const hits = list.filter(w => { const n = nameOf(w); return n.indexOf(k) !== -1 || k.indexOf(n) !== -1; });
     return hits.length === 1 ? hits[0] : null;
   };
   // 1.651.0 (Media DEFECT): "Like the X you loved" names one of THEIR rated wines, never the model's words.
@@ -15121,7 +15134,7 @@ async function wineForMe(cfg, ctx){
       if (!d || !e || got[d]) return;
       const w = e.w, serve = e.serve;
       if (serveWant !== "either" && serve && serve !== serveWant) return;
-      got[d] = { dish: d, name: w.name, section: w.section, price: w.price, description: w.description, serve: serve,
+      got[d] = { dish: d, name: w.name, year: w.as ? w.year : "", section: w.section, price: w.price, description: w.description, serve: serve,
                  grape: String(pk.grape || "").trim().slice(0, 60), region: String(pk.region || "").trim().slice(0, 60),
                  why: String(pk.why || "").trim().slice(0, 220), like: "", likeVerdict: "" };
     });
@@ -15130,7 +15143,7 @@ async function wineForMe(cfg, ctx){
       ? "No wines by the " + serveWant + " came up on this list. Try Either." : "The picks didn't match this wine list. Try again.");
     // The table bottle must be on the list by the bottle: one that is only poured by the glass is dropped.
     const bw0 = wantBottle && parsed.bottle ? findOnList(parsed.bottle.name) : null, be = bw0 && entryFor(bw0, "bottle"), bw = be && be.serve === "bottle" ? be.w : null;
-    const bottle = bw ? { name: bw.name, section: bw.section, price: bw.price, description: bw.description, serve: "bottle",
+    const bottle = bw ? { name: bw.name, year: bw.as ? bw.year : "", section: bw.section, price: bw.price, description: bw.description, serve: "bottle",
                           grape: "", region: "", why: String(parsed.bottle.why || "").trim().slice(0, 220), like: "", likeVerdict: "" } : null;
     const missed = dishes.filter(d => !got[d]);
     const note = [parsed.note ? String(parsed.note).trim().slice(0, 200) : "",
@@ -15152,7 +15165,7 @@ async function wineForMe(cfg, ctx){
       return;
     }
     seen.add(w.name);
-    picks.push({ name: w.name, section: w.section, price: w.price, description: w.description, serve: serve,
+    picks.push({ name: w.name, year: w.as ? w.year : "", section: w.section, price: w.price, description: w.description, serve: serve,
                  grape: String(pk.grape || "").trim().slice(0, 60), region: String(pk.region || "").trim().slice(0, 60),
                  why: String(pk.why || "").trim().slice(0, 220),
                  like: "", likeVerdict: "" });
@@ -15764,7 +15777,7 @@ function WineForMeSheet({ cfg, restaurant, list, book, todayDishes, todayFrom, o
                   <div key={i} className={"card" + (pk.forTable ? " wfm-table" : "")} style={{padding:"12px 12px 10px", marginBottom:10}}>
                     {pk.dish ? <div className="lbl wfm-dish" style={{marginBottom:4}}>{"With " + pk.dish}</div> : null}
                     {pk.forTable ? <div className="lbl wfm-dish" style={{marginBottom:4}}>Or one bottle for the table</div> : null}
-                    <div style={{fontWeight:600, lineHeight:1.35}}>{pk.name}</div>
+                    <div style={{fontWeight:600, lineHeight:1.35}}>{pk.name}{pk.year ? " " + pk.year : ""}</div>
                     <div className="tiny faint" style={{marginTop:3}}>
                       {[pk.serve === "glass" ? "By the glass" : pk.serve === "bottle" ? "By the bottle" : "",
                         pk.price, pk.grape, pk.region].filter(Boolean).join(" · ") || pk.section}
@@ -20279,7 +20292,7 @@ function App({openShare}){
   // I'm having this, from Wine for me: kept so Home can ask how it was.
   function wineHaving(pick, rest){
     const now = Date.now();
-    const year = (String(pick.name || "").match(/\b(19|20)\d\d\b/) || [""])[0];
+    const year = pick.year || (String(pick.name || "").match(/\b(19|20)\d\d\b/) || [""])[0];
     upsertWine({ id: uid("wine"), name: pick.name, producer:"", vintage: year,
       grape: pick.grape || "", region: pick.region || "", color:"", label:"", verdict:"", note:"",
       restaurant_id: (rest && rest.id) || "", place: (rest && rest.name) || "", price: pick.price || "",
