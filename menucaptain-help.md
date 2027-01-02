@@ -312,7 +312,8 @@ you back to it. **Cancel** asks the same, there and on a check split you've work
 
 **Edited in two places at once?** If you change a visit in one tab (or on your
 phone) while it is also open somewhere else, saving keeps both sets of changes.
-Only when the same thing was changed in both, say the notes, does the app stop
+A dish, a photo or a person added on each phone all stay.
+Only when the same dish, or the same notes, changed in both, does the app stop
 and show you the two versions: **Keep mine**, **Use the one saved elsewhere**,
 or **Back to editing**. Everything else either of you changed is kept.
 
@@ -649,7 +650,7 @@ tap a dish and its card has **I ordered this** and **Maybe**.
 button for it: the camera when your plate comes, **Scan check** when the check does, **Rate it** at the end. It moves by itself. Turn it on with **Capture this
 meal**, the switch at the top of the menu. It is on already when you come in from **Already at the restaurant?** on Home or
 photographed the menu that day, and your first **I ordered this** turns it on too. A **Maybe** alone only keeps your list, so at home you can pick maybes in peace. When you
-have rated the meal, **Share this meal** sends it to the people you were with. Tap the bar for your list and for what each step is. Nothing is required, and the **X** hides the steps for this meal;
+have rated the meal, **Share this meal** sends it to the people you were with. Tap the bar for your list and for what each step is. Nothing is required, and **Hide the steps for this meal** in that list takes them away;
 **Keep these steps on the menu**, in your list, brings them back.
 
 **Maybe** keeps a dish at hand for when the server comes: the menu shows **Maybe tonight**
@@ -818,7 +819,7 @@ had: not in your loved dishes, not in "last time you had". Leave the question al
 you turn off **Count shared dishes as mine** in Settings. One you marked Loved always counts.
 
 **Took something home?** Under your dishes, tap **Took something home?** and choose what went home and for whom: for yourself, for later, or for
-somebody who wasn't there. It stays one visit and one check. The visit then says **To go for** and their name, and nobody is added to the people at your
+somebody who wasn't there. Tap a name, or type a few letters to find a friend. It stays one visit and one check. The visit then says **To go for** and their name, and nobody is added to the people at your
 table. Split the check, and what you took home starts on you. Was the whole order takeout? Turn on **All of it was to go**.
 
 **Scan the check.** Tap **Scan the check** at the top of What you had, and photograph the itemized receipt. **From the check** opens with
@@ -1556,7 +1557,7 @@ device and pick it up on another.
 owes what. Tap **Scan the receipt** and the app reads the real total, assigns
 each line to whoever ordered it, and spreads tax and tip across everyone, so
 the per-person amounts add up to the actual check. Anything it can't match to a
-person is split evenly and labeled. Before the bill arrives it shows an estimate
+person is split evenly and labeled. Anyone who isn't ordering is left out. Tax and tip are already in each amount. Before the bill arrives it shows an estimate
 from menu prices (before tax), and you can switch to an even split any time.
 
 -----
@@ -1644,8 +1645,8 @@ order required. Tap the **+** button and choose **Split a check**.
 Scan the receipt (or tap **Enter by hand**) and the app reads the line items and
 the total. Type in who's at the table, and it asks **How are you splitting?**:
 **Evenly** (everyone pays the same share of the whole check, nothing to tap) or
-**By item** (tap who had each item; anything you leave untapped is shared by
-everyone, and tax and tip follow what each person had). A switch at the top lets you
+**By item** (each item starts on **Everyone**; tap a name, or a few, for what was not for the whole table, and
+tax and tip follow what each person had). A switch at the top lets you
 change your mind, and your taps are kept. The summary starts by saying which you used.
 There are **Tax** and **Tip** fields (each can be a dollar amount or a percent),
 and the **Total** updates as you go, or you can type your own to hard-code it. A
@@ -1661,14 +1662,21 @@ Tap one to put it in the **Tip** field. It works with no names added, so it suit
 a dinner for two. It uses one AI request. A comp or discount on the check (a comped dish,
 a coupon) is read from the scan into **Discount or comp**, or add one with **+ Discount or comp**. It comes off
 before tax and is shared in proportion to what each person had, so the split matches the printed total. A service
-charge, card surcharge or other fee printed on the check goes in **Service charge and fees**, apart from the tip, and
-is shared the same way. A check comped in full says there's nothing to split. If the scan reads fewer dishes than the
+charge or other fee printed on the check goes in **Service charge and fees**, apart from the tip, and is shared the same way. A check comped in full says there's nothing to split. If the scan reads fewer dishes than the
 check's subtotal, the screen says how much is missing and adds it as a line for you to assign, in **Evenly** and
 **By item** alike. A check that prints its subtotal after a comp is read that way, so the comp comes off once. A card slip with only
 the totals is split evenly; scan the itemized check too to split by dish. When a line covers
 several of the same item (like **3 GL Prisoner** at one price), a **Split into 3**
 button breaks it into separate per-unit rows so you can give each one to a
 different person.
+
+**A card surcharge, and the receipt you sign.** Some restaurants add a charge when you pay by card, so it is not on the
+check you scanned first. Two ways to put it in. **Paid? Photograph the signed receipt** reads the surcharge, the tax, the tip
+you wrote and the final total from that paper; your dishes and who had what stay as they are, and **Undo** puts the old
+figures back. Handwriting is easy to misread, so look at the tip and the total. Or type it in **Card surcharge**, beside Tax
+and Tip, in dollars or as a percent of the dishes. It goes on top of the total you scanned, everyone carries a part in
+proportion to what they had, and a percent tip is never worked out on it. Splitting a visit you saved? Then the visit
+gets the amount you paid, and the photo is kept as its final receipt.
 
 **When the total and the dishes don't agree.** If the dishes come to more than the total, the app asks which one is right
 before it splits anything: split what the dishes come to, or keep the total and say the difference was taken off. If the
@@ -1875,7 +1883,8 @@ on by itself, and Home says until when.
 
 Upgrading, switching plans, and canceling all happen from the Plan card in
 Settings. Payments are handled securely by Stripe; the app never sees your
-card details. If you cancel, Pro keeps working until the end of the period you
+card details. After you pay, the Plan card says that your payment is being confirmed. You don't need to pay again.
+If your card fails later, the Plan card shows **Update your card**. If you cancel, Pro keeps working until the end of the period you
 paid for, and the card shows the exact date.
 
 Logging visits, rating dishes, planning a visit, meals at home, places, the map, History, Year in Food, the
@@ -1965,7 +1974,7 @@ email when it arrives. Or email **support@menucaptain.com**.
   it when it suits you. The very first time, there is no saved copy yet, so it has to wait.
 - **Your data looks out of date on this device.** Open Settings and tap
   "Sync now." If something still looks wrong, sign out and back in. Your
-  data lives in your account, so nothing is lost.
+  data lives in your account. If something has not reached it yet, MenuCaptain tells you before you sign out.
 - **A dish photo estimate didn't show up on the menu.** The dish name has to
   match a menu item exactly. Adding the dish by tapping it from the menu
   guarantees the match; a free-typed name that doesn't match will still get an

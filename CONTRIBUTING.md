@@ -20,6 +20,8 @@ not the owner of this repo, follow this page and not the release rules in CLAUDE
   rules, say so in the pull request and change `DESIGN.md` in the same branch.
 - The whole app is one file, `index.html`. The styles are near the top, in the `:root[data-look="new"]` blocks and the classes after
   them. The welcome page is `welcome.html`. Edit in place, and don't reformat or move code you don't change.
+- `index.html` still runs by itself when you open it from a local server. On menucaptain.com the same page is sent with its code
+  translated beforehand, so the app opens faster. You don't have to do anything for that, and you never edit or commit the `_site` folder.
 
 ## What to leave alone
 

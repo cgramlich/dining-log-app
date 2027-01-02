@@ -47,7 +47,7 @@ find.
 |---|---|---|
 | Web app | v1.692.0 | 2027-01-02 |
 | Backend | v0.210.0 | 2027-01-02 |
-| Front end | a single HTML file, ~3.3 MB (under 1 MB on the wire), no build step | 2026-12-31 |
+| Front end | a single HTML file, ~3.5 MB, translated once before it is sent (~0.7 MB on the wire) | 2027-01-02 |
 | Backend | ~17,500 lines of Python (FastAPI) | 2026-12-31 |
 | Free tier | 75 AI calls + 15 Discovery lookups, lifetime | current |
 | Pro | $2.99/month or $19.99/year on the website | current, live in Stripe, set to change before the store launch |
@@ -173,8 +173,8 @@ each one a real fix found by using the product rather than by testing it.
 form has a shape; error messages that name the actual reason instead of guessing; and a rule that
 no screen may be a dead end — every failure state carries a way out.
 
-**Technical.** Single-file front end with no build step, so deployment is a push and there is no
-bundler to break. Row-level security enabled with zero policies on every table, so a leaked
+**Technical.** Single-file front end. A push translates its code once and sends it, and the file still runs by
+itself, so there is no bundler to break. Row-level security enabled with zero policies on every table, so a leaked
 public key reads nothing. Every AI model priced in an allow-list that doubles as the billing
 guard.
 
