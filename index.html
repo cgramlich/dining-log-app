@@ -19569,12 +19569,15 @@ function App({openShare}){
     splitsRef.current = items; splitsPend.current = pend;      // pend, 1.686.0: sent by what changed, like visits (see ONLY WHAT CHANGED)
     setSplits(items); writeSplits(uidNow, items, pend);
   }
-  // What the account doesn't have yet, by kind (see THE QUESTION BEFORE SIGN OUT).
+  // What the account doesn't have yet, by kind (see THE QUESTION BEFORE SIGN OUT). The phone's copy counts too: another tab may have put
+  // something there that this one doesn't know of.
   function notSentYet(){
-    const live = liveRef.current, n = {}, me = config.userId, size = p => p ? Object.keys(p.c).length + Object.keys(p.r).length : 0;
-    PEND_KEYS.forEach(k => { if (live.dirty[k]) n[k] = size(live.pend[k]) || 1; });
-    if (live.dirty.locations) n.cities = 1;
-    n.home = Object.keys(homeRef.current.pend).length; n.plans = Object.keys(planRef.current.pend).length; n.splits = size(splitsPend.current);
+    const n = {}, me = config.userId, size = p => p ? (p.c ? size(p.c) + size(p.r) : Object.keys(p).length) : 0;
+    const most = (key, mine, read) => Math.max(size(mine), notKept(key) ? 0 : size(read(me).pend));
+    [liveRef.current, cacheForSync() || {}].forEach(d => { const dirty = d.dirty || {};
+      PEND_KEYS.forEach(k => { if (dirty[k]) n[k] = Math.max(n[k] || 1, size((d.pend || {})[k])); });
+      if (dirty.locations) n.cities = 1; });
+    n.home = most(HOME_CACHE_KEY, homeRef.current.pend, readHomeCache); n.plans = most(PLAN_CACHE_KEY, planRef.current.pend, readPlanCache); n.splits = most(SPLITS_KEY, splitsPend.current, readSplits);
     if (collectionsDirtyFor(me)) n.collections = keptWaiting(COLLECTIONS_CACHE_KEY, me).length || 1;
     if (wineDirtyFor(me)){ const w = keptWaiting(WINE_CACHE_KEY, me); n.profile = w.indexOf("profile") >= 0 ? 1 : 0; n.wines = w.length - n.profile || (n.profile ? 0 : 1); }
     n.scans = pendingScansList().filter(p => p.mem).length;
