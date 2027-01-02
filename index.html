@@ -5018,10 +5018,34 @@ function signOutHard(){
   reloadAfterStoreSignOut();   // 1.646.0: store build tells RevenueCat first; elsewhere a plain reload
 }
 
+/* Did the sign-in service itself say that this session is over? RULE (1.691.1): only then is anybody signed out, because signing
+   out wipes the phone, changes that were not sent yet too. A 429 or a 5xx is the service's own trouble. An answer that is not its
+   own (a hotel Wi-Fi page, a firewall) says nothing about the session. One about the API key is about this copy of the app. They
+   all count as no signal: the request fails, and the next one asks again.
+   No endless round: a session that is really over gets its clear answer at the first request that has a line.
+   Road not taken: sign out after so many failures in a row. A long outage would then wipe everybody who kept trying. */
+function sessionIsOver(status, d){
+  return [400, 401, 403].indexOf(status) !== -1 && !!d && typeof d === "object" && !/api.?key/i.test(JSON.stringify(d));
+}
+/* Two tabs, one account (1.691.1). A refresh token works once, and each tab keeps its own copy in memory: the tab that asked second
+   sent a used one and was signed out. So take what the phone has saved when it is NEWER than ours. Same account only. Newer, not
+   just different: with a full phone the save can fail, and then ours is the good one. True when it took something. */
+function takeSavedSession(cfg){
+  const s = loadConfig();
+  if (!s || s.userId !== cfg.userId || !s.refreshToken || !((s.expiresAt || 0) > (cfg.expiresAt || 0))) return false;
+  cfg.accessToken = s.accessToken; cfg.refreshToken = s.refreshToken; cfg.expiresAt = s.expiresAt;
+  logMsg("AUTH","Took the newer session another tab saved");
+  return true;
+}
+function tokenStillGood(cfg){ return !!cfg.accessToken && ((cfg.expiresAt || 0) * 1000 - Date.now()) > 60000; }
+// Some screens show the message of a failed request as it is, so it is written for a person.
+function noSignInAnswer(){ return new Error("Couldn't connect just now. Try again in a moment."); }
+
 async function doRefresh(cfg){
   // Exchange the refresh token for a new access token; update cfg in place and
-  // persist. Network errors are re-thrown WITHOUT signing out (transient); an
-  // explicit rejection means the session is truly dead -> sign out.
+  // persist. No answer, or one that is not about the session, is re-thrown
+  // WITHOUT signing out; see sessionIsOver for the one case that does.
+  if (takeSavedSession(cfg) && tokenStillGood(cfg)) return cfg.accessToken;
   if (!cfg.refreshToken){
     logMsg("AUTH","No refresh token on hand - signing out");
     signOutHard();
@@ -5040,16 +5064,28 @@ async function doRefresh(cfg){
     logMsg("ERROR","Token refresh network error: " + err.message);
     throw err;
   }
-  if (!res.ok){
+  const data = await res.json().catch(()=> null);
+  if (!res.ok && sessionIsOver(res.status, data)){
+    // Both tabs asked at the same moment and the other one won: its session is saved by now.
+    if (takeSavedSession(cfg)){
+      if (tokenStillGood(cfg)) return cfg.accessToken;
+      throw noSignInAnswer();                       // the next request asks with the newer one
+    }
     logMsg("ERROR","Token refresh rejected (" + res.status + ") - signing out");
     signOutHard();
     throw new Error("refresh rejected " + res.status);
   }
-  const data = await res.json();
+  if (!res.ok || !data || !data.access_token){
+    logMsg("ERROR","Token refresh got no usable answer (" + res.status + ") - staying signed in");
+    throw noSignInAnswer();
+  }
   cfg.accessToken  = data.access_token;
   cfg.refreshToken = data.refresh_token || cfg.refreshToken;
   cfg.expiresAt    = data.expires_at || (Math.floor(Date.now()/1000) + (data.expires_in || 3600));
-  saveConfig(cfg);
+  // Only over this account's own saved session. Another tab may have signed out, or signed in as somebody else, since this
+  // one opened: writing ours back would undo that.
+  const saved = loadConfig();
+  if (saved && saved.userId === cfg.userId) saveConfig(cfg);
   logMsg("AUTH","Access token refreshed");
   return cfg.accessToken;
 }
