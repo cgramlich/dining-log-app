@@ -14249,7 +14249,7 @@ function discoveryTaste(restaurants, visits){
 // "Can't decide?" - hand the nearby spots the diner already pulled, plus their
 // taste, to a cheap model and get back ONE pick with a one-line why. Reasons
 // over already-fetched data (no extra Google cost); metered as an AI call.
-// Returns the raw text: first line = chosen spot's name, rest = the reason.
+// Returns the raw text: first line = chosen spot's number and name, rest = the reason.
 // Optional "vibe" filters for the Can't decide? pick. Each maps a friendly label
 // to a hint the model can honor using the facts it already has (cuisine, price,
 // rating, distance) - no new data needed.
@@ -14261,6 +14261,27 @@ const NEARME_MOODS = [
   { key:"treat", label:"Treat myself",      hint:"Favor a higher-end, top-rated spot; price is not a concern." },
   { key:"new",   label:"Try something new", hint:"Favor a cuisine different from the ones they usually go for." },
 ];
+
+/* Which of the offered spots the answer means (audit F15, 2027-01-02). RULE: only a spot that was offered, found by its
+   number in the list together with its name, because two branches of one restaurant have the same name. When the two
+   disagree the name counts: a name can start with a number ("4 Winds Grill"). Letters of every alphabet are kept, or a
+   name in Japanese letters turns into nothing and fits every answer. Road not taken: asking for Google's place id, a
+   long code that can come back with one wrong letter. */
+function nearbyPickMatch(line, offered){
+  const norm = s => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  const m = /^[^\p{L}\p{N}]*(\d{1,2})(?:[^\p{L}\p{N}]+(.*))?$/u.exec(line || "");
+  const numbered = m ? offered[Number(m[1]) - 1] : null;
+  const whole = norm(line), part = m ? norm(m[2]) : whole;
+  const named = t => t ? offered.find(p => norm(p.name) === t) : null;
+  if (named(whole)) return named(whole);
+  if (numbered && (!part || norm(numbered.name) === part)) return numbered;
+  if (named(part)) return named(part);
+  // A name with a note behind it, or a shortened one: the offered name closest in length.
+  const close = offered.filter(p => { const n = norm(p.name); return n && part && (part.indexOf(n) !== -1 || n.indexOf(part) !== -1); });
+  if (close.indexOf(numbered) !== -1) return numbered;
+  const off = p => Math.abs(norm(p.name).length - part.length);
+  return close.sort((a, b) => off(a) - off(b))[0] || null;
+}
 
 async function pickNearbySpot(cfg, candidates, taste, mood){
   const lines = candidates.map((c,i)=>{
@@ -14283,7 +14304,7 @@ async function pickNearbySpot(cfg, candidates, taste, mood){
     "they'd most enjoy.\n\n" +
     "Rules:\n" +
     "- Choose exactly one spot from the list below.\n" +
-    "- FIRST line of your reply: that spot's EXACT name, nothing else.\n" +
+    "- FIRST line of your reply: that spot's number in the list and its EXACT name (like \"2. Name\"), nothing else.\n" +
     "- SECOND line: one warm sentence on why, using the rating and how close it is" +
     (mood && mood.hint ? ", and the vibe they asked for" : "") + ".\n" +
     (mood && mood.hint
@@ -37229,8 +37250,8 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
       // the shut ones still beats no pick at all.
       const openNow = shown.filter(p => p.open_now !== false
         && p.business_status !== "CLOSED_TEMPORARILY");
-      const pool = openNow.length ? openNow : shown;
-      const cand = pool.slice(0, 15).map(p => ({
+      const offered = (openNow.length ? openNow : shown).slice(0, 15);
+      const cand = offered.map(p => ({
         name: p.name,
         cuisine: cuisineFromType(p.primary_type, p.types) || "",
         rating: (typeof p.rating === "number") ? p.rating : null,
@@ -37241,12 +37262,9 @@ function NearMeView({ cfg, restaurants, visits, onStartVote, onOpenRestaurant, o
       const text = await pickNearbySpot(cfg, cand, discoveryTaste(restaurants, visits), moodObj);
       const parts = text.split("\n").map(s => s.trim()).filter(Boolean);
       const first = parts[0] || "";
-      const reason = (parts.slice(1).join(" ").trim()) || first;
-      const norm = s => (s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
-      const nf = norm(first);
-      const match = shown.find(p => norm(p.name) === nf)
-                 || shown.find(p => nf && (nf.indexOf(norm(p.name)) !== -1 || norm(p.name).indexOf(nf) !== -1));
-      setPick({ place: match || null, name: match ? match.name : first, reason: reason, mood: activeMood });
+      const match = nearbyPickMatch(first, offered);
+      const name = match ? match.name : first.replace(/^\d{1,2}[.)]\s+/, "");
+      setPick({ place: match, name: name, reason: parts.slice(1).join(" ").trim() || name, mood: activeMood });
     } catch(err){
       // #97.18: a 402 here is the AI allowance (the pick is an AI call). It used to raise the Google-search limit
       // note, which named the wrong allowance. pickErr already carries the AI wording (limit402Message "ai").
