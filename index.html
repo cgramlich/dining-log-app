@@ -13288,11 +13288,18 @@ async function parseReceiptPhotos(cfg, dataUrls, menuItemNames, allowTotalsOnly)
   const listed = new Map();
   (menuItemNames || []).forEach(n => { const k = dishKeyOf(n); if (k && !listed.has(k)) listed.set(k, String(n).trim()); });
   const onList = n => listed.get(dishKeyOf(n)) || null;
-  const items = (Array.isArray(parsed.items) ? parsed.items : []).map(it => ({
+  /* A figure from the reader is a number or it is not read (null), which is not the same as 0. RULE: only plain digits count.
+     Number() alone made 0 of an empty box, 1 of "true" and no end of "Infinity". Only a discount is ever below zero on a check,
+     so a total, tax or tip that is can't be right and counts as not read. */
+  const num = v => { const n = typeof v === "number" ? v : typeof v === "string" && /^-?(\d+\.?\d*|\.\d+)$/.test(v.trim()) ? Number(v) : NaN; return isFinite(n) ? n : null; };
+  const paid = v => { const n = num(v); return n != null && n >= 0 ? n : null; };
+  const rows = (Array.isArray(parsed.items) ? parsed.items : []).filter(it => it && typeof it === "object");
+  // A line below zero is a comp or a discount that was read as a dish: taken off as one below, when no other was read.
+  const lineOff = rows.reduce((a, it) => a + Math.max(0, -(num(it.price) || 0)), 0);
+  const items = rows.filter(it => !(num(it.price) < 0)).map(it => ({
     name: String(it.name || "").trim(),
     qty: Math.max(1, parseInt(it.qty, 10) || 1),
-    price: (it.price === null || it.price === undefined || isNaN(Number(it.price)))
-      ? null : Number(it.price),
+    price: num(it.price),
     menu_match: it.menu_match ? onList(it.menu_match) : null,
     maybe: (!it.menu_match && Array.isArray(it.maybe) ? it.maybe : []).map(onList)
       .filter((n, i, a) => n && a.indexOf(n) === i).slice(0, 2),
@@ -13300,19 +13307,19 @@ async function parseReceiptPhotos(cfg, dataUrls, menuItemNames, allowTotalsOnly)
   // A date only if it is a real one, not in the future (a day of slack for time zones), and within two years.
   const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(String(parsed.date || "")) ? String(parsed.date) : "";
   const dateMs = dateStr ? Date.parse(dateStr + "T12:00:00") : NaN;
-  const checkDate = (!isNaN(dateMs) && dateMs < Date.now() + 36 * 3600000 && dateMs > Date.now() - 730 * 86400000) ? dateStr : "";
-  const num = (v)=> (v === null || v === undefined || isNaN(Number(v))) ? null : Number(v);
-  const total = num(parsed.total);
-  const subtotal = num(parsed.subtotal);
-  const tax = num(parsed.tax);
-  const tip = num(parsed.tip);
-  const service_charge = num(parsed.service_charge);
+  // February 30 is no day, but a browser makes March 2 of it: the day that comes out has to be the day that went in.
+  const checkDate = (!isNaN(dateMs) && new Date(dateMs).getDate() === Number(dateStr.slice(8)) && dateMs < Date.now() + 36 * 3600000 && dateMs > Date.now() - 730 * 86400000) ? dateStr : "";
+  const total = paid(parsed.total);
+  const subtotal = paid(parsed.subtotal);
+  const tax = paid(parsed.tax);
+  const tip = paid(parsed.tip);
+  const service_charge = paid(parsed.service_charge);
   // 1.612.0 (MC-TECH-009): a card surcharge or other fee, kept apart from the tip.
   let fees = num(parsed.fees) != null ? Math.abs(num(parsed.fees)) : null;
   const surcharge = num(parsed.card_surcharge) != null ? Math.abs(num(parsed.card_surcharge)) : null;
   const totalIncludesTip = parsed.total_includes_tip === false ? false : true;
   // 1.608.0 (MC-TECH-002): comps and discounts used to be skipped, so the split charged full price.
-  const discount = num(parsed.discount) != null ? Math.abs(num(parsed.discount)) : null;
+  const discount = num(parsed.discount) ? Math.abs(num(parsed.discount)) : lineOff > 0 ? Math.round(lineOff * 100) / 100 : num(parsed.discount);
   fees = feesWithoutSurcharge({ fees: fees, surcharge: surcharge, sub: subtotal, disc: discount, tax: tax, svc: service_charge,
                                 tip: totalIncludesTip ? tip : 0, total: total });
   const merchant = parsed.merchant ? String(parsed.merchant).trim().slice(0, 80) : "";
