@@ -5063,12 +5063,17 @@ function stampFavs(whose){
     localStorage.removeItem("dininglog_fav_connections");
   } catch(e){}
 }
-// The copies outside localStorage: the server's answers (sw.js) and pictures. The account has them all.
+// The copies outside localStorage: the server's answers (sw.js) and pictures. The account has them all. It takes a moment and can be cut
+// off, so a flag stays until it is done: the next start finishes it, and until then no saved answer is believed (see ghGetFile).
+const OLD_COPIES_KEY = "mc_old_copies";
+let _oldCopies = false;
 function dropAccountCopies(){
   const jobs = [];
+  _oldCopies = true;
+  try { localStorage.setItem(OLD_COPIES_KEY, "1"); } catch(e){}
   try { if (typeof caches !== "undefined") jobs.push(_copyChain.then(()=> caches.delete("mc-data-v1"))); } catch(e){}
   try { ["photos/", "videos/"].forEach(p => jobs.push(idbDeleteKey(IDBKeyRange.bound(p, p + "\uffff")))); } catch(e){}
-  return Promise.all(jobs.map(j => j.catch(e => logMsg("WARN", "a saved copy was not cleared: " + (e && e.message)))));
+  return Promise.all(jobs).then(()=>{ _oldCopies = false; dropKeys([OLD_COPIES_KEY]); }, e => logMsg("WARN", "a saved copy was not cleared: " + (e && e.message)));
 }
 // After this the page keeps nothing more until it reloads. A save or a new token that was on its way would bring the person back.
 function stopKeeping(){ try { Storage.prototype.setItem = function(){}; } catch(e){} }
@@ -5092,8 +5097,8 @@ function leaveDevice(how){
   try { Object.keys(localStorage).forEach(k => { if (k.indexOf("dininglog_vote_name_") === 0 || k.indexOf("mc_vote_other_") === 0) localStorage.removeItem(k); }); } catch(e){}   // 1.671.0, 1.681.0
   clearGroupIdentity();   // 1.611.0 (MC-SEC-004)
   try { localStorage.setItem(DEVICE_OWNER_KEY, (how !== "deleted" && me) || "-"); } catch(e){}
-  stopKeeping();
   jobs.push(dropAccountCopies());
+  stopKeeping();
   // The page waits for its own clearing. A message to the worker, as before, could come after the next person's first read.
   _leaving = Promise.race([Promise.all(jobs), new Promise(r => setTimeout(r, 3000))])
     .then(reloadAfterStoreSignOut, reloadAfterStoreSignOut);   // 1.646.0: store build tells RevenueCat first; elsewhere a plain reload
@@ -5120,21 +5125,21 @@ let _deviceClean = Promise.resolve();    // ghGetFile waits for it: nothing is r
 function claimDevice(uid){
   try {
     const was = localStorage.getItem(DEVICE_OWNER_KEY);
-    if (was === uid){ stampWaiting(uid); stampFavs(uid); return; }
-    if (was !== null && !uid) return;
-    let copies = true;
-    if (was !== null){                                     // somebody else signs in
+    let copies = localStorage.getItem(OLD_COPIES_KEY) !== null;      // the clearing of last time was cut off
+    if (was === uid){ stampWaiting(uid); stampFavs(uid); }
+    else if (was !== null && uid){                         // somebody else signs in
+      copies = true;
       logMsg("AUTH", "Another person was signed in on this device before: clearing what is left");
       if (was === "-") forgetWaiting(x => !x.u); else stampWaiting(was);
       stampFavs(was === "-" ? "" : was);
       dropKeys(ACCOUNT_KEYS); clearHomeDevice();
       signedKeys((k, o) => { if (o.u && o.u !== uid) localStorage.removeItem(k); });
-    } else copies = firstClaim(uid);
-    const mark = ()=>{ try { localStorage.setItem(DEVICE_OWNER_KEY, uid || (firstClaim.last || "-")); } catch(e){} };
-    if (!copies){ mark(); return; }
-    // The mark comes after the clearing: a start that is cut off here does it again.
-    const clean = dropAccountCopies().then(mark);
-    _deviceClean = Promise.race([clean, new Promise(r => setTimeout(r, 3000))]);
+      localStorage.setItem(DEVICE_OWNER_KEY, uid);
+    } else if (was === null){
+      copies = firstClaim(uid) || copies;
+      localStorage.setItem(DEVICE_OWNER_KEY, uid || firstClaim.last || "-");
+    }
+    if (copies) _deviceClean = Promise.race([dropAccountCopies(), new Promise(r => setTimeout(r, 3000))]);
   } catch(e){ logMsg("WARN", "device check failed: " + (e && e.message)); }
 }
 /* The first start with this rule: nothing here has a name yet. It belongs to the person who is signed in, unless the phone itself
@@ -10461,6 +10466,7 @@ async function ghGetFile(cfg, path){
       throw new Error("Backend GET failed (" + res.status + ")");    // transient (cold-start 5xx)
     }
     saved = res.headers.get("X-MC-Saved") === "1";
+    if (saved && _oldCopies) throw new Error("Network error reaching the server");      // it may be another person's (1.691.1)
     try { return await res.json(); }
     catch(e){
       logMsg("ERROR","Could not parse JSON for " + name + ": " + e.message);
