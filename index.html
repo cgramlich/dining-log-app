@@ -10542,8 +10542,9 @@ function keepSavedCopy(url, dataObj){
    stale tab's visit note replaced the newer one with only a "Visit updated"). Now a save of visits or places
    first reads the server's copy. If it moved since this tab last read or wrote it (the base), the three are
    merged by id, field by field: a field changed on one side only takes that side, and a field changed on both
-   keeps this tab's value. The visit form asks first when that would happen (visitClash). Road not taken: a
-   version number checked by the server, which needs a backend release and still leaves the merging here. */
+   keeps this tab's value, but for a visit's lists, which are joined (see JOINED). The visit form asks first when something
+   would be lost (visitClash). Road not taken: a version number checked by the server, which needs a backend release and still
+   leaves the merging here. */
 // Compared with the keys sorted: the server may hand a record back with its keys in another order, and the same
 // visit must not read as changed.
 function stableJSON(v){
@@ -10554,6 +10555,80 @@ function stableJSON(v){
   return JSON.stringify(v);
 }
 function sameJSON(a, b){ return stableJSON(a) === stableJSON(b); }
+/* JOINED: TWO PHONES, ONE VISIT (1.691.1). The steak added on one phone and the salad on the other were two changes to one field, so one
+   whole list won and the other dish was gone. RULE: these lists are joined, one thing at a time. What either side added stays. What one
+   side took off stays off. A thing changed on one side takes that side. Only ONE dish changed on both sides, or taken off here and changed
+   there, is still settled the old way: this tab's wins, and the form asks first.
+   The same dish = the same name without capitals, accents and double spaces. So a dish renamed on one phone is "one off, one new", and
+   renamed on both it stands there under both names: nobody can say which was meant, and two are easier to put right than none.
+   Roads not taken: an id on every dish (the older app copies would drop it), and a mark for each thing taken off (they would not read it).
+   So a list from an old copy of the app that misses a dish still counts as that dish taken off. */
+const JOINED = ["dishes", "table", "photos", "companions"];
+const DISH_WHOSE = ["who", "also", "ours", "togo"];   // whose a dish is, which also says in which of the two lists it stands
+function isBlank(v){ return v == null || v === "" || v === false || (Array.isArray(v) && !v.length); }
+function sameValue(a, b){ return (isBlank(a) && isBlank(b)) || sameJSON(a, b); }
+// The same but for its name? The form writes every dish anew (note:"" where there was none), and that is no change.
+function sameInside(a, b){
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return sameJSON(a, b);
+  return Object.keys(Object.assign({}, a, b)).every(k => k === "name" || sameValue(a[k], b[k]));
+}
+function sameThing(f, a, b){
+  if (f === "photos") return a === b;
+  if (f === "companions" && a.user_id && b.user_id) return a.user_id === b.user_id;   // two friends can have one name
+  const nameOf = x => foldName(typeof x === "string" ? x : x.name || x.username), n = nameOf(a);
+  return n ? n === nameOf(b) : sameJSON(a, b);
+}
+// For each of X its place in A, or -1. One to one, an exact copy first (two beers on one list stay two).
+function pairUp(f, A, X){
+  const at = X.map(() => -1), used = A.map(() => false);
+  [sameJSON, (a, x) => sameThing(f, a, x)].forEach(same => X.forEach((x, i) => {
+    const j = at[i] >= 0 ? -1 : A.findIndex((a, k) => !used[k] && same(a, x));
+    if (j >= 0){ at[i] = j; used[j] = true; }
+  }));
+  return at;
+}
+// One thing both sides still have, or both added. `say` is called when one side's change is lost.
+function joinThing(f, b, l, r, say){
+  if (typeof l !== "object") return r;                         // a photo's path, or a plain name from an old copy
+  if (typeof r !== "object") return l;
+  // What stands beside a person's name (a user name, an id) is nothing anybody typed, so a difference there is no reason to ask.
+  const lost = f === "companions" ? () => {} : say;
+  if (b){
+    const won = sameInside(l, b) ? r : l, name = l.name !== b.name ? l.name : r.name;
+    if (won === l && !sameInside(r, b) && !sameInside(l, r)) lost();
+    return won.name === name ? won : Object.assign({}, won, { name: name });
+  }
+  // Both added it: this side's words, and what only the other side knows (a price, a photo) comes along.
+  const more = {}, whose = k => f !== "companions" && DISH_WHOSE.indexOf(k) >= 0;
+  Object.keys(r).forEach(k => { if (!whose(k) && isBlank(l[k]) && !isBlank(r[k])) more[k] = r[k]; });
+  if (Object.keys(Object.assign({}, l, r)).some(k => k !== "name" && !(k in more) && !sameValue(l[k], r[k]) && (whose(k) || !isBlank(r[k])))) lost();
+  return Object.keys(more).length ? Object.assign({}, l, more) : l;
+}
+function joinList(f, b, l, r, say){
+  const list = v => (v || []).filter(x => x != null), B = list(b), L = list(l), R = list(r), rows = B.map(x => ({ b: x }));
+  const sl = pairUp(f, B, L).map((j, i) => { const x = j >= 0 ? rows[j] : {}; x.l = L[i]; if (j < 0) rows.push(x); return x; });
+  const news = rows.slice(B.length), rb = pairUp(f, B, R), ra = pairUp(f, news.map(x => x.l), R.filter((x, i) => rb[i] < 0));
+  let n = 0;
+  const sr = R.map((x, i) => { const y = rb[i] >= 0 ? rows[rb[i]] : (news[ra[n++]] || {}); y.r = x; return y; });
+  // A friend's photo on a shared visit is copied under a new name by each phone, so one both fetched would stand there twice. Then only
+  // this phone's copies stay. Its own note of what it fetched (sv_photo_keys) stays too, so one it does not have yet is fetched later.
+  const copied = (x, me, other) => f === "photos" && !x.b && x[me] && !x[other] && String(x[me]).indexOf("photos/shared/") === 0;
+  const twice = sl.some(x => copied(x, "l", "r"));
+  const keep = x => {
+    if (twice && copied(x, "r", "l")) return undefined;
+    if (x.l !== undefined && x.r !== undefined) return joinThing(f, x.b, x.l, x.r, say);
+    const one = x.l !== undefined ? x.l : x.r;
+    if (!x.b) return one;                                                       // added on one side
+    if (one === undefined || f === "companions" || sameInside(one, x.b)) return undefined;   // taken off
+    say(); return x.l;                                                          // taken off on one side, changed on the other
+  };
+  // The order: of the side that put the list in another order, else the server's. What only the other side has goes in after the
+  // thing it stood behind.
+  const at = sl.filter(x => x.b).map(x => rows.indexOf(x)), moved = at.some((x, i) => i && x < at[i - 1]);
+  const out = (moved ? sl : sr).slice(), rest = moved ? sr : sl;
+  rest.forEach((x, i) => { if (out.indexOf(x) < 0) out.splice(i ? out.indexOf(rest[i - 1]) + 1 : 0, 0, x); });
+  return out.map(keep).filter(x => x !== undefined);
+}
 function mergeRecord(b, l, r, clashes){
   if (sameJSON(l, b)) return r;
   if (sameJSON(r, b)) return l;
@@ -10564,32 +10639,59 @@ function mergeRecord(b, l, r, clashes){
     let v;
     if (sameJSON(lv, bv)) v = rv;                              // changed elsewhere only (or nowhere)
     else if (sameJSON(rv, bv) || sameJSON(lv, rv)) v = lv;     // changed here only, or the same both ways
+    else if (JOINED.indexOf(k) >= 0 && !(l && l.menu_id) && [bv, lv, rv].every(x => x == null || Array.isArray(x)))
+      v = joinList(k, bv, lv, rv, () => { if (clashes && clashes.indexOf(k) < 0) clashes.push(k); });
     else { v = lv; if (clashes) clashes.push(k); }             // changed both ways: this tab's save wins
     if (v !== undefined) out[k] = v;
   });
-  return healDishLists(out, b, l, r);
+  return healDishLists(out, b, l, r, clashes);
 }
 /* A visit keeps your dishes and other people's in two lists (1.663.0), and the merge above settles each list alone. A
    dish MOVED between them on one phone while the other phone changed anything else would land in both (counted twice)
    or in neither (lost). RULE: a dish both sides still have, somewhere, is on the visit, in the place the side that
-   moved it chose. In both lists on purpose (you and a friend each had one) stays in both. */
-function healDishLists(out, b, l, r){
+   moved it chose. In both lists on purpose (you and a friend each had one) stays in both.
+   1.691.1: what the other phone changed inside that dish meanwhile (a verdict, a note) moves with it, and both moved or both new
+   in different lists = this tab's place. */
+function healDishLists(out, b, l, r, clashes){
   const T = v => (v && Array.isArray(v.table)) ? v.table : [], D = v => (v && Array.isArray(v.dishes)) ? v.dishes : [];
   if (!T(out).length && !T(l).length && !T(r).length) return out;
-  const at = (list, k) => list.find(d => d && d.name && dishKeyOf(d) === k);
-  const place = (v, k) => (at(D(v), k) ? "d" : "") + (at(T(v), k) ? "t" : "");
-  const keys = new Set(D(l).concat(T(l), D(r), T(r)).filter(d => d && d.name).map(dishKeyOf));
+  const keyOf = d => foldName(d && d.name), at = (v, p, k) => (p === "t" ? T(v) : D(v)).find(d => d && keyOf(d) === k);
+  const place = (v, k) => (at(v, "d", k) ? "d" : "") + (at(v, "t", k) ? "t" : "");
+  const keys = new Set(D(l).concat(T(l), D(r), T(r)).map(keyOf).filter(Boolean));
   let ds = D(out).slice(), ts = T(out).slice(), did = false;
   keys.forEach(k => {
-    const pl = place(l, k), pr = place(r, k), po = place(out, k);
-    if (!pl || !pr) return;                                      // taken off on one side
-    const from = pl !== place(b, k) ? l : r, p = place(from, k);
-    if (po === p) return;
-    ds = ds.filter(d => !(d && dishKeyOf(d) === k)); ts = ts.filter(d => !(d && dishKeyOf(d) === k)); did = true;
-    if (p.indexOf("d") >= 0) ds.push(at(D(out), k) || at(D(from), k));
-    if (p.indexOf("t") >= 0) ts.push(at(T(out), k) || at(T(from), k));
+    const pb = place(b, k), pl = place(l, k), pr = place(r, k);
+    // Not moved, taken off on one side, or one each. (Moved the same way by both goes on: the lists took it for new on both.)
+    if (pl.length !== 1 || pr.length !== 1 || (pl === pr && (!pb || pb.indexOf(pl) >= 0))) return;
+    const x = at(l, pl, k), y = at(r, pr, k), z = (pb && at(b, pb.charAt(0), k)) || {};
+    const here = pl !== pb || DISH_WHOSE.some(f => !sameValue(x[f], z[f])), p = here ? pl : pr, dish = {};
+    Object.keys(Object.assign({}, z, y, x)).forEach(f => {
+      const v = DISH_WHOSE.indexOf(f) >= 0 ? (here ? x : y)[f] : sameValue(x[f], z[f]) ? y[f] : x[f];
+      if (v !== undefined) dish[f] = v;
+    });
+    if (!pb && clashes && clashes.indexOf("dishes") < 0) clashes.push("dishes");   // new on both, yours here and somebody else's there
+    const into = p === "d" ? ds : ts, i = into.findIndex(d => keyOf(d) === k);
+    if (i < 0) into.push(dish); else into[i] = dish;
+    if (p === "d") ts = ts.filter(d => keyOf(d) !== k); else ds = ds.filter(d => keyOf(d) !== k);
+    did = true;
   });
   return did ? Object.assign({}, out, { dishes: ds, table: ts }) : out;
+}
+/* What the visit form has to ask about before it saves `rec` (1.691.1: a question only where the two answers give two different visits).
+   `base` and `fresh` are the visit as this tab last read it and as it is on the server now. `opened` and `live` are the visit when the form
+   was opened and as this phone has it now: the app reads the lists again while a form is open, and what came in then was written over
+   without a word. Returns { fields, mine, remote } or null. `mine` and `remote` are the whole visit after each answer. */
+function visitClashOf(base, fresh, opened, live, rec){
+  const was = [], c = [], two = !!(opened && live);
+  const mine = mergeRecord(base, two ? mergeRecord(opened, rec, live, was) : rec, fresh, c);
+  const remote = mergeRecord(base, fresh, two ? mergeRecord(opened, live, rec) : rec);
+  const all = new Set(was.filter(f => f !== "videos").concat(c));
+  if (all.has("dishes") || all.has("table")){ all.add("dishes"); all.add("table"); }
+  // Bookkeeping, not something the person typed: never a reason to ask.
+  ["logged_at", "updated_at", "from_table", "_rating_parts", "sv", "sv_photo_keys", "shared"].forEach(f => all.delete(f));
+  const bag = v => (v || []).map(d => foldName(d && d.name) + stableJSON(Object.keys(d || {}).filter(k => k !== "name" && !isBlank(d[k])).sort().map(k => [k, d[k]]))).sort();
+  const fields = Array.from(all).filter(f => f === "dishes" || f === "table" ? !sameJSON(bag(mine[f]), bag(remote[f])) : !sameJSON(mine[f], remote[f]));
+  return fields.length ? { fields: fields, mine: mine, remote: remote } : null;
 }
 function mergeById(base, local, remote){
   const idx = arr => { const m = new Map(); (arr || []).forEach(x => { if (x && x.id != null) m.set(x.id, x); }); return m; };
@@ -20349,20 +20451,16 @@ function App({openShare}){
   }
 
   // 1.632.0 (#63): before an edited visit is saved, has the same visit been saved elsewhere since this tab last
-  // read it, with a field the form also changed? Returns { fields, remote } or null (no clash, or no way to tell).
-  async function visitClash(rec){
+  // read it, with something the form also changed? Returns visitClashOf's answer, or null (no clash, or no way to tell).
+  async function visitClash(rec, opened){
     const baseArr = liveRef.current.base && liveRef.current.base.visits;
     if (!rec || !Array.isArray(baseArr) || !configComplete(config)) return null;
     let fresh;
     try { const got = await ghGetFile(config, FILES.visits); if (got.saved) return null; fresh = got.data; } catch(e){ return null; }
     const b = baseArr.find(v => v && v.id === rec.id);
     const r = Array.isArray(fresh) ? fresh.find(v => v && v.id === rec.id) : null;
-    if (!b || !r || sameJSON(b, r)) return null;
-    const c = [];
-    mergeRecord(b, rec, r, c);
-    // Bookkeeping, not something the person typed: never a reason to ask.
-    const asked = c.filter(f => ["logged_at", "updated_at", "from_table", "_rating_parts", "sv", "shared"].indexOf(f) < 0);
-    return asked.length ? { fields: asked, remote: r } : null;
+    if (!b || !r) return null;
+    return visitClashOf(b, r, opened, (liveRef.current.visits || []).find(v => v && v.id === rec.id), rec);
   }
 
   async function commit(updates, filesToPush){
@@ -21939,7 +22037,7 @@ function App({openShare}){
           onOpenTonight={(v)=> openTonight(v, overlay.returnTo || null)}
           onTonightPhoto={(v, name, file)=> addPlatePhoto(v.restaurant_id, name, file, v.id)}
           onTonightDish={saveTonightDish}
-          onCheckClash={overlay.type === "editVisit" ? visitClash : null}
+          onCheckClash={overlay.type === "editVisit" ? (rec)=> visitClash(rec, overlay.tonight ? null : overlay.visit) : null}
           seedFromSplit={overlay.seedFromSplit || null}
           seedVisit={overlay.visitSeed || null}
           onOpenRestaurant={(id)=> setOverlay({ type:"restaurant", id:id })}
@@ -21997,7 +22095,14 @@ function App({openShare}){
             } catch(e){ logMsg("WARN", "wine offer check failed: " + e.message); }
             let next;
             if (overlay.type === "editVisit"){
-              next = visits.map(v => v.id===rec.id ? rec : v);
+              // 1.691.1: what came in for this visit while the form was open stays. Not for tonight's visit: that form saves as it
+              // goes, so something taken off in it again would come back as "came in".
+              next = visits.map(v => {
+                if (v.id !== rec.id) return v;
+                const y = overlay.tonight ? rec : mergeRecord(overlay.visit, rec, v);
+                if (y === rec || !("_rating_parts" in y)) return y;
+                const z = Object.assign({}, y); delete z._rating_parts; return z;   // lifted onto the place below, never kept on a visit
+              });
               if (!overlay.tonight) flash("Visit updated");
             } else {
               next = [rec].concat(visits);
@@ -33501,10 +33606,12 @@ function splitHowText(how, n){
 }
 function computeManualSplit(lines, people, assign, tip, receiptTotal, discount){
   const names = (people || []).filter(n => (n || "").trim());
-  const toCents = d => Math.round((Number(d) || 0) * 100);
+  // 1.691.1: no number is 0, and so is one without an end: an amount like that made the last loop below run for ever.
+  const toCents = d => { const c = Math.round((Number(d) || 0) * 100); return isFinite(c) ? c : 0; };
 
-  // each person's share of the itemized (priced) lines
-  const lineCents = {};
+  // each person's share of the itemized (priced) lines. Keyed by what somebody typed as a name, so never a plain {}: that one
+  // already has a "constructor" and a "__proto__", and with a person called that the sums were no numbers any more.
+  const lineCents = Object.create(null);
   names.forEach(n => { lineCents[n] = 0; });
 
   let lineSubtotalCents = 0;
@@ -33516,7 +33623,7 @@ function computeManualSplit(lines, people, assign, tip, receiptTotal, discount){
     // else everyone. Never drop a line - empty/stale assignment falls back to
     // the whole table (the visible "Shared" behavior).
     let who = (assign && assign[ln.id] ? assign[ln.id] : [])
-      .filter(n => lineCents.hasOwnProperty(n));
+      .filter(n => n in lineCents);
     if (!who.length) who = names.slice();
     if (!who.length) return;
     const base = Math.floor(cents / who.length);
@@ -33541,7 +33648,7 @@ function computeManualSplit(lines, people, assign, tip, receiptTotal, discount){
   // distributed proportionally to each person's line share so rows still sum
   // to the grand total. No priced lines -> split the whole thing evenly.
   const overageCents = grandCents - lineSubtotalCents;
-  const shareCents = {};
+  const shareCents = Object.create(null);
   names.forEach(n => { shareCents[n] = 0; });
 
   if (overageCents !== 0 && names.length){
@@ -33561,7 +33668,8 @@ function computeManualSplit(lines, people, assign, tip, receiptTotal, discount){
         if ((shareCents[big] + drift) * overageCents >= 0 && lineCents[big] + shareCents[big] + drift >= 0) shareCents[big] += drift;
         else {
           const step = drift > 0 ? 1 : -1, off = n => (shareCents[n] - overageCents * lineCents[n] / lineSubtotalCents) * step;
-          for (let k = 0; k !== drift; k += step){
+          // Each rounding is at most half a cent off, so there are never more cents to move than people.
+          for (let k = 0; k !== drift && Math.abs(k) < names.length; k += step){
             const at = names.reduce((a, n) => off(n) < off(a) - 1e-9 ? n : a, names[0]);
             shareCents[at] += step;
           }
@@ -38769,14 +38877,27 @@ function visitClashBoxes(fields){
   });
   return out;
 }
+// One dish, and how it differs from the same dish on the other side (1.691.1: two lists with the same names looked alike).
+function visitClashDish(d, others, withWho){
+  const o = (others || []).find(x => x && foldName(x.name) === foldName(d.name)), says = withWho ? [dishWhoLabel(d)] : [];
+  if (o && !sameInside(d, o)){
+    const differs = k => !sameValue(d[k], o[k]), pics = x => (x.photo ? 1 : 0) + (x.photos || []).filter(Boolean).length;
+    if (!withWho && DISH_WHOSE.some(differs)) says.push(dishWhoLabel(d));
+    if (differs("verdict")) says.push(verdictWords(d.verdict) || "no rating");
+    if (differs("note")) says.push(d.note ? "\u201c" + d.note + "\u201d" : "no note");
+    if (differs("price")) says.push(fmtPrice(d.price) || "no price");
+    if (pics(d) !== pics(o)) says.push(pics(d) ? pics(d) + (pics(d) === 1 ? " photo" : " photos") : "no photo");
+    if (says.length === (withWho ? 1 : 0)) says.push("other details");
+  }
+  return d.name + (says.length ? " (" + says.join(", ") + ")" : "");
+}
 // The value shown for a field, from a whole visit record. Notes are shown in full: two edits of one note usually
 // differ at the end, and a cut would make both rows look the same (the sheet scrolls).
-function visitClashValue(f, rec){
+function visitClashValue(f, rec, other){
   rec = rec || {};
   const v = rec[f];
   if (f === "restaurant_id") return rec.restaurant_name || "Not set";
-  if (f === "dishes") { const n = (v || []).map(d => d && d.name).filter(Boolean); return n.length ? n.join(", ") : "No dishes"; }
-  if (f === "table") { const n = (v || []).filter(d => d && d.name).map(d => d.name + " (" + dishWhoLabel(d) + ")"); return n.length ? n.join(", ") : "No dishes"; }
+  if (f === "dishes" || f === "table") { const n = (v || []).filter(d => d && d.name).map(d => visitClashDish(d, (other || {})[f], f === "table")); return n.length ? n.join(", ") : "No dishes"; }
   if (f === "ate") return v === "shared" ? "We shared everything" : v === "own" ? "Everyone had their own" : "Not answered";
   if (f === "photos") { const n = (v || []).filter(Boolean).length; return n ? n + (n === 1 ? " photo" : " photos") : "No photos"; }
   if (f === "companions") { const n = (v || []).map(c => c && (c.name || c.username)).filter(Boolean); return n.length ? n.join(", ") : "No one added"; }
@@ -40657,7 +40778,9 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
     const c = clash; if (!c) return;
     setClash(null);
     const rec = Object.assign({}, c.rec);
-    if (!keepMine) c.fields.forEach(f => {
+    // A dish can stand in either of two lists, so those two always come from the same side.
+    const two = c.fields.some(f => f === "dishes" || f === "table") ? ["dishes", "table"] : [];
+    if (!keepMine) Array.from(new Set(c.fields.concat(two))).forEach(f => {
       if (c.remote[f] === undefined) delete rec[f]; else rec[f] = c.remote[f];
       if (f === "notes") setNotes(c.remote.notes || "");
     });
@@ -42028,8 +42151,8 @@ function VisitForm({plannedPeople, checkFile, restaurants, menus, visits, collec
             {visitClashBoxes(clash.fields).map(f => (
               <div key={f} className={"vc-pair" + (VC_STACKED.indexOf(f) >= 0 ? " vc-stack" : "")}>
                 <div className="vc-lbl">{VC_LABELS[f]}</div>
-                <div className="vc-row"><span className="vc-who">Yours</span><span className="vc-val">{visitClashValue(f, clash.rec)}</span></div>
-                <div className="vc-row"><span className="vc-who">Saved elsewhere</span><span className="vc-val">{visitClashValue(f, clash.remote)}</span></div>
+                <div className="vc-row"><span className="vc-who">Yours</span><span className="vc-val">{visitClashValue(f, clash.mine, clash.remote)}</span></div>
+                <div className="vc-row"><span className="vc-who">Saved elsewhere</span><span className="vc-val">{visitClashValue(f, clash.remote, clash.mine)}</span></div>
               </div>
             ))}
             <button className="btn primary vc-b" onClick={()=> resolveClash(true)}>Keep mine</button>
@@ -45415,6 +45538,20 @@ function likelySamePerson(a, b){
 function picksLine(picks, menu){
   return (picks || []).map(p => (p.qty > 1 ? p.qty + "x " : "") + pickLabel(p, menu) + (p.note ? " (" + p.note + ")" : "")).join(", ");
 }
+// The people a group order's check is for. RULE (1.691.1): somebody who tapped "not ordering" (passed, an empty order) has no part in it.
+// Each of them was given a full share of an even split, and a share of what nobody was matched to.
+function groupEaters(picks){ return (picks || []).filter(g => g && g.guest_name != null && !g.passed); }
+// `total` cents over people by weight: everybody's exact part rounded down, then the cents left over, one each, to those who lost the
+// most by that (the first on the list when it is a tie). The parts always add up to the total, and two people with the same weight are at most
+// one cent apart. No weight at all = equal parts.
+function centParts(total, weights){
+  const n = weights.length, sum = weights.reduce((a, w) => a + w, 0);
+  const exact = weights.map(w => sum > 0 ? total * w / sum : total / n), out = exact.map(x => Math.floor(x + 1e-9));
+  const order = exact.map((x, i) => ({ i: i, lost: Math.round((x - out[i]) * 1e6) })).sort((a, b) => b.lost - a.lost || a.i - b.i);
+  let left = total - out.reduce((a, x) => a + x, 0);
+  for (let k = 0; left > 0 && n; k++, left--) out[order[k % n].i] += 1;
+  return out;
+}
 // Split engine for a group order's check.
 //   menuSnapshot: { sections:[{ items:[{name, price}] }] }
 //   picks:        [{ guest_name, picks:[{item, qty}] }]
@@ -45423,8 +45560,10 @@ function picksLine(picks, menu){
 // Returns { rows:[{name, amount}], shared, total, basis, note }. Per-person rows
 // always sum to `total` (shared items + tax/tip are baked into each person's
 // number), so the split reconciles to the real check.
+// 1.691.1: everything below is in whole cents, and the amounts handed back are whole cents too. Each person's exact part
+// used to be rounded on its own on the screen, so $10.00 for three people read $3.33 three times.
 function computeSplit(menuSnapshot, picks, receipt, mode){
-  const guests = (picks || []).filter(g => g && g.guest_name != null);
+  const guests = groupEaters(picks);
   const names  = guests.map(g => g.guest_name || "Guest");
   const N = guests.length;
   if (N === 0) return { rows:[], shared:0, total:0, basis:"none", note:"" };
@@ -45433,18 +45572,18 @@ function computeSplit(menuSnapshot, picks, receipt, mode){
   if (receipt && Array.isArray(receipt.items)){
     // each guest's picked quantity by normalized menu-item name
     const pickedQty = guests.map(g => {
-      const m = {};
+      const m = Object.create(null);         // keyed by a dish's name, and a plain {} already has a "constructor"
       (g.picks || []).forEach(p => {
         const k = groupNorm(p.item);
         if (k) m[k] = (m[k] || 0) + (Number(p.qty) || 1);
       });
       return m;
     });
-    const itemsAmt = new Array(N).fill(0);   // each guest's matched line dollars
-    let shared = 0;                          // unmatched line dollars (split evenly)
+    const itemsAmt = new Array(N).fill(0);   // each guest's matched line cents
+    let shared = 0;                          // unmatched line cents (split evenly)
     let lineSubtotal = 0;
     (receipt.items || []).forEach(line => {
-      const lineTotal = Number(line.price);
+      const lineTotal = Math.round(Number(line && line.price) * 100);
       if (!isFinite(lineTotal) || lineTotal <= 0) return;   // unreadable line price
       lineSubtotal += lineTotal;
       const key = groupNorm(line.menu_match || "");
@@ -45458,33 +45597,24 @@ function computeSplit(menuSnapshot, picks, receipt, mode){
       }
       shared += lineTotal;                   // no menu_match, or nobody picked it
     });
-    const total = (receipt.total != null && isFinite(Number(receipt.total)))
-      ? Number(receipt.total) : lineSubtotal;
+    const printed = receipt.total == null ? 0 : Math.round(Number(receipt.total) * 100);
+    const totalRead = isFinite(printed) && printed > 0;    // 0 is a total that wasn't read, not a free dinner
+    const total = totalRead ? printed : lineSubtotal;
     const extra = total - lineSubtotal;      // tax + tip + fees (may be 0 or negative)
-    const sharedEach = shared / N;
-    const pre = itemsAmt.map(a => a + sharedEach);     // pre-tax/tip portion per guest
-    const preSum = pre.reduce((s, x) => s + x, 0);
-    const rows = names.map((nm, i) => {
-      let amt;
-      if (mode === "even"){
-        amt = total / N;
-      } else {
-        const extraShare = preSum > 0 ? extra * (pre[i] / preSum) : extra / N;
-        amt = pre[i] + extraShare;
-      }
-      return { name: nm, amount: amt };
-    });
+    const pre = itemsAmt.map(a => a + shared / N);     // pre-tax/tip portion per guest
+    // By item, tax and tip follow what each person had, so the whole total is shared by those portions.
+    const parts = centParts(total, mode === "even" ? pre.map(() => 1) : pre);
     return {
-      rows: rows, shared: shared, total: total, basis: "receipt",
-      extra: (receipt.total != null && extra > 0) ? extra : 0,   // tax+tip+fees in dollars
-      note: (receipt.total != null
-        ? "From the receipt, including tax and tip."
-        : "From the receipt's line items (total not read, before tax).")
+      rows: names.map((nm, i) => ({ name: nm, amount: parts[i] / 100 })), shared: shared / 100, total: total / 100, basis: "receipt",
+      // 1.691.1: tax and tip had a line of their own between the names and the total, and read as more to pay. Said in words instead.
+      note: !totalRead ? "From the receipt's line items (total not read, before tax)."
+        : extra > 0 ? "From the receipt. The " + fmtPrice(extra / 100) + " of tax and tip is already in these amounts."
+        : "From the receipt, including tax and tip."
     };
   }
 
   // ---- Menu-price estimate: used before a receipt is scanned ----
-  const priceByName = {};
+  const priceByName = Object.create(null);
   ((menuSnapshot && menuSnapshot.sections) || []).forEach(s =>
     (s.items || []).forEach(it => {
       const k = groupNorm(it.name);
@@ -45498,7 +45628,7 @@ function computeSplit(menuSnapshot, picks, receipt, mode){
       const at = goFindPick(menuSnapshot, p);          // the menu it was picked from, when two menus price it differently
       const own = at && at.level > 1 ? parsePrice(menuSnapshot.sections[at.si].items[at.ii].price) : null;
       const v = own != null ? own : priceByName[groupNorm(p.item)];
-      if (v != null){ sum += v * (Number(p.qty) || 1); anyPrice = true; }
+      if (v != null){ sum += Math.round(v * 100 * (Number(p.qty) || 1)); anyPrice = true; }
     });
     return sum;
   });
@@ -45510,9 +45640,10 @@ function computeSplit(menuSnapshot, picks, receipt, mode){
       note: "This menu doesn't have prices, so amounts aren't available yet. Scan the receipt to split the real check."
     };
   }
+  const parts = mode === "even" ? centParts(total, names.map(() => 1)) : subtotals;
   return {
-    rows: names.map((nm, i) => ({ name: nm, amount: mode === "even" ? (total / N) : subtotals[i] })),
-    shared: 0, total: total, basis: "estimate",
+    rows: names.map((nm, i) => ({ name: nm, amount: parts[i] / 100 })),
+    shared: 0, total: total / 100, basis: "estimate",
     note: "Estimate from menu prices, before tax. Scan the receipt to match the real check."
   };
 }
@@ -45784,7 +45915,7 @@ function SplitCheck({cfg, menuSnapshot, picks}){
   const [err, setErr]         = useState("");
   const fileRef = useRef(null);
 
-  const guests = (picks || []).filter(g => g && g.guest_name != null);
+  const guests = groupEaters(picks);
   const menuNames = [];
   ((menuSnapshot && menuSnapshot.sections) || []).forEach(s =>
     (s.items || []).forEach(it => { if (it.name) menuNames.push(it.name); }));
@@ -45849,12 +45980,6 @@ function SplitCheck({cfg, menuSnapshot, picks}){
               <span className="go-split-amt">{fmtPrice(r.amount)}</span>
             </div>
           ))}
-          {split.extra > 0 ? (
-            <div className="go-split-line" style={{color:"var(--text-dim)"}}>
-              <span className="go-split-name">Tax and tip</span>
-              <span className="go-split-amt">{fmtPrice(split.extra)}</span>
-            </div>
-          ) : null}
           <div className="go-split-line go-split-total">
             <span className="go-split-name">Total</span>
             <span className="go-split-amt">{fmtPrice(split.total)}</span>
@@ -47346,8 +47471,8 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                   your Active group orders. To keep collecting, leave it open instead.
                 </div>
                 {/* Offered only when there is something to log. An order
-                    nobody picked from is not a meal. */}
-                {(data && (data.picks || []).length) ? (
+                    nobody picked from is not a meal. 1.691.1: nor is one where everybody tapped "not ordering". */}
+                {guests.length ? (
                   <button className="btn primary" style={{width:"100%", marginBottom:9}}
                     onClick={()=> closeOrder(true)}>
                     Close and log this as a visit</button>
@@ -47357,7 +47482,7 @@ function GroupOrderHost({cfg, menu, restaurantName, onClose, resumeCode, allMenu
                   <button className="btn ghost" onClick={()=> setConfirmClose(false)}>Keep collecting</button>
                   <button className="btn danger" onClick={()=> closeOrder(false)}>Close order</button>
                 </div>
-                {(data && (data.picks || []).length) ? (
+                {guests.length ? (
                   <div className="tiny faint" style={{marginTop:9}}>
                     Logging opens your visit form with everyone who picked and what they
                     ordered already filled in. Check it over before you save.
@@ -49858,7 +49983,9 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
     const mineNm = groupNorm((myOrder && myOrder.guest_name) || "");
     const people = [];
     const host = String((data && data.host_name) || "").trim();
-    if (host && groupNorm(host) !== mineNm) people.push(host);
+    // 1.691.1: a host who isn't ordering is left out like anybody else who passed (orderAsVisit does the same).
+    const sat = nm => { const rows = ((data && data.picks) || []).filter(g => g && groupNorm(g.guest_name) === groupNorm(nm)); return !rows.length || rows.some(g => !g.passed); };
+    if (host && groupNorm(host) !== mineNm && sat(host)) people.push(host);
     ((data && data.picks) || []).forEach(g => {
       const nm = String((g && g.guest_name) || "").trim();
       if (nm && !g.passed && groupNorm(nm) !== mineNm && people.every(x => groupNorm(x) !== groupNorm(nm))) people.push(nm);
@@ -50728,7 +50855,7 @@ function GroupOrderGuest({code, cfg, profile, onClose, asName, asToken, noNotify
         </>
       ) : null}
 
-      {data && (data.picks || []).length > 0 ? (
+      {running.length > 0 ? (
         <div style={{marginTop:22}}>
           <a href="#" className="tiny" style={{color:"var(--accent)"}}
              onClick={(e)=>{ e.preventDefault(); setShowOrder(o=>!o); }}>
@@ -53710,7 +53837,7 @@ function splitWhoHadWhat(split){
   const lines = (inp && inp.lines) || [];
   const assign = (inp && inp.assign) || {};
   const names = (inp && inp.people) || [];
-  const byName = {};
+  const byName = Object.create(null);   // keyed by a typed name, see computeManualSplit
   lines.forEach(ln => {
     const nm = String((ln && ln.name) || "").trim();
     if (!nm) return;
